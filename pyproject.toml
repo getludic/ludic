@@ -27,6 +27,13 @@ dependencies = [
     "typing_extensions>=4.9.0",
 ]
 
+[project.urls]
+Homepage = "https://getludic.dev"
+Documentation = "https://getludic.dev/docs/"
+Repository = "https://github.com/getludic/ludic"
+Issues = "https://github.com/getludic/ludic/issues"
+"Release notes" = "https://github.com/getludic/ludic/releases"
+
 [project.optional-dependencies]
 full = [
     "python-multipart>=0.0.9",
