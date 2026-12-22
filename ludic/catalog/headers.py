@@ -1,5 +1,5 @@
 from string.templatelib import Template
-from typing import override
+from typing import Unpack, override
 
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.components import Component, ComponentStrict
@@ -29,6 +29,9 @@ class Anchor(Component[str, AnchorAttrs]):
             },
         }
     )
+
+    def __init__(self, *children: str, **attrs: Unpack[AnchorAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> a:
@@ -75,6 +78,13 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
         }
     )
 
+    def __init__(
+        self,
+        *children: *tuple[h1 | h2 | h3 | h4 | str | Template],
+        **attrs: Unpack[WithAnchorAttrs],
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> div:
         element: h1 | h2 | h3 | h4
@@ -99,6 +109,11 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
 class H1(ComponentStrict[str | Template, WithAnchorAttrs]):
     """Component rendering as h1 with an optional clickable anchor."""
 
+    def __init__(
+        self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> h1 | WithAnchor:
         header = h1(*self.children, **self.attrs_for(h1))
@@ -113,6 +128,11 @@ class H1(ComponentStrict[str | Template, WithAnchorAttrs]):
 
 class H2(ComponentStrict[str | Template, WithAnchorAttrs]):
     """Component rendering as h2 with an optional clickable anchor."""
+
+    def __init__(
+        self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> h2 | WithAnchor:
@@ -129,6 +149,11 @@ class H2(ComponentStrict[str | Template, WithAnchorAttrs]):
 class H3(ComponentStrict[str | Template, WithAnchorAttrs]):
     """Component rendering as h3 with an optional clickable anchor."""
 
+    def __init__(
+        self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> h3 | WithAnchor:
         header = h3(*self.children, **self.attrs_for(h3))
@@ -143,6 +168,11 @@ class H3(ComponentStrict[str | Template, WithAnchorAttrs]):
 
 class H4(ComponentStrict[str | Template, WithAnchorAttrs]):
     """Component rendering as h4 with an optional clickable anchor."""
+
+    def __init__(
+        self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> h4 | WithAnchor:

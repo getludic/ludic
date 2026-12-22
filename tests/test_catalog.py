@@ -1,4 +1,10 @@
-from ludic.catalog.forms import ChoiceField, Form, InputField, TextAreaField
+from ludic.catalog.forms import (
+    ChoiceField,
+    FieldMeta,
+    Form,
+    InputField,
+    TextAreaField,
+)
 from ludic.catalog.headers import H1, H2, H3, H4, Anchor
 from ludic.catalog.items import Key, Pairs, Value
 from ludic.catalog.lists import Item, List, NumberedList
@@ -605,3 +611,13 @@ def test_color_scheme_toggle_with_custom_on_click() -> None:
     from ludic.catalog.pages import ColorSchemeToggle
 
     assert 'onclick="toggle()"' in ColorSchemeToggle(on_click="toggle()").to_html()
+
+
+def test_textarea_from_field_meta_keeps_value() -> None:
+    meta = FieldMeta(kind="textarea", label=None)
+    assert meta.format("bio", "Hello <b>").to_html() == (
+        '<div class="form-field">'
+        '<textarea name="bio" id="bio">Hello &lt;b&gt;</textarea>'
+        "</div>"
+    )
+    assert "None" not in meta.format("bio", None).to_html()

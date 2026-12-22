@@ -1,4 +1,4 @@
-from typing import override
+from typing import Unpack, override
 
 from ludic.attrs import Attrs
 from ludic.base import BaseElement
@@ -47,6 +47,9 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
             }
         }
     )
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[QuoteAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> div:

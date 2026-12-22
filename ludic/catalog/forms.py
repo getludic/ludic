@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, NotRequired, get_type_hints, override
+from typing import Any, Literal, NotRequired, Unpack, get_type_hints, override
 
 from ludic.attrs import (
     Attrs,
@@ -62,7 +62,7 @@ class FieldMeta:
     parser: Callable[[Any], PrimitiveChildren] | None = None
 
     def format(self, key: str, value: Any) -> BaseElement:
-        attrs = {} if self.attrs is None else dict(self.attrs)
+        attrs: dict[str, Any] = {} if self.attrs is None else dict(self.attrs)
         attrs["name"] = key
 
         if self.label == "auto":
@@ -78,13 +78,14 @@ class FieldMeta:
             case "select":
                 options: list[Option] = []
 
-                for option_dict in attrs.pop("options", []):  # type: ignore
+                for option_dict in attrs.pop("options", []):
                     text = option_dict.pop("label", attr_to_camel(option_dict["value"]))
                     options.append(Option(text, **option_dict))
 
                 return SelectField(*options, **attrs)
             case "textarea":
-                return TextAreaField(value=value, **attrs)
+                # The text of a textarea is its child, there is no "value" attribute.
+                return TextAreaField(*(() if value is None else (value,)), **attrs)
 
     def parse(self, value: Any) -> PrimitiveChildren:
         if self.parser:
@@ -176,6 +177,9 @@ class FormField(Component[TChildren, TAttrs]):
 class InputField(FormField[NoChildren, InputFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
 
+    def __init__(self, *children: NoChildren, **attrs: Unpack[InputFieldAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> div:
         attrs = self.attrs_for(input)
@@ -193,6 +197,11 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
 class Option(Component[PrimitiveChildren, OptionAttrs]):
     """Represents the HTML ``option`` element."""
 
+    def __init__(
+        self, *children: PrimitiveChildren, **attrs: Unpack[OptionAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> option:
         return option(*self.children, **self.attrs)
@@ -200,6 +209,9 @@ class Option(Component[PrimitiveChildren, OptionAttrs]):
 
 class SelectField(FormField[Option, SelectFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
+
+    def __init__(self, *children: Option, **attrs: Unpack[SelectFieldAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> div:
@@ -252,6 +264,11 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
         }
     )
 
+    def __init__(
+        self, *children: NoChildren, **attrs: Unpack[ChoiceFieldAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> div:
         attrs = self.attrs_for(input)
@@ -282,6 +299,11 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
 class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
     """Represents the HTML ``textarea`` element with an optional ``label`` element."""
 
+    def __init__(
+        self, *children: PrimitiveChildren, **attrs: Unpack[TextAreaFieldAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> div:
         attrs = self.attrs_for(textarea)
@@ -300,6 +322,9 @@ class Form(Component[ComplexChildren, FormAttrs]):
     """A component helper for creating HTML forms."""
 
     classes = ["form", "stack"]
+
+    def __init__(self, *children: ComplexChildren, **attrs: Unpack[FormAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> form:

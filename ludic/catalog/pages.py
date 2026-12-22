@@ -1,5 +1,5 @@
 import json
-from typing import Any, override
+from typing import Any, Unpack, override
 
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.base import BaseElement
@@ -85,6 +85,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
         Head(title="My App", theme=LightTheme(), dark_theme=DarkTheme())
     """
 
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlHeadAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> head:
         elements: list[BaseElement] = [title(self.attrs.get("title", "Ludic App"))]
@@ -114,6 +117,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlBodyAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> body:
         scripts = []
@@ -290,6 +296,9 @@ class HtmlPage(ComponentStrict[Head, Body, NoAttrs]):
         }
     )
 
+    def __init__(self, *children: *tuple[Head, Body], **attrs: Unpack[NoAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> html:
         return html(
@@ -338,6 +347,9 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
             },
         }
     )
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> button:

@@ -375,10 +375,11 @@ mypy with the plugin reports:
 - children passed to void elements like `br`;
 - documents in the wrong shape: `html` needs `head` and then `body`.
 
-Other type checkers do not run mypy plugins, so none of them checks the attributes passed to components, unless the component defines `__init__` with `**attrs: Unpack[YourAttrs]`:
+Other type checkers do not run mypy plugins, so they check the attributes passed to a component only if it defines `__init__` with `**attrs: Unpack[YourAttrs]`. The catalog components define it, also `Block` and `Inline`. Your own components need it only for these type checkers:
 
-- **pyright and Pylance** (the errors shown in VS Code and Cursor) report everything in the list above except the attributes of components.
-- **ty** reports wrong children, documents in the wrong shape and wrong attribute values on elements. It misses unknown attributes, also on elements. In Ludic 1.3 and older it also reports every attribute passed to a component as an error, e.g. ``Expected `LinkAttrs`, found `Literal["/home"]` ``, even in valid code. Upgrade Ludic instead of changing valid code to silence these errors.
+- **pyright and Pylance** (the errors shown in VS Code and Cursor) report everything in the list above except the attributes of components without `__init__`.
+- **ty** reports wrong children, documents in the wrong shape and wrong attribute values on elements, and wrong or missing attributes on components with `__init__`. It accepts unknown attributes, also on elements, unless the TypedDict in `__init__` is closed: `class CardAttrs(TypedDict, closed=True)` with `TypedDict` from `typing_extensions`. A TypedDict that inherits from `Attrs` or `GlobalAttrs` cannot be closed. In Ludic 1.3 and older ty also reports every attribute passed to a component as an error, e.g. ``Expected `LinkAttrs`, found `Literal["/home"]` ``, even in valid code. Upgrade Ludic instead of changing valid code to silence these errors.
+- **ty and pyright** report an attribute that may be passed twice, e.g. `div(id="x", **self.attrs)` with `GlobalAttrs`, because Python raises `TypeError` when `self.attrs` contains `id`. Merge the attributes first: `attrs: GlobalAttrs = {**self.attrs, "id": "x"}` and then `div(**attrs)`.
 - **Pyrefly** reports only unknown attributes on elements.
 
 Run mypy even when the editor shows no errors.

@@ -1,4 +1,4 @@
-from typing import override
+from typing import Unpack, override
 
 from ludic.attrs import GlobalAttrs, ImgAttrs
 from ludic.components import Component, ComponentStrict
@@ -14,6 +14,9 @@ class Icon(Component[NoChildren, ImgAttrs]):
             "height": "0.75em",
         },
     }
+
+    def __init__(self, *children: NoChildren, **attrs: Unpack[ImgAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> img:
@@ -33,6 +36,11 @@ class WithIcon(ComponentStrict[Icon, AnyChildren, GlobalAttrs]):
             },
         }
     )
+
+    def __init__(
+        self, *children: *tuple[Icon, AnyChildren], **attrs: Unpack[GlobalAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> span:

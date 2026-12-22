@@ -2,10 +2,12 @@
 
 from typing import Generic, Literal, NotRequired, TypeVar, Unpack, assert_type, override
 
+from typing_extensions import TypedDict
+
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.base import BaseElement as BaseElement
 from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import Form, InputField
+from ludic.catalog.forms import Form, InputField, InputFieldAttrs
 from ludic.catalog.headers import H1, Anchor
 from ludic.catalog.layouts import Cluster, Stack
 from ludic.catalog.navigation import Navigation, NavItem
@@ -69,6 +71,48 @@ class TypedCard(Component[AnyChildren, CardAttrs]):
     @override
     def render(self) -> div:
         return div(*self.children, id=self.attrs["heading"])
+
+
+class ClosedCardAttrs(TypedDict, closed=True):
+    heading: str
+    level: NotRequired[int]
+
+
+class ClosedCard(Component[AnyChildren, ClosedCardAttrs]):
+    """Every type checker reports unknown attributes, the TypedDict is closed."""
+
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[ClosedCardAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
+    @override
+    def render(self) -> div:
+        return div(*self.children, id=self.attrs["heading"])
+
+
+class AlpineAttrs(GlobalAttrs, total=False):
+    x_data: str
+
+
+class Alpine(Component[AnyChildren, AlpineAttrs]):
+    """Attributes added to the global ones can be passed to elements and components.
+
+    This is why the TypedDicts in ``ludic.attrs`` cannot be closed.
+    """
+
+    @override
+    def render(self) -> div:
+        return div(Stack(*self.children, **self.attrs), **self.attrs)
+
+
+class LabeledField(Component[NoChildren, InputFieldAttrs]):
+    """Merge the attributes first, a repeated keyword argument is an error."""
+
+    @override
+    def render(self) -> InputField:
+        attrs: InputFieldAttrs = {"label": "Search", **self.attrs, "name": "q"}
+        return InputField(**attrs)
 
 
 class Name(ComponentStrict[str, str, GlobalAttrs]):
@@ -150,6 +194,9 @@ async def index(request: Request) -> HtmlPage:
 page = html(head(title("Title")), body(p("Text"), br(), id="body"))
 card = Card("Text", b("bold"), t"t-string {b('x')}", 1, heading="Hi", level=2)
 typed_card = TypedCard("Text", heading="Hi")
+closed_card = ClosedCard("Text", heading="Hi", level=1)
+alpine = Alpine("Text", x_data="{}", id="alpine")
+labeled_field = LabeledField(type="search")
 name = Name("John", "Doe", id="name", class_="big", hx_get="/name")
 strict_page = Page(H1("Title"), Card(heading="1"), Card(heading="2"))
 items = Items[str]("a", "b", id="items")

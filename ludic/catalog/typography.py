@@ -1,4 +1,4 @@
-from typing import NotRequired, override
+from typing import NotRequired, Unpack, override
 
 try:
     from pygments import highlight
@@ -43,6 +43,11 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
         Link("Hello, World!", to="https://example.com")
     """
 
+    def __init__(
+        self, *children: *tuple[PrimitiveChildren], **attrs: Unpack[LinkAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> a:
         attrs: HyperlinkAttrs = {"href": self.attrs.get("to", "#")}
@@ -71,6 +76,9 @@ class Paragraph(Component[AnyChildren, GlobalAttrs]):
         Paragraph(f"Hello, {b("World")}!")
     """
 
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> p:
         return p(*self.children, **self.attrs)
@@ -96,6 +104,9 @@ class Code(Component[str, GlobalAttrs]):
             }
         }
     )
+
+    def __init__(self, *children: str, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> code:
@@ -206,6 +217,9 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
             },
         }
     )
+
+    def __init__(self, *children: str, **attrs: Unpack[CodeBlockAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     def _get_line_number_span(self, line: str) -> str:
         return str(

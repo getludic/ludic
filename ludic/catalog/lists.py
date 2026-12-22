@@ -1,4 +1,4 @@
-from typing import override
+from typing import Unpack, override
 
 from ludic.attrs import GlobalAttrs, OlAttrs
 from ludic.components import Component
@@ -13,6 +13,9 @@ class Item(Component[AnyChildren, GlobalAttrs]):
 
         Item("Item 1")
     """
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> li:
@@ -32,6 +35,9 @@ class List(Component[AnyChildren, GlobalAttrs]):
     """
 
     template_wrap_in = Item
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> ul:
@@ -54,6 +60,9 @@ class NumberedList(Component[AnyChildren, OlAttrs]):
     """
 
     template_wrap_in = Item
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[OlAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> ol:
