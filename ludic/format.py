@@ -154,11 +154,12 @@ def format_attrs(attrs: Mapping[str, Any], is_html: bool = False) -> dict[str, A
     for key, value in itertools.chain(attrs.items(), dataset_attrs.items()):
         if key in ("dataset", "attrs"):
             continue
-        if formatted_value := format_attr_value(key, value, is_html=is_html):
-            if key in aliases:
-                alias = aliases[key]
-            else:
-                alias = key.strip("_").replace("_", "-")
+        if key in aliases:
+            alias = aliases[key]
+        else:
+            alias = key.strip("_").replace("_", "-")
+        # The value of a boolean attribute is its name as it appears in the HTML.
+        if formatted_value := format_attr_value(alias, value, is_html=is_html):
             check_attr_name(alias)
 
             if alias in result:

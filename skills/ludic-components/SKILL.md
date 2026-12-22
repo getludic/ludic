@@ -125,6 +125,47 @@ A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.t
 - `Attrs` (and the per-element TypedDicts in `ludic.attrs`) describe **allowed** attributes. Unknown attributes are a type error.
 - For HTML attribute names that collide with Python keywords or contain dashes, use the Python-side alias: `class_` → `class`, `for_` → `for`, `hx_get` → `hx-get`, etc. The `style=` attribute accepts a dict; `classes=` accepts a list.
 
+## Custom HTML elements (web components)
+
+To use a web component such as `<md-outlined-button>`, define an element for it. Subclass `Element` from `ludic.elements`, set `html_name` to the tag, and list the attributes in a TypedDict. Use an element, not a `Component`: it stands for one HTML tag and has no `render()`.
+
+```python
+from typing import Literal
+
+from ludic.attrs import GlobalAttrs
+from ludic.elements import Element
+from ludic.html import div, span
+from ludic.types import AnyChildren
+
+
+class MdButtonAttrs(GlobalAttrs, total=False):
+    disabled: bool
+    href: str
+    trailing_icon: bool
+    touch_target: Literal["none", "wrapper"]
+
+
+class MdOutlinedButton(Element[AnyChildren, MdButtonAttrs]):
+    html_name = "md-outlined-button"
+
+
+button = MdOutlinedButton("Next", span("→", slot="icon"), trailing_icon=True)
+assert button.to_html() == (
+    '<md-outlined-button trailing-icon="trailing-icon">'
+    'Next<span slot="icon">→</span></md-outlined-button>'
+)
+
+div(t"Continue: {button}")  # works like any other element
+```
+
+- **Attribute names:** underscores become dashes, so `trailing_icon` renders as `trailing-icon`. Pass a name that is not a Python identifier or must keep its underscores through `attrs`, e.g. `attrs={"@click": "next"}`. mypy does not check the names in `attrs`.
+- **Global attributes:** inherit from `GlobalAttrs` to accept `id`, `class_`, `slot`, `hx_get`, `on_click` and the others. Inherit from `Attrs` to accept only your own.
+- **Values:** `True` renders the attribute, `False` and `""` leave it out. When the element expects the text `true` or `false`, declare `Literal["true", "false"]`. Pass JSON as `json.dumps(...)`, because a dict renders as CSS declarations.
+- **Children:** use `NoChildren` from `ludic.types` for an element without children. Do not set `void_element`, because custom elements always need a closing tag.
+- **Type checking:** the mypy plugin checks the children and attributes. For type checkers without plugin support, also define `__init__` the way the elements in `ludic.html` do.
+
+Ludic renders only the tag. Load the JavaScript that defines the element with `script(type="module", src="...")`.
+
 ## htmx attributes on elements
 
 htmx attributes are exposed as `hx_*` keyword arguments on every element with `GlobalAttrs`:

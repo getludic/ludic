@@ -252,6 +252,8 @@ def test_special_attribute_names_are_allowed() -> None:
 def test_attributes() -> None:
     assert format_attrs({"checked": False}, is_html=True) == {}
     assert format_attrs({"checked": True}, is_html=True) == {"checked": "checked"}
+    assert format_attrs({"async_": True}, is_html=True) == {"async": "async"}
+    assert format_attrs({"hx_boost": True}, is_html=True) == {"hx-boost": "true"}
 
     assert format_attrs({"on_click": "test"}) == {"onclick": "test"}
     assert format_attrs({"hx_boost": True}) == {"hx-boost": "true"}
