@@ -188,6 +188,33 @@ def test_htmx_attributes() -> None:
     )  # fmt: skip
 
 
+def test_htmx_4_attributes() -> None:
+    assert html.button("Search", hx_query="/search").to_html() == (
+        '<button hx-query="/search">Search</button>'
+    )
+    assert html.button(
+        "Save", hx_action="/items/1", hx_method="put", hx_config="timeout:5s"
+    ).to_html() == (
+        '<button hx-action="/items/1" hx-method="put" hx-config="timeout:5s">'
+            "Save"
+        "</button>"
+    )  # fmt: skip
+    assert html.div(hx_morph_skip=True).to_html() == '<div hx-morph-skip="true"></div>'
+    assert html.div(hx_morph_skip_children=True).to_html() == (
+        '<div hx-morph-skip-children="true"></div>'
+    )
+
+
+def test_htmx_disable_and_ignore() -> None:
+    # The value is a flag in htmx 2 and a selector in htmx 4.
+    assert html.div(hx_disable=True, hx_ignore=True).to_html() == (
+        '<div hx-disable="true" hx-ignore="true"></div>'
+    )
+    assert html.button("Save", hx_disable="this").to_html() == (
+        '<button hx-disable="this">Save</button>'
+    )
+
+
 def test_all_elements() -> None:
     assert html.div("test", id="div").to_html() == '<div id="div">test</div>'
     assert html.span("test", id="span").to_html() == '<span id="span">test</span>'

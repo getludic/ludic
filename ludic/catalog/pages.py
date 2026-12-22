@@ -1,5 +1,5 @@
 import json
-from typing import override
+from typing import Any, override
 
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.base import BaseElement
@@ -56,7 +56,7 @@ class HtmlHeadAttrs(Attrs, total=False):
     favicon: str
     charset: str
     load_styles: bool
-    htmx_config: dict[str, str]
+    htmx_config: dict[str, Any]
     theme: Theme
     dark_theme: Theme
 
@@ -118,7 +118,7 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
         if htmx_path := self.attrs.get("htmx_path"):
             scripts.append(script(src=htmx_path))
         elif self.attrs.get("htmx_enabled", "htmx_version" in self.attrs):
-            htmx_version = self.attrs.get("htmx_version", "latest")
+            htmx_version = self.attrs.get("htmx_version", "2")
             scripts.append(script(src=f"https://unpkg.com/htmx.org@{htmx_version}"))
         return body(*self.children, *scripts)
 
