@@ -93,7 +93,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
             elements.append(link(rel="icon", href=favicon, type="image/x-icon"))
         if charset := self.attrs.get("charset", "utf-8"):
             elements.append(meta(charset=charset))
-        if config := self.attrs.get("htmx_config", {"defaultSwapStyle": "outerHTML"}):
+        # The key is "defaultSwapStyle" in htmx 2 and "defaultSwap" in htmx 4.
+        default_config = {"defaultSwapStyle": "outerHTML", "defaultSwap": "outerHTML"}
+        if config := self.attrs.get("htmx_config", default_config):
             elements.append(meta(name="htmx-config", content=json.dumps(config)))
         if self.attrs.get("load_styles", True):
             elements.append(style.load(cache=True, theme=self.attrs.get("theme")))

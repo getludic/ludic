@@ -190,8 +190,7 @@ When you serve the rendered HTML from an endpoint, htmx swaps it into the page. 
 - **`hx_disable` no longer protects untrusted HTML.** In htmx 4 it names the elements to disable during a request, so htmx attributes inside the wrapped HTML become active. Its replacement is `hx_ignore=True`, which htmx 2 does not know, so set both while you support both versions. Never pass `hx_ignore=False`: htmx ignores the element whatever the value is. Sanitize untrusted HTML in any case.
 - **Confirmations can disappear.** Children no longer inherit attributes, so with `hx_confirm` on a table body, the delete buttons in its rows delete **without asking**. Set `hx_confirm` on each button, or mark the parent's attribute with `:inherited`. The same goes for `hx_target`, `hx_swap`, `hx_boost`, `hx_headers` and the others.
 - **`hx_disabled_elt` has no effect.** Its new name is `hx_disable`, e.g. `hx_disable="this"`. Rename the old `hx_disable` to `hx_ignore` first.
-- **The default swap is `innerHTML`.** On htmx 2, `Head` sets it to `outerHTML`, but htmx 4 does not know the key `defaultSwapStyle`. Set `hx_swap` on the elements that rely on the default, or `defaultSwap` in `htmx_config` as below.
-- **Boosted links follow `defaultSwap`.** Without `hx_swap`, they swap `innerHTML` in htmx 2 whatever the default is. In htmx 4 they do so only until the page sets `defaultSwap`. With `outerHTML`, a link with `hx_boost` replaces its `hx_target`, or even the `body` when it gets a fragment instead of a whole page. Add `hx_swap="innerHTML"` to such links.
+- **Boosted links follow the default swap**, which `Head` sets to `outerHTML`. Without `hx_swap`, they swap `innerHTML` in htmx 2 whatever the default is. In htmx 4, a link with `hx_boost` replaces its `hx_target`, or even the `body` when it gets a fragment instead of a whole page. Add `hx_swap="innerHTML"` to such links.
 - **Error responses are swapped** into the page, including 4xx and 5xx.
 - **Events and some headers changed.** For example, `htmx:beforeRequest` is now `htmx:before:request`, and `HX-Trigger-After-Swap` has no effect.
 
@@ -214,7 +213,7 @@ tbody(
 )
 ```
 
-To keep the default swap, inheritance and error handling of htmx 2 for a whole page, configure them in `Head`. A custom `htmx_config` replaces Ludic's default, so set the default swap for both versions:
+To keep the htmx 2 inheritance and error handling for a whole page, configure them in `Head`. A custom `htmx_config` replaces Ludic's default, so repeat the default swap for both versions:
 
 ```python
 from ludic.catalog.pages import Head
