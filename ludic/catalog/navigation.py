@@ -223,10 +223,10 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
         if isinstance(heading, H2 | H3 | H4):
             anchor = heading.attrs.get("anchor")
             header_theme = {
-                H2: self.theme.headers.h2,
-                H3: self.theme.headers.h3,
-                H4: self.theme.headers.h4,
-            }[type(heading)]
+                2: self.theme.headers.h2,
+                3: self.theme.headers.h3,
+                4: self.theme.headers.h4,
+            }[self._heading_level(heading)]
             if anchor or (header_theme.anchor and anchor is not False):
                 return text_to_kebab(heading.text)
         return None

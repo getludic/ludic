@@ -227,7 +227,12 @@ def test_attribute_value_with_double_quotes() -> None:
     ["x onclick", "x\tonclick", "x\nonclick", 'x"', "x'", "x>", "x<", "x/", "x=y"],
 )
 def test_invalid_attribute_name_is_rejected(name: str) -> None:
-    for attrs in ({name: "v"}, {"attrs": {name: "v"}}, {"dataset": {name: "v"}}):
+    cases: list[dict[str, Any]] = [
+        {name: "v"},
+        {"attrs": {name: "v"}},
+        {"dataset": {name: "v"}},
+    ]
+    for attrs in cases:
         with pytest.raises(ValueError, match="Invalid character .* in attribute name"):
             div("x", **attrs).to_html()
 

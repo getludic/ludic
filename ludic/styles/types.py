@@ -136,8 +136,11 @@ class BaseSize(str, metaclass=ABCMeta):
     def __mul__(self, factor: float | int | LiteralString | SupportsIndex) -> Self:
         pass
 
+    # Adds to the number, unlike ``str.__add__``, which joins two strings.
     @abstractmethod
-    def __add__(self, value: float | int | LiteralString | SupportsIndex) -> Self:
+    def __add__(  # ty: ignore[incompatible-method-override]
+        self, value: float | int | LiteralString | SupportsIndex
+    ) -> Self:
         pass
 
     @abstractmethod

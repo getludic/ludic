@@ -1,0 +1,68 @@
+"""User code with mistakes that type checkers must report.
+
+``type: ignore`` marks what mypy with the Ludic plugin reports, ``ty: ignore`` what ty
+reports. Both checkers warn about unused comments, so checking this file fails when one
+of them stops reporting a mistake. A line without ``ty: ignore`` is a mistake that ty
+misses. When ty starts to report it, the check fails too and the comment can be added.
+
+This module is only type-checked, never imported.
+"""
+
+from typing import override
+
+from ludic.catalog.buttons import ButtonPrimary
+from ludic.catalog.forms import InputField
+from ludic.catalog.typography import Link
+from ludic.components import Component
+from ludic.html import b, body, br, div, head, html, input, p, ul
+from ludic.types import AnyChildren
+
+from .valid import Card, CardAttrs, Items, MdButton, Name, Separator, TypedCard
+
+# Attributes of elements
+div("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", hx_swap=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", style={"colr": "red"})  # type: ignore[typeddict-unknown-key]  # ty: ignore[invalid-argument-type, unknown-typed-dict-constructor-key]
+input(type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", href="/")  # type: ignore[call-arg]
+
+# Children of elements
+br("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+ul("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+html(body())  # type: ignore[call-arg, arg-type]  # ty: ignore[missing-argument]
+html(head(), body(), p())  # type: ignore[arg-type]  # ty: ignore[too-many-positional-arguments]
+
+# Children of components
+Name("John")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+Name("John", b("Doe"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Link(div("x"), to="/")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+InputField("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Separator("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Items[str](b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+# Attributes of components without ``__init__``, only the mypy plugin checks them
+Card("x", heading=1)  # type: ignore[arg-type]
+Card("x", headng="x", heading="x")  # type: ignore[call-arg]
+Card("x")  # type: ignore[call-arg]
+Name("John", "Doe", href="/")  # type: ignore[call-arg]
+Link("x")  # type: ignore[call-arg]
+ButtonPrimary("x", type="nope")  # type: ignore[arg-type]
+MdButton("x", touch_target="nope")  # type: ignore[arg-type]
+Separator(sise=1)  # type: ignore[call-arg]
+
+# Attributes of components with ``__init__``
+TypedCard("x", heading=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+TypedCard("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+TypedCard("x", headng="x", heading="x")  # type: ignore[call-arg]
+
+
+# Inside of components
+class Broken(Component[AnyChildren, CardAttrs]):
+    @override
+    def render(self) -> div:
+        self.attrs["nope"]  # type: ignore[typeddict-item]  # ty: ignore[invalid-typed-dict-key]
+        return p(self.attrs["heading"])  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
+
+
+def heading_level(card: Card) -> str:
+    return card.attrs["level"]  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]

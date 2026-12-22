@@ -105,6 +105,19 @@ plugins = ["ludic.mypy_plugin"]
 
 mypy supports t-strings since version 2.0. Older versions report every t-string as an error.
 
+[ty](https://docs.astral.sh/ty/) works too and needs no configuration. It checks the attribute values of elements and the children of elements and components. It has no plugins, so it does not check the attributes passed to a component unless the component defines `__init__`:
+
+```python
+from typing import Unpack
+
+
+class Link(Component[str, LinkAttrs]):
+    def __init__(self, *children: str, **attrs: Unpack[LinkAttrs]) -> None:
+        super().__init__(*children, **attrs)
+```
+
+ty also does not report unknown attributes, such as `div("Test", href="test")`. Only mypy with the plugin checks everything.
+
 ## Use It With Your Framework
 
 Ludic does not enforce any frontend or backend framework. Pick the integration that matches your stack:

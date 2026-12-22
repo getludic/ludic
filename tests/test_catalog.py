@@ -589,3 +589,19 @@ def test_button_colors_from_theme() -> None:
     assert "background-color: #ccfbf1;" in soft[".btn"]
     assert "color: #0b5f59;" in soft[".btn"]
     assert "background-color: #ccfbf1;" in soft[":not(a).btn"]
+
+
+def test_table_of_contents_with_heading_subclass() -> None:
+    from ludic.catalog.navigation import TableOfContents
+
+    class Heading(H2):
+        pass
+
+    toc = TableOfContents(Heading("Error Handlers", anchor=True)).to_html()
+    assert 'href="#error-handlers"' in toc
+
+
+def test_color_scheme_toggle_with_custom_on_click() -> None:
+    from ludic.catalog.pages import ColorSchemeToggle
+
+    assert 'onclick="toggle()"' in ColorSchemeToggle(on_click="toggle()").to_html()

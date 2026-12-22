@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Generic, Self, Unpack
 
 from .attrs import (
@@ -536,8 +536,10 @@ class link(Element[NoChildren, HeadLinkAttrs]):
 class style(Generic[TTheme], BaseElement, GlobalStyles):
     html_name = "style"
 
+    # Narrowed on purpose, see ``Element``.
+    # ty: ignore[incompatible-mutable-override]
     children: tuple[GlobalStyles | Callable[[TTheme], GlobalStyles] | str]
-    attrs: StyleAttrs
+    attrs: StyleAttrs  # ty: ignore[incompatible-mutable-override]
 
     def __init__(
         self,
@@ -601,12 +603,13 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
 
     @property
     def styles(self) -> GlobalStyles:
-        if isinstance(self.children[0], str):
+        styles = self.children[0]
+        if isinstance(styles, str):
             return {}
-        elif callable(self.children[0]):
-            return self.children[0](self.context["theme"])
+        elif isinstance(styles, Mapping):
+            return styles
         else:
-            return self.children[0]
+            return styles(self.context["theme"])
 
     @styles.setter
     def styles(self, value: GlobalStyles) -> None:

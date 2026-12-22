@@ -1,0 +1,170 @@
+"""User code that every supported type checker must accept without errors."""
+
+from typing import Generic, Literal, NotRequired, TypeVar, Unpack, assert_type, override
+
+from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
+from ludic.base import BaseElement as BaseElement
+from ludic.catalog.buttons import ButtonPrimary
+from ludic.catalog.forms import Form, InputField
+from ludic.catalog.headers import H1, Anchor
+from ludic.catalog.layouts import Cluster, Stack
+from ludic.catalog.navigation import Navigation, NavItem
+from ludic.catalog.pages import Body, Head, HtmlPage
+from ludic.catalog.tables import Table, TableHead, TableRow
+from ludic.catalog.typography import Link, Paragraph
+from ludic.components import Block, Component, ComponentStrict
+from ludic.elements import Blank, Element
+from ludic.html import (
+    a,
+    b,
+    body,
+    br,
+    div,
+    head,
+    html,
+    input,
+    li,
+    p,
+    span,
+    style,
+    title,
+    ul,
+)
+from ludic.types import AnyChildren, NoChildren
+from ludic.web import Endpoint, LudicApp, Request
+
+app = LudicApp()
+
+
+class CardAttrs(Attrs):
+    heading: str
+    level: NotRequired[int]
+
+
+class Card(Component[AnyChildren, CardAttrs]):
+    classes = ["card"]
+    styles = style.use(
+        lambda theme: {
+            ".card": {
+                "color": theme.colors.primary,
+                "padding": theme.sizes.m,
+                "text-align": "center",
+            },
+            (".card h1", ".card h2"): {"margin": "0"},
+        }
+    )
+
+    @override
+    def render(self) -> div:
+        assert_type(self.attrs["heading"], str)
+        return div(b(self.attrs["heading"]), *self.children)
+
+
+class TypedCard(Component[AnyChildren, CardAttrs]):
+    """The attributes are checked by every type checker thanks to ``__init__``."""
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[CardAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
+    @override
+    def render(self) -> div:
+        return div(*self.children, id=self.attrs["heading"])
+
+
+class Name(ComponentStrict[str, str, GlobalAttrs]):
+    @override
+    def render(self) -> span:
+        first, last = self.children
+        assert_type(first, str)
+        return span(t"{first} {last}", **self.attrs)
+
+
+class Page(ComponentStrict[H1, *tuple[Card, ...], NoAttrs]):
+    @override
+    def render(self) -> Blank[AnyChildren]:
+        return Blank(*self.children)
+
+
+TItem = TypeVar("TItem", bound=AnyChildren, covariant=True)
+
+
+class Items(Component[TItem, GlobalAttrs], Generic[TItem]):
+    @override
+    def render(self) -> ul:
+        return ul(*(li(item) for item in self.children), **self.attrs)
+
+
+class MdButtonAttrs(GlobalAttrs, total=False):
+    trailing_icon: bool
+    touch_target: Literal["none", "wrapper"]
+
+
+class MdButton(Element[AnyChildren, MdButtonAttrs]):
+    html_name = "md-button"
+
+
+class SeparatorAttrs(Attrs, total=False):
+    size: int
+
+
+class Separator(Element[NoChildren, SeparatorAttrs]):
+    html_name = "md-separator"
+
+
+class PersonAttrs(Attrs):
+    id: int
+    name: str
+
+
+@app.endpoint("/people/{id}")
+class Person(Endpoint[PersonAttrs]):
+    @classmethod
+    async def get(cls, id: int) -> Person:
+        return cls(id=id, name="John")
+
+    @classmethod
+    async def put(cls, request: Request, id: int) -> Person:
+        return cls(id=id, name=str(request.url))
+
+    @override
+    def render(self) -> div:
+        return div(
+            t"Name: {b(self.attrs['name'])}",
+            ButtonPrimary("Edit", hx_get=self.url_for(Person).path),
+            hx_target="this",
+            hx_swap="outerHTML",
+        )
+
+
+@app.get("/")
+async def index(request: Request) -> HtmlPage:
+    return HtmlPage(
+        Head(title="Home"),
+        Body(
+            Stack(H1("Home", anchor=True), Paragraph(t"Hello {b('you')}")),
+            htmx_version="2",
+        ),
+    )
+
+
+page = html(head(title("Title")), body(p("Text"), br(), id="body"))
+card = Card("Text", b("bold"), t"t-string {b('x')}", 1, heading="Hi", level=2)
+typed_card = TypedCard("Text", heading="Hi")
+name = Name("John", "Doe", id="name", class_="big", hx_get="/name")
+strict_page = Page(H1("Title"), Card(heading="1"), Card(heading="2"))
+items = Items[str]("a", "b", id="items")
+md_button = MdButton("Next", span("x", slot="icon"), trailing_icon=True, id="next")
+separator = Separator(size=1)
+link = Link("Docs", to="https://getludic.dev", external=True)
+anchor = a("Docs", href="/docs", target="_blank", aria_label="Docs")
+extra = div("x", attrs={"@click": "open = true"}, style={"color": "red"})
+box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
+menu = Navigation(NavItem("Home", to="/", active=True))
+form = Form(InputField(name="q", label="Search", type="text"), method="post")
+field = input(name="q", type="text", required=True)
+table = Table(TableHead("Name", "Age"), TableRow("John", 42), TableRow("Jane", 23))
+typed_table = Table[TableHead, TableRow](TableHead("Name"), TableRow("John"))
+heading_anchor = Anchor("#", target="home")
+
+assert_type(card.attrs, CardAttrs)
+assert_type(name.children, tuple[str, str])

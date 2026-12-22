@@ -10,6 +10,7 @@ from ludic.components import Component, ComponentStrict
 from ludic.html import div, style, table, tbody, td, th, thead, tr
 from ludic.types import (
     AnyChildren,
+    GlobalStyles,
     PrimitiveChildren,
     TAttrs,
 )
@@ -131,25 +132,29 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
             ".table": {
                 "overflow": "auto",
             },
-            ".table > table": {
-                "inline-size": "100%",  # type: ignore
-                "border-collapse": "collapse",  # type: ignore
-                "thead": {
-                    "background-color": theme.colors.light,
+            # The types do not allow mixing properties and nested selectors.
+            ".table > table": cast(
+                GlobalStyles,
+                {
+                    "inline-size": "100%",
+                    "border-collapse": "collapse",
+                    "thead": {
+                        "background-color": theme.colors.light,
+                    },
+                    "tr th": {
+                        "border": (
+                            f"{theme.borders.thin} solid {theme.colors.light.darken(1)}"
+                        ),
+                        "padding": f"{theme.sizes.xxs} {theme.sizes.xxxs}",
+                    },
+                    "tr td": {
+                        "border": (
+                            f"{theme.borders.thin} solid {theme.colors.light.darken(1)}"
+                        ),
+                        "padding": f"{theme.sizes.xxs} {theme.sizes.xxxs}",
+                    },
                 },
-                "tr th": {
-                    "border": (
-                        f"{theme.borders.thin} solid {theme.colors.light.darken(1)}"
-                    ),
-                    "padding": f"{theme.sizes.xxs} {theme.sizes.xxxs}",
-                },
-                "tr td": {
-                    "border": (
-                        f"{theme.borders.thin} solid {theme.colors.light.darken(1)}"
-                    ),
-                    "padding": f"{theme.sizes.xxs} {theme.sizes.xxxs}",
-                },
-            },
+            ),
         }
     )
 

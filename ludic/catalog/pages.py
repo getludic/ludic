@@ -125,6 +125,11 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
         return body(*self.children, *scripts)
 
 
+def _important(value: str) -> Any:
+    """Mark a CSS value as important, which the types of the values do not allow."""
+    return f"{value} !important"
+
+
 class HtmlPage(ComponentStrict[Head, Body, NoAttrs]):
     styles = style.use(
         lambda theme: {
@@ -222,40 +227,40 @@ class HtmlPage(ComponentStrict[Head, Body, NoAttrs]):
             },
             # utilities
             ".text-align-center": {
-                "text-align": "center !important",  # type: ignore[dict-item]
+                "text-align": _important("center"),
             },
             ".text-align-right": {
-                "text-align": "right !important",  # type: ignore[dict-item]
+                "text-align": _important("right"),
             },
             ".text-align-left": {
-                "text-align": "left !important",  # type: ignore[dict-item]
+                "text-align": _important("left"),
             },
             ".justify-space-between": {
-                "justify-content": "space-between !important",  # type: ignore[dict-item]
+                "justify-content": _important("space-between"),
             },
             ".justify-space-around": {
-                "justify-content": "space-around !important",  # type: ignore[dict-item]
+                "justify-content": _important("space-around"),
             },
             ".justify-space-evenly": {
-                "justify-content": "space-evenly !important",  # type: ignore[dict-item]
+                "justify-content": _important("space-evenly"),
             },
             ".justify-center": {
-                "justify-content": "center !important",  # type: ignore[dict-item]
+                "justify-content": _important("center"),
             },
             ".justify-end": {
-                "justify-content": "end !important",  # type: ignore[dict-item]
+                "justify-content": _important("end"),
             },
             ".justify-start": {
-                "justify-content": "start !important",  # type: ignore[dict-item]
+                "justify-content": _important("start"),
             },
             ".align-center": {
-                "align-items": "center !important",  # type: ignore[dict-item]
+                "align-items": _important("center"),
             },
             ".align-end": {
-                "align-items": "end !important",  # type: ignore[dict-item]
+                "align-items": _important("end"),
             },
             ".align-start": {
-                "align-items": "start !important",  # type: ignore[dict-item]
+                "align-items": _important("start"),
             },
             ".no-padding": {
                 "padding": "0 !important",
@@ -342,9 +347,5 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
             span(_MOON_ICON, classes=["when-light"]),
             span(_SUN_ICON, classes=["when-dark"]),
         )
-        return button(
-            *content,
-            type="button",
-            on_click=_TOGGLE_COLOR_SCHEME,
-            **self.attrs,
-        )
+        attrs: GlobalAttrs = {"on_click": _TOGGLE_COLOR_SCHEME, **self.attrs}
+        return button(*content, type="button", **attrs)

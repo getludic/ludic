@@ -55,6 +55,7 @@ Lint and type-check:
 ruff check .
 ruff format .
 mypy ludic   # uses the in-tree plugin at ludic/mypy_plugin.py
+ty check     # the whole project, configured in pyproject.toml
 ```
 
 Docs (MkDocs Material):
@@ -108,5 +109,6 @@ Each file is a runnable htmx pattern (click-to-edit, infinite scroll, lazy loadi
 
 - Ruff config in `pyproject.toml` selects bandit (`S`), bugbear (`B`), pyupgrade (`UP`), pydocstyle D2, and complexity (`C901`); target is `py314`. `ludic` is treated as first-party and `examples` as third-party for isort.
 - mypy runs in `strict` mode with `disallow_subclassing_any = false` and `disable_error_code = ["misc"]`. The plugin is load-bearing — running mypy without it will produce false positives on every component.
+- ty checks the whole project too. It has no plugins, so `Element.__init__` takes `**attrs: Any` and ty does not check component attributes. Use separate comments for the two: `# type: ignore[arg-type]  # ty: ignore[invalid-argument-type]`. `tests/typing/` holds user code that both checkers must accept (`valid.py`) or report (`invalid.py`).
 - Tests live under `tests/` and mirror the package layout. `tests/test_examples.py` covers `examples/`. Coverage paths remap `examples/` onto `ludic/` (see `[tool.coverage.paths]`).
 - The version is derived from VCS via `hatch-vcs` and written to `_version.py` at build time — do not edit `_version.py` by hand.
