@@ -183,6 +183,53 @@ button(
 
 When you serve the rendered HTML from an endpoint, htmx swaps it into the page. The endpoint side is covered in the `ludic-web` skill — including how to generate the URLs you pass to `hx_get` / `hx_post` safely.
 
+### Moving to htmx 4
+
+`Body(htmx_enabled=True)` loads htmx 2. To move a page to htmx 4, set `htmx_version="4.0.2"` or another 4.x version, and fix these first, because the page renders the same but behaves differently:
+
+- **`hx_disable` no longer protects untrusted HTML.** In htmx 4 it names the elements to disable during a request, so htmx attributes inside the wrapped HTML become active. Its replacement is `hx_ignore=True`, which htmx 2 does not know, so set both while you support both versions. Never pass `hx_ignore=False`: htmx ignores the element whatever the value is. Sanitize untrusted HTML in any case.
+- **Confirmations can disappear.** Children no longer inherit attributes, so with `hx_confirm` on a table body, the delete buttons in its rows delete **without asking**. Set `hx_confirm` on each button, or mark the parent's attribute with `:inherited`. The same goes for `hx_target`, `hx_swap`, `hx_boost`, `hx_headers` and the others.
+- **`hx_disabled_elt` has no effect.** Its new name is `hx_disable`, e.g. `hx_disable="this"`. Rename the old `hx_disable` to `hx_ignore` first.
+- **Boosted links use the default swap**, which `Head` sets to `outerHTML`. Add `hx_swap="innerHTML"` to a link with `hx_boost` that has an `hx_target` or gets a fragment instead of a whole page. Otherwise the response replaces the target itself, or even the `body`.
+- **Error responses are swapped** into the page, including 4xx and 5xx.
+- **Events and some headers changed.** For example, `htmx:beforeRequest` is now `htmx:before:request`, and `HX-Trigger-After-Swap` has no effect.
+
+Names with a colon go through `attrs`, which mypy does not check:
+
+```python
+from ludic.html import button, div, tbody, td, tr
+from ludic.types import Safe
+
+sanitized_html = "<p>Already sanitized</p>"
+
+# htmx 2 and 4: htmx leaves the content alone
+div(Safe(sanitized_html), hx_disable=True, hx_ignore=True)
+
+# htmx 2 and 4: every button in the table asks first
+tbody(
+    tr(td(button("Delete", hx_delete="/people/1"))),
+    hx_confirm="Are you sure?",
+    attrs={"hx-confirm:inherited": "Are you sure?"},
+)
+```
+
+To keep the htmx 2 inheritance and error handling for a whole page, configure it in `Head`. A custom `htmx_config` replaces Ludic's default, so repeat the default swap for both versions:
+
+```python
+from ludic.catalog.pages import Head
+
+Head(
+    htmx_config={
+        "defaultSwapStyle": "outerHTML",  # htmx 2
+        "defaultSwap": "outerHTML",  # htmx 4
+        "implicitInheritance": True,
+        "noSwap": [204, 304, "4xx", "5xx"],
+    }
+)
+```
+
+This does not bring back the old `hx_disable`. The [htmx migration guide](https://four.htmx.org/docs#migrating-from-htmx-2x-to-4x) lists all changes.
+
 ## Catalog: prefer it to raw HTML
 
 Before composing a layout out of `div`s, check `ludic.catalog`:

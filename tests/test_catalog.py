@@ -364,6 +364,42 @@ def test_head_without_dark_theme() -> None:
     assert "localStorage" not in head
 
 
+def test_head_htmx_config() -> None:
+    from ludic.catalog.pages import Head
+
+    assert (
+        '<meta name="htmx-config" content="'
+        "{&quot;defaultSwapStyle&quot;: &quot;outerHTML&quot;, "
+        '&quot;defaultSwap&quot;: &quot;outerHTML&quot;}">'
+    ) in Head().to_html()
+
+    # A custom configuration replaces the default one.
+    assert (
+        '<meta name="htmx-config" content="'
+        '{&quot;implicitInheritance&quot;: true, &quot;noSwap&quot;: [204]}">'
+    ) in Head(htmx_config={"implicitInheritance": True, "noSwap": [204]}).to_html()
+    assert "htmx-config" not in Head(htmx_config={}).to_html()
+
+
+def test_body_htmx_version() -> None:
+    from ludic.catalog.pages import Body
+
+    def src(version: str) -> str:
+        return f'<body><script src="https://unpkg.com/htmx.org@{version}"></script>'
+
+    # The default stays on htmx 2 when a new major version is released.
+    assert Body(htmx_enabled=True).to_html().startswith(src("2"))
+
+    assert Body(htmx_version="2.0.4").to_html().startswith(src("2.0.4"))
+    assert Body(htmx_version="4.0.2").to_html().startswith(src("4.0.2"))
+    assert Body(htmx_version="latest").to_html().startswith(src("latest"))
+    assert Body(htmx_path="/htmx.js").to_html() == (
+        '<body><script src="/htmx.js"></script></body>'
+    )
+    assert Body().to_html() == "<body></body>"
+    assert Body(htmx_enabled=False, htmx_version="2.0.4").to_html() == "<body></body>"
+
+
 def test_color_scheme_toggle() -> None:
     from ludic.catalog.pages import ColorSchemeToggle
 

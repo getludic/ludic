@@ -127,7 +127,8 @@ class HtmxAttrs(Attrs, total=False):
     hx_history: Annotated[bool, Alias("hx-history")]
     hx_history_elt: Annotated[str, Alias("hx-history-elt")]
     hx_ext: Annotated[str, Alias("hx-ext")]
-    hx_disable: Annotated[bool, Alias("hx-disable")]
+    # htmx 2: do not process this element, htmx 4: selector of elements to disable
+    hx_disable: Annotated[bool | str, Alias("hx-disable")]
     hx_disabled_elt: Annotated[str, Alias("hx-disabled-elt")]
     hx_disinherit: Annotated[str, Alias("hx-disinherit")]
     hx_encoding: Annotated[str, Alias("hx-encoding")]
@@ -140,6 +141,19 @@ class HtmxAttrs(Attrs, total=False):
     hx_validate: Annotated[bool, Alias("hx-validate")]
     hx_ws: Annotated[str, Alias("hx-ws")]
     hx_sse: Annotated[str, Alias("hx-sse")]
+
+    # New in htmx 4
+    hx_query: Annotated[URLType, Alias("hx-query")]
+    hx_action: Annotated[URLType, Alias("hx-action")]
+    hx_method: Annotated[
+        Literal["get", "post", "put", "patch", "delete", "query"] | str,
+        Alias("hx-method"),
+    ]
+    hx_config: Annotated[str, Alias("hx-config")]
+    # These apply whenever they are present, even as "false", so only True is allowed
+    hx_ignore: Annotated[Literal[True], Alias("hx-ignore")]
+    hx_morph_skip: Annotated[Literal[True], Alias("hx-morph-skip")]
+    hx_morph_skip_children: Annotated[Literal[True], Alias("hx-morph-skip-children")]
 
     # Extensions
     ws_connect: Annotated[str, Alias("ws-connect")]

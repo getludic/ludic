@@ -1,5 +1,5 @@
 import json
-from typing import override
+from typing import Any, override
 
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.base import BaseElement
@@ -56,7 +56,7 @@ class HtmlHeadAttrs(Attrs, total=False):
     favicon: str
     charset: str
     load_styles: bool
-    htmx_config: dict[str, str]
+    htmx_config: dict[str, Any]
     theme: Theme
     dark_theme: Theme
 
@@ -93,7 +93,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
             elements.append(link(rel="icon", href=favicon, type="image/x-icon"))
         if charset := self.attrs.get("charset", "utf-8"):
             elements.append(meta(charset=charset))
-        if config := self.attrs.get("htmx_config", {"defaultSwapStyle": "outerHTML"}):
+        # The key is "defaultSwapStyle" in htmx 2 and "defaultSwap" in htmx 4.
+        default_config = {"defaultSwapStyle": "outerHTML", "defaultSwap": "outerHTML"}
+        if config := self.attrs.get("htmx_config", default_config):
             elements.append(meta(name="htmx-config", content=json.dumps(config)))
         if self.attrs.get("load_styles", True):
             elements.append(style.load(cache=True, theme=self.attrs.get("theme")))
@@ -118,7 +120,7 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
         if htmx_path := self.attrs.get("htmx_path"):
             scripts.append(script(src=htmx_path))
         elif self.attrs.get("htmx_enabled", "htmx_version" in self.attrs):
-            htmx_version = self.attrs.get("htmx_version", "latest")
+            htmx_version = self.attrs.get("htmx_version", "2")
             scripts.append(script(src=f"https://unpkg.com/htmx.org@{htmx_version}"))
         return body(*self.children, *scripts)
 
