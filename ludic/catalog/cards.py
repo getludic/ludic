@@ -1,4 +1,4 @@
-from typing import override
+from typing import Unpack, override
 
 from ludic.attrs import GlobalAttrs
 from ludic.components import Component
@@ -60,6 +60,9 @@ class Card(Component[AnyChildren, CardAttrs]):
             },
         }
     )
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[CardAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> div | a:

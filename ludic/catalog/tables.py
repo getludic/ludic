@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar, cast, get_type_hints, override
+from typing import Any, Literal, TypeVar, Unpack, cast, get_type_hints, override
 
 from ludic.attrs import GlobalAttrs
 from ludic.base import BaseElement
@@ -60,6 +60,9 @@ class ColumnMeta:
 class TableRow(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
 
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     def get_value(self, index: int) -> PrimitiveChildren | None:
         if len(self.children) > index:
             child = self.children[index]
@@ -79,6 +82,9 @@ class TableRow(Component[AnyChildren, GlobalAttrs]):
 
 class TableHead(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @property
     def header(self) -> tuple[PrimitiveChildren, ...]:
@@ -157,6 +163,11 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
             ),
         }
     )
+
+    def __init__(
+        self, *children: *tuple[THead, *tuple[TRow, ...]], **attrs: Unpack[TableAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @property
     def header(self) -> tuple[PrimitiveChildren, ...]:

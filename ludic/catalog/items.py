@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from typing import override
+from typing import Unpack, override
 
 from ludic.attrs import GlobalAttrs
 from ludic.components import Component
@@ -12,6 +12,11 @@ from .utils import attr_to_camel
 class Key(Component[PrimitiveChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``dt`` element."""
 
+    def __init__(
+        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> dt:
         return dt(*self.children, **self.attrs)
@@ -19,6 +24,11 @@ class Key(Component[PrimitiveChildren, GlobalAttrs]):
 
 class Value(Component[PrimitiveChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``dd`` element."""
+
+    def __init__(
+        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> dd:
@@ -55,6 +65,9 @@ class Pairs(Component[Key | Value, PairsAttrs]):
             items={"name": "John", "age": 42}.items(),
         )
     """
+
+    def __init__(self, *children: Key | Value, **attrs: Unpack[PairsAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> dl:

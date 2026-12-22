@@ -26,11 +26,14 @@ class CarSelect(Component[str, SelectFieldAttrs]):
 
     @override
     def render(self) -> SelectField:
+        attrs: SelectFieldAttrs = {
+            "label": "Car Manufacturer",
+            **self.attrs,
+            "name": "manufacturer",
+        }
         return SelectField(
             *[Option(child, value=child.lower()) for child in self.children],
-            label=self.attrs.pop("label", "Car Manufacturer"),
-            name="manufacturer",
-            **self.attrs,
+            **attrs,
         )
 
 
@@ -39,11 +42,14 @@ class CarModelsSelect(Component[str, SelectFieldAttrs]):
 
     @override
     def render(self) -> SelectField:
+        attrs: SelectFieldAttrs = {
+            "label": "Car Model",
+            **self.attrs,
+            "id": "models",
+        }
         return SelectField(
             *[Option(child, value=child.lower()) for child in self.children],
-            label=self.attrs.pop("label", "Car Model"),
-            id="models",
-            **self.attrs,
+            **attrs,
         )
 
 

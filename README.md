@@ -105,7 +105,7 @@ plugins = ["ludic.mypy_plugin"]
 
 mypy supports t-strings since version 2.0. Older versions report every t-string as an error.
 
-[ty](https://docs.astral.sh/ty/) works too and needs no configuration. It checks the attribute values of elements and the children of elements and components. It has no plugins, so it does not check the attributes passed to a component unless the component defines `__init__`:
+[ty](https://docs.astral.sh/ty/) works too and needs no configuration. It checks the children and the attribute values of elements and catalog components. ty and pyright have no plugins, so they check the attributes passed to your own component only if it defines `__init__`:
 
 ```python
 from typing import Unpack
@@ -116,7 +116,17 @@ class Link(Component[str, LinkAttrs]):
         super().__init__(*children, **attrs)
 ```
 
-ty also does not report unknown attributes, such as `div("Test", href="test")`. Only mypy with the plugin checks everything.
+ty accepts unknown attributes, such as `div("Test", href="test")`, because a `TypedDict` may contain more keys than it declares. To make ty report them for your own component, use a closed `TypedDict` for its attributes:
+
+```python
+from typing_extensions import TypedDict
+
+
+class LinkAttrs(TypedDict, closed=True):
+    to: str
+```
+
+Only mypy with the plugin checks everything.
 
 ## Use It With Your Framework
 

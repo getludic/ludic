@@ -1,4 +1,4 @@
-from typing import NotRequired, override
+from typing import NotRequired, Unpack, override
 
 from ludic.attrs import GlobalAttrs
 from ludic.base import BaseElement
@@ -33,6 +33,9 @@ class NavHeader(ComponentStrict[str, GlobalAttrs]):
         }
     )
 
+    def __init__(self, *children: *tuple[str], **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> h2:
         return h2(self.children[0], **self.attrs_for(h2))
@@ -57,6 +60,11 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
             },
         }
     )
+
+    def __init__(
+        self, *children: PrimitiveChildren, **attrs: Unpack[NavItemAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> li:
@@ -85,6 +93,13 @@ class NavSection(ComponentStrict[NavHeader, *tuple[NavItem, ...], GlobalAttrs]):
     This component is supposed to be used as a child of the :class:`Navigation`
     component.
     """
+
+    def __init__(
+        self,
+        *children: *tuple[NavHeader, *tuple[NavItem, ...]],
+        **attrs: Unpack[GlobalAttrs],
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> li:
@@ -131,6 +146,11 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
             },
         }
     )
+
+    def __init__(
+        self, *children: NavItem | NavSection, **attrs: Unpack[GlobalAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> nav:
@@ -194,6 +214,11 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
             },
         }
     )
+
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[TableOfContentsAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> nav:
@@ -282,6 +307,9 @@ class NavBar(Component[AnyChildren, GlobalAttrs]):
             },
         }
     )
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> header:

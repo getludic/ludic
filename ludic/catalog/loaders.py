@@ -1,4 +1,4 @@
-from typing import NotRequired, override
+from typing import NotRequired, Unpack, override
 
 from ludic.attrs import GlobalAttrs
 from ludic.components import Component
@@ -71,6 +71,9 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
         }
     )
 
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> div:
         return div(
@@ -93,6 +96,11 @@ class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
             load_url="https://example.com/svg-file"
         )
     """
+
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[LazyLoaderAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> div:

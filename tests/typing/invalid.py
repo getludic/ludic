@@ -12,18 +12,31 @@ from typing import override
 
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import InputField
+from ludic.catalog.layouts import Stack
+from ludic.catalog.tables import Table, TableHead
 from ludic.catalog.typography import Link
 from ludic.components import Component
 from ludic.html import b, body, br, div, head, html, input, p, ul
 from ludic.types import AnyChildren
 
-from .valid import Card, CardAttrs, Items, MdButton, Name, Separator, TypedCard
+from .valid import (
+    Card,
+    CardAttrs,
+    ClosedCard,
+    Items,
+    MdButton,
+    Name,
+    Separator,
+    TypedCard,
+)
 
 # Attributes of elements
 div("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", hx_swap=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", style={"colr": "red"})  # type: ignore[typeddict-unknown-key]  # ty: ignore[invalid-argument-type, unknown-typed-dict-constructor-key]
 input(type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+# ty accepts unknown attributes on purpose, because the TypedDicts are not closed. The
+# typing spec allows that: https://github.com/astral-sh/ty/issues/4212
 div("x", href="/")  # type: ignore[call-arg]
 
 # Children of elements
@@ -45,15 +58,25 @@ Card("x", heading=1)  # type: ignore[arg-type]
 Card("x", headng="x", heading="x")  # type: ignore[call-arg]
 Card("x")  # type: ignore[call-arg]
 Name("John", "Doe", href="/")  # type: ignore[call-arg]
-Link("x")  # type: ignore[call-arg]
-ButtonPrimary("x", type="nope")  # type: ignore[arg-type]
 MdButton("x", touch_target="nope")  # type: ignore[arg-type]
 Separator(sise=1)  # type: ignore[call-arg]
+
+# Attributes of catalog components, all of them have ``__init__``
+Link("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+Link("x", to=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Link("x", to="/", href="/")  # type: ignore[call-arg]
+ButtonPrimary("x", type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+InputField(label=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Stack("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Table(TableHead("x"), head_attrs={"id": 1})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
 
 # Attributes of components with ``__init__``
 TypedCard("x", heading=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 TypedCard("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
 TypedCard("x", headng="x", heading="x")  # type: ignore[call-arg]
+
+# With a closed TypedDict, ty reports unknown attributes too
+ClosedCard("x", headng="x", heading="x")  # type: ignore[call-arg]  # ty: ignore[unknown-argument]
 
 
 # Inside of components

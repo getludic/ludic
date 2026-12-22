@@ -1,6 +1,6 @@
 from abc import ABCMeta, abstractmethod
 from collections.abc import MutableMapping, Sequence
-from typing import Any, ClassVar, Final, override
+from typing import Any, ClassVar, Final, Unpack, override
 
 from .attrs import GlobalAttrs
 from .base import BaseElement
@@ -161,6 +161,9 @@ class ComponentStrict(ElementStrict[*TChildrenArgs, TAttrs], BaseComponent):
 class Block(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a div."""
 
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
     @override
     def render(self) -> div:
         return div(*self.children, **self.attrs)
@@ -168,6 +171,9 @@ class Block(Component[AnyChildren, GlobalAttrs]):
 
 class Inline(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a span."""
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
 
     @override
     def render(self) -> span:
