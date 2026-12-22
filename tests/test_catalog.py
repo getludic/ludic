@@ -369,8 +369,7 @@ def test_head_htmx_config() -> None:
 
     assert (
         '<meta name="htmx-config" content="'
-        "{&quot;defaultSwapStyle&quot;: &quot;outerHTML&quot;, "
-        '&quot;defaultSwap&quot;: &quot;outerHTML&quot;}">'
+        '{&quot;defaultSwapStyle&quot;: &quot;outerHTML&quot;}">'
     ) in Head().to_html()
 
     # A custom configuration replaces the default one.
