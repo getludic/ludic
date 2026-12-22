@@ -302,3 +302,20 @@ def test_code_block_is_not_limited_by_the_measure() -> None:
     css = style.from_components(CodeBlock, theme=themes.LightTheme()).to_html()
     rules = {line.split(" {")[0]: line for line in css.splitlines() if " {" in line}
     assert "max-inline-size: none;" in rules[".code-block"]
+
+
+def test_body_htmx_version() -> None:
+    from ludic.catalog.pages import Body
+
+    def src(version: str) -> str:
+        return f'<body><script src="https://unpkg.com/htmx.org@{version}"></script>'
+
+    # The default stays on htmx 2 when a new major version is released.
+    assert Body(htmx_enabled=True).to_html().startswith(src("2"))
+
+    assert Body(htmx_version="2.0.4").to_html().startswith(src("2.0.4"))
+    assert Body(htmx_version="latest").to_html().startswith(src("latest"))
+    assert Body(htmx_path="/htmx.js").to_html() == (
+        '<body><script src="/htmx.js"></script></body>'
+    )
+    assert Body().to_html() == "<body></body>"
