@@ -1,6 +1,6 @@
 import inspect
 import warnings
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from functools import wraps
 from typing import Any, Literal, cast
@@ -28,7 +28,7 @@ def _build_lifespan(
     on_shutdown: Sequence[Callable[[], Any]],
 ) -> Lifespan[Any]:
     @asynccontextmanager
-    async def lifespan(app: Any) -> AsyncIterator[None]:
+    async def lifespan(app: Any) -> AsyncGenerator[None]:
         for handler in on_startup:
             if is_async_callable(handler):
                 await handler()

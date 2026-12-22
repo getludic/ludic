@@ -33,7 +33,7 @@ except ImportError:
             "module. You can also use the 'pip install \"ludic[full]\"' command.",
             stacklevel=2,
         )
-        return value  # type: ignore[return-value]
+        return value  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
 
     TypeCheckError = TypeError
 
@@ -89,7 +89,7 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
         # A key without a parser in its Annotated metadata is read as a string.
         self._parsers = dict.fromkeys(hints, str) | get_annotations_metadata_of_type(
             hints,
-            Callable,  # type: ignore
+            Callable,  # type: ignore[arg-type]
         )
 
     def _validate(self, attrs: dict[str, Any]) -> TAttrs:
@@ -200,8 +200,9 @@ class ListParser(BaseParser[TAttrs]):
                 ) from e
         return list(result.values())
 
+    # ``TAttrs`` is covariant and a list is not, but the list is always a new one.
     @override
-    def validate(self) -> list[TAttrs]:
+    def validate(self) -> list[TAttrs]:  # ty: ignore[invalid-generic-class]
         """Parse, validate and return attributes in a list.
 
         Returns:

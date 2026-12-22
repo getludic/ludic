@@ -1,13 +1,16 @@
 from abc import ABCMeta, abstractmethod
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from ludic.base import BaseElement
 
 from .types import BaseSize, Color, ColorRange, Size, SizeClamp
 
-highlight_light: str | type = "default"
-highlight_dark: str | type = "default"
+if TYPE_CHECKING:
+    from pygments.style import Style
+
+highlight_light: str | type[Style] = "default"
+highlight_dark: str | type[Style] = "default"
 try:
     from .highlight import LudicDark, LudicLight
 
@@ -186,7 +189,7 @@ class CodeBlock:
     line_number_color: Color = Color("#c2c2c2")
     line_numbers: bool = True
     font_size: BaseSize = Size(0.9)
-    style: str | type = highlight_light
+    style: str | type[Style] = highlight_light
 
 
 @dataclass

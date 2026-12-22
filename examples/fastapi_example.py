@@ -82,6 +82,6 @@ def models(
     manufacturer: str | None = None, db: Database = Depends(init_db)
 ) -> CarModelsSelect:
     if car := db.find_car_by_name(manufacturer):
-        return CarModelsSelect(*car.models, label=None)  # type: ignore
+        return CarModelsSelect(*car.models, label=None)  # type: ignore[arg-type]
     else:
         raise NotFoundError("Car could not be found")

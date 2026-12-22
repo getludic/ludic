@@ -54,6 +54,7 @@ fastapi = [
 dev = [
     "ludic[full,django,fastapi]",
     "mypy",
+    "ty>=1.5.0,<1.6",
     "types-pygments",
     "django-stubs",
     "fastapi"
@@ -116,6 +117,9 @@ strict = true
 disallow_subclassing_any = false
 plugins = "ludic/mypy_plugin.py"
 disable_error_code = ["misc"]
+
+[tool.ty.environment]
+python-version = "3.14"
 
 [tool.pytest.ini_options]
 testpaths = "tests"

@@ -1,4 +1,4 @@
-from typing import ClassVar, Generic, Unpack
+from typing import Any, ClassVar, Generic
 
 from .attrs import NoAttrs
 from .base import BaseElement
@@ -13,16 +13,20 @@ class Element(Generic[TChildren, TAttrs], BaseElement):
         **attrs (Unpack[TAttrs]): The attributes of the element.
     """
 
-    children: tuple[TChildren, ...]
-    attrs: TAttrs
+    # Subclasses narrow the attributes of the base element. That is safe as long as
+    # nobody assigns a wider value to them through the base class.
+    children: tuple[TChildren, ...]  # ty: ignore[incompatible-mutable-override]
+    attrs: TAttrs  # ty: ignore[incompatible-mutable-override]
 
     formatter_wrap_in: ClassVar[type[BaseElement] | None] = None
 
     def __init__(
         self,
         *children: TChildren,
-        # FIXME: https://github.com/python/typing/issues/1399
-        **attrs: Unpack[TAttrs],
+        # ``Unpack`` does not accept a type variable, see
+        # https://github.com/python/typing/issues/1399. The mypy plugin generates
+        # an ``__init__`` with the attributes for each subclass.
+        **attrs: Any,
     ) -> None:
         super().__init__(*children, **attrs)
 
@@ -35,16 +39,19 @@ class ElementStrict(Generic[*TChildrenArgs, TAttrs], BaseElement):
         **attrs (Unpack[TAttrs]): The attributes of the element.
     """
 
-    children: tuple[*TChildrenArgs]
-    attrs: TAttrs
+    # Narrowed on purpose, see ``Element``.
+    children: tuple[*TChildrenArgs]  # ty: ignore[incompatible-mutable-override]
+    attrs: TAttrs  # ty: ignore[incompatible-mutable-override]
 
     formatter_wrap_in: ClassVar[type[BaseElement] | None] = None
 
     def __init__(
         self,
         *children: *TChildrenArgs,
-        # FIXME: https://github.com/python/typing/issues/1399
-        **attrs: Unpack[TAttrs],
+        # ``Unpack`` does not accept a type variable, see
+        # https://github.com/python/typing/issues/1399. The mypy plugin generates
+        # an ``__init__`` with the attributes for each subclass.
+        **attrs: Any,
     ) -> None:
         super().__init__(*children, **attrs)
 

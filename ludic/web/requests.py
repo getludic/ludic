@@ -2,8 +2,8 @@ import itertools
 from collections.abc import Callable
 from typing import Any
 
-import starlette
 from starlette.datastructures import URL, URLPath
+from starlette.requests import Request as BaseRequest
 from starlette.routing import NoMatchFound, Route, Router
 
 
@@ -24,7 +24,7 @@ def join_mounts(prefix: str, suffix: str) -> str:
     return ":".join(itertools.chain(prefixes, suffixes))
 
 
-class Request(starlette.requests.Request):
+class Request(BaseRequest):
     def url_path_for(
         self, endpoint: str | Callable[..., Any], /, **path_params: Any
     ) -> URLPath:

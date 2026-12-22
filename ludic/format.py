@@ -190,7 +190,7 @@ def format_element(child: Any) -> str:
         child (AnyChild): The HTML element or text to format.
     """
     if hasattr(child, "to_html"):
-        return child.to_html()  # type: ignore
+        return child.to_html()  # type: ignore[no-any-return]
     elif hasattr(child, "__html__"):
         return str(child.__html__())
     elif getattr(child, "escape", True):
