@@ -1,13 +1,22 @@
 """User code that every supported type checker must accept without errors."""
 
-from typing import Generic, Literal, NotRequired, TypeVar, Unpack, assert_type, override
+from typing import (
+    Any,
+    Generic,
+    Literal,
+    NotRequired,
+    TypeVar,
+    Unpack,
+    assert_type,
+    override,
+)
 
 from typing_extensions import TypedDict
 
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.base import BaseElement as BaseElement
 from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import Form, InputField, InputFieldAttrs
+from ludic.catalog.forms import Form, FormField, InputField, InputFieldAttrs
 from ludic.catalog.headers import H1, Anchor
 from ludic.catalog.layouts import Cluster, Stack
 from ludic.catalog.navigation import Navigation, NavItem
@@ -32,7 +41,7 @@ from ludic.html import (
     title,
     ul,
 )
-from ludic.types import AnyChildren, NoChildren
+from ludic.types import AnyChildren, NoChildren, TAttrs, TChildrenArgs
 from ludic.web import Endpoint, LudicApp, Request
 
 app = LudicApp()
@@ -180,6 +189,77 @@ class Person(Endpoint[PersonAttrs]):
         )
 
 
+class Employee(Person):
+    """Inherits the attributes of ``Person``."""
+
+    @override
+    def render(self) -> div:
+        return div(self.attrs["name"])
+
+
+# Generic bases at several levels, the subclasses fill in the types
+TCardAttrs = TypeVar("TCardAttrs", bound=CardAttrs, covariant=True)
+
+
+class BaseCard(Component[TItem, TCardAttrs], Generic[TItem, TCardAttrs]):
+    @override
+    def render(self) -> div:
+        return div(b(self.attrs["heading"]), *self.children)
+
+
+class TextCard(BaseCard[str, TCardAttrs], Generic[TCardAttrs]):
+    """Only the children are known here."""
+
+
+class LinkCardAttrs(CardAttrs):
+    to: str
+
+
+class LinkCard(TextCard[LinkCardAttrs]):
+    """Both the children and the attributes are known here."""
+
+
+class BigLinkCard(LinkCard):
+    classes = ["big"]
+
+
+class Row(ComponentStrict[*TChildrenArgs, TAttrs], Generic[*TChildrenArgs, TAttrs]):
+    @override
+    def render(self) -> div:
+        return div(t"{len(self.children)} columns", **self.attrs_for(div))
+
+
+class NameRow(Row[str, b, GlobalAttrs]):
+    """The types of the children are filled in by a subclass too."""
+
+
+class CodeField(FormField[NoChildren, InputFieldAttrs]):
+    """Based on a generic component of the catalog."""
+
+    @override
+    def render(self) -> div:
+        return div(input(**self.attrs_for(input)))
+
+
+CardAlias = Component[str, CardAttrs]
+
+
+class AliasCard(CardAlias):
+    @override
+    def render(self) -> div:
+        return div(*self.children, id=self.attrs["heading"])
+
+
+# An inherited ``__init__`` written by hand keeps its own signature
+class EmailField(InputField):
+    def __init__(self, name: str, **attrs: Any) -> None:
+        super().__init__(name=name, type="email", **attrs)
+
+
+class WorkEmailField(EmailField):
+    """Inherits ``__init__`` from ``EmailField``."""
+
+
 @app.get("/")
 async def index(request: Request) -> HtmlPage:
     return HtmlPage(
@@ -211,7 +291,16 @@ form = Form(InputField(name="q", label="Search", type="text"), method="post")
 field = input(name="q", type="text", required=True)
 table = Table(TableHead("Name", "Age"), TableRow("John", 42), TableRow("Jane", 23))
 typed_table = Table[TableHead, TableRow](TableHead("Name"), TableRow("John"))
+employee = Employee(id=1, name="Jane")
+link_card = LinkCard("Text", heading="Hi", to="/")
+big_link_card = BigLinkCard("Text", heading="Hi", level=1, to="/")
+name_row = NameRow("John", b("Doe"), id="row")
+alias_card = AliasCard("Text", heading="Hi")
+email_field = WorkEmailField("email", label="Work email")
+code_field = CodeField(name="code", label="Code", maxlength=6)
 heading_anchor = Anchor("#", target="home")
 
 assert_type(card.attrs, CardAttrs)
 assert_type(name.children, tuple[str, str])
+assert_type(big_link_card.attrs, LinkCardAttrs)
+assert_type(name_row.children, tuple[str, b])

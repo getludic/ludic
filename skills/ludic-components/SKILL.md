@@ -121,7 +121,7 @@ To render several elements without a wrapping element, return `Blank(...)` from 
 
 A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.toml` (or `mypy.ini`) has `plugins = ["ludic.mypy_plugin"]`, otherwise mypy does not check the attributes passed to components (see [Check your work](#check-your-work)):
 
-- The generic parameters on `Component[...]` / `ComponentStrict[...]` synthesize `__init__`, so call sites get checked against `TChildren` and `TAttrs`.
+- The generic parameters on `Component[...]` / `ComponentStrict[...]` synthesize `__init__`, so call sites get checked against `TChildren` and `TAttrs`. This also works through your own base classes, generic or not: with `class BaseCard(Component[AnyChildren, TAttrs])`, the attributes of `class LinkCard(BaseCard[LinkCardAttrs])` are checked. An `__init__` you write yourself, also in a base class, is used instead.
 - `Attrs` (and the per-element TypedDicts in `ludic.attrs`) describe **allowed** attributes. Unknown attributes are a type error.
 - For HTML attribute names that collide with Python keywords or contain dashes, use the Python-side alias: `class_` → `class`, `for_` → `for`, `hx_get` → `hx-get`, etc. The `style=` attribute accepts a dict; `classes=` accepts a list.
 
