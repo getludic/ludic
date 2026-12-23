@@ -166,6 +166,21 @@ div(t"Continue: {button}")  # works like any other element
 
 Ludic renders only the tag. Load the JavaScript that defines the element with `script(type="module", src="...")`.
 
+### Generating elements from a manifest
+
+Do not write the classes by hand for a library that publishes a Custom Elements Manifest (`custom-elements.json`), such as Web Awesome, Shoelace or Material Web. Download the manifest of the version the project uses and generate a module from it:
+
+```bash
+python -m ludic.contrib.cem custom-elements.json webawesome.py
+```
+
+`<wa-button with-caret>` becomes the class `WaButton` with the keyword argument `with_caret`, and the docstrings contain the documentation from the manifest.
+
+- **Experimental:** the command and the shape of the generated code may change in a minor release.
+- **Do not edit the generated module.** Run the command again after upgrading the library or Ludic.
+- **`Unmapped` attributes:** the manifest does not say precisely which values they accept. The docstring shows the original TypeScript type.
+- **Attributes without a keyword argument** are listed in the docstring of the class. Pass them through `attrs`.
+
 ## htmx attributes on elements
 
 htmx attributes are exposed as `hx_*` keyword arguments on every element with `GlobalAttrs`:

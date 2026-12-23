@@ -189,6 +189,37 @@ button("Load more", hx_get="/items?page=2", hx_target="#items", hx_swap="beforee
 
 The [examples](https://getludic.dev/examples) reimplement the patterns from htmx.org, such as click to edit, infinite scroll, active search and bulk update.
 
+## Web Components
+
+A custom HTML element is a typed Python class too. List its attributes in a `TypedDict`:
+
+```python
+class MdButtonAttrs(GlobalAttrs, total=False):
+    trailing_icon: bool
+
+
+class MdOutlinedButton(Element[AnyChildren, MdButtonAttrs]):
+    html_name = "md-outlined-button"
+
+
+MdOutlinedButton("Next", trailing_icon=True)
+# <md-outlined-button trailing-icon="trailing-icon">Next</md-outlined-button>
+```
+
+Libraries such as [Web Awesome](https://webawesome.com) publish a [Custom Elements Manifest](https://github.com/webcomponents/custom-elements-manifest), a `custom-elements.json` file that describes their elements. Ludic can generate the classes from it:
+
+```
+python -m ludic.contrib.cem custom-elements.json webawesome.py
+```
+
+```python
+from webawesome import WaButton
+
+WaButton("Save", variant="brand", with_caret=True)
+```
+
+The generator is **experimental**: the command and the shape of the generated code may change in a minor release.
+
 ## Composable Components
 
 Instead of using only basic HTML elements, you can build modular components with the support of Python's type system. The [catalog](https://getludic.dev/catalog/) ships ready-made ones:
