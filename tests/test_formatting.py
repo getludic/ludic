@@ -456,3 +456,7 @@ def test_catalog_does_not_render_empty_values() -> None:
         Link("Home", to="/"),
     ):
         assert '=""' not in dom.to_html()
+
+
+def test_aliased_attrs_contain_empty_values_with_their_own_meaning() -> None:
+    assert img(alt="", class_="").aliased_attrs == {"alt": ""}
