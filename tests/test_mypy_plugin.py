@@ -1,0 +1,69 @@
+"""User code checked by mypy with the Ludic plugin."""
+
+import re
+from pathlib import Path
+
+from mypy import api
+
+# A line with a mistake ends with a comment naming the expected error code.
+EXAMPLE = """\
+from ludic.attrs import Attrs, GlobalAttrs
+from ludic.components import Component
+from ludic.elements import Element, ElementStrict
+from ludic.html import b, div
+from ludic.types import AnyChildren, NoChildren
+
+class ButtonAttrs(GlobalAttrs, total=False):
+    trailing_icon: bool
+
+class Button(Element[AnyChildren, ButtonAttrs]):
+    html_name = "x-button"
+
+class ViewerAttrs(Attrs):
+    url: str
+
+class Viewer(Element[NoChildren, ViewerAttrs]):
+    html_name = "x-viewer"
+
+class Pair(ElementStrict[str, b, GlobalAttrs]):
+    html_name = "x-pair"
+
+Button(f"Go {b('back')}", trailing_icon=True, id="back")
+Viewer(url="file.stl")
+Pair("a", b("b"), id="pair")
+
+Button(trailing_icon="yes")  # arg-type
+Button(trailing="yes")  # call-arg
+Viewer()  # call-arg
+Viewer("text", url="file.stl")  # arg-type
+Pair("a", "b")  # arg-type
+
+def local() -> None:
+    class Local(Component[AnyChildren, ViewerAttrs]):
+        def render(self) -> div:
+            return div()
+
+    Local("x", url="file.stl")
+    Local("x", url=1)  # arg-type
+    Local("x", url="/", href="/")  # call-arg
+"""
+
+
+def test_mypy_checks_children_and_attributes(tmp_path: Path) -> None:
+    config = tmp_path / "mypy.ini"
+    config.write_text("[mypy]\nplugins = ludic.mypy_plugin\n")
+    module = tmp_path / "example.py"
+    module.write_text(EXAMPLE)
+
+    output, errors, _ = api.run(
+        ["--config-file", str(config), "--cache-dir", str(tmp_path), str(module)]
+    )
+    assert not errors
+
+    expected = [
+        (str(number), line.rpartition("# ")[2])
+        for number, line in enumerate(EXAMPLE.splitlines(), start=1)
+        if "  # " in line
+    ]
+    reported = re.findall(r"example\.py:(\d+): error: .*\[([\w-]+)\]", output)
+    assert sorted(reported) == sorted(expected), output

@@ -62,7 +62,7 @@ class FieldMeta:
     parser: Callable[[Any], PrimitiveChildren] | None = None
 
     def format(self, key: str, value: Any) -> BaseElement:
-        attrs = {} if self.attrs is None else dict(self.attrs)
+        attrs: dict[str, Any] = {} if self.attrs is None else dict(self.attrs)
         attrs["name"] = key
 
         if self.label == "auto":
@@ -78,13 +78,14 @@ class FieldMeta:
             case "select":
                 options: list[Option] = []
 
-                for option_dict in attrs.pop("options", []):  # type: ignore
+                for option_dict in attrs.pop("options", []):
                     text = option_dict.pop("label", attr_to_camel(option_dict["value"]))
                     options.append(Option(text, **option_dict))
 
                 return SelectField(*options, **attrs)
             case "textarea":
-                return TextAreaField(value=value, **attrs)
+                # The text of a textarea is its child, there is no "value" attribute.
+                return TextAreaField(*(() if value is None else (value,)), **attrs)
 
     def parse(self, value: Any) -> PrimitiveChildren:
         if self.parser:

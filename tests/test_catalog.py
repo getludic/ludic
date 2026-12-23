@@ -319,3 +319,16 @@ def test_body_htmx_version() -> None:
         '<body><script src="/htmx.js"></script></body>'
     )
     assert Body().to_html() == "<body></body>"
+
+
+def test_textarea_field_from_metadata_keeps_the_value() -> None:
+    from ludic.catalog.forms import FieldMeta
+
+    meta = FieldMeta(kind="textarea", label=None)
+    assert meta.format("bio", "Hi <b>").to_html() == (
+        '<div class="form-field">'
+        '<textarea name="bio" id="bio">Hi &lt;b&gt;</textarea></div>'
+    )
+    assert meta.format("bio", None).to_html() == (
+        '<div class="form-field"><textarea name="bio" id="bio"></textarea></div>'
+    )

@@ -1,6 +1,7 @@
 from ludic.attrs import Attrs
 from ludic.components import Component
 from ludic.html import style
+from ludic.styles import format_styles
 from ludic.types import AnyChildren
 
 from . import FooTheme
@@ -108,6 +109,12 @@ def test_styles_with_at_rule() -> None:
         "@layer state { .alert { background-color: brown; } p { padding: 10px; } }\n"
         "</style>"
     )
+
+
+def test_styles_with_several_at_rules_in_one_key() -> None:
+    assert format_styles(
+        {("@media print", "@media screen"): {".a": {"color": "red"}}}
+    ) == ("@media print { .a { color: red; } }\n@media screen { .a { color: red; } }")
 
 
 def test_styles_collection() -> None:

@@ -33,9 +33,14 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
                 elif isinstance(value, Mapping):
                     keys = (key,) if isinstance(key, str | int | float) else key
                     for key in keys:
-                        if key.startswith("@"):
-                            value = format_styles(value, separator=" ")
-                        nodes_to_parse.append(([*parents, key], value))
+                        nodes_to_parse.append(
+                            (
+                                [*parents, key],
+                                format_styles(value, separator=" ")
+                                if key.startswith("@")
+                                else value,
+                            )
+                        )
 
         if content:
             result.append(f"{" ".join(parents)} {{ {" ".join(content)} }}")
