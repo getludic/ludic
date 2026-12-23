@@ -101,6 +101,8 @@ Thin Starlette wrapper: `LudicApp`, `routing`, `endpoints` (the attributes of an
 
 `django/` and `fastapi/` integrations. Each is gated behind its own optional extra in `pyproject.toml` (`[django]`, `[fastapi]`).
 
+`cem.py` is an experimental command that generates typed elements from a Custom Elements Manifest. It uses only the standard library. The manifest is untrusted, so nothing from it may get into the generated code outside of docstrings unless it matches a strict pattern.
+
 ### Examples (`examples/`)
 
 Each file is a runnable htmx pattern (click-to-edit, infinite scroll, lazy loading, FastAPI integration, ...). `tests/test_examples.py` imports and exercises these, so breaking an example breaks CI.
