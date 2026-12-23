@@ -160,7 +160,7 @@ div(t"Continue: {button}")  # works like any other element
 
 - **Attribute names:** underscores become dashes, so `trailing_icon` renders as `trailing-icon`. Pass a name that is not a Python identifier or must keep its underscores through `attrs`, e.g. `attrs={"@click": "next"}`. mypy does not check the names in `attrs`.
 - **Global attributes:** inherit from `GlobalAttrs` to accept `id`, `class_`, `slot`, `hx_get`, `on_click` and the others. Inherit from `Attrs` to accept only your own.
-- **Values:** `True` renders the attribute, `False` and `""` leave it out. When the element expects the text `true` or `false`, declare `Literal["true", "false"]`. Pass JSON as `json.dumps(...)`, because a dict renders as CSS declarations.
+- **Values:** `True` renders the attribute, `False` and `""` leave it out. `lang=""` and `title=""` are rendered, see [Empty attribute values](#empty-attribute-values). When the element expects the text `true` or `false`, declare `Literal["true", "false"]`. Pass JSON as `json.dumps(...)`, because a dict renders as CSS declarations.
 - **Children:** use `NoChildren` from `ludic.types` for an element without children. Do not set `void_element`, because custom elements always need a closing tag.
 - **Type checking:** the mypy plugin checks the children and attributes. For type checkers without plugin support, also define `__init__` the way the elements in `ludic.html` do.
 
@@ -180,6 +180,24 @@ python -m ludic.contrib.cem custom-elements.json webawesome.py
 - **Do not edit the generated module.** Run the command again after upgrading the library or Ludic.
 - **`Unmapped` attributes:** the manifest does not say precisely which values they accept. The docstring shows the original TypeScript type.
 - **Attributes without a keyword argument** are listed in the docstring of the class. Pass them through `attrs`.
+
+## Empty attribute values
+
+An attribute with the value `""` or `False` is not rendered, so `class_="active" if active else ""` leaves the attribute out. An empty string is rendered only where the HTML Standard gives it a meaning of its own:
+
+| Attribute | Meaning of `""` |
+| --- | --- |
+| `sandbox` of `iframe` | apply all restrictions |
+| `alt` of `img` and `area` | decorative image, link already described by another area |
+| `value` of `option` | submit an empty value instead of the text |
+| `value` of `input` with the type `checkbox`, `radio`, `submit` or `reset` | submit an empty value instead of `on`, no label on the button |
+| `download` of `a` and `area` | download without suggesting a file name |
+| `lang` of any element | unknown language, not the one of the parent |
+| `title` of any element | no tooltip, not even the one of the parent |
+
+- To leave one of these out, do not pass it: `iframe(src=url, **({"sandbox": "allow-forms"} if untrusted else {}))`. Do not pass `None`, it renders as `None`.
+- Every other empty attribute is left out, also in `attrs` and `dataset`. Use `True` for an attribute that only has to be present and write other values out, such as `crossorigin="anonymous"` or the URL of the current page in `href` and `hx_get`.
+- Ludic 1.3 and older leave out every empty attribute, so `iframe(sandbox="")` is not sandboxed. On those versions pass a token that keeps the other restrictions, such as `sandbox="allow-forms"`.
 
 ## htmx attributes on elements
 

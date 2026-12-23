@@ -67,7 +67,9 @@ class BaseElement(metaclass=ABCMeta):
         )
 
     def _format_attributes(self, is_html: bool = False) -> str:
-        attrs: dict[str, Any] = format_attrs(self.attrs, is_html=is_html)
+        attrs: dict[str, Any] = format_attrs(
+            self.attrs, is_html=is_html, html_name=self.html_name
+        )
         # Values are always double-quoted, so a double quote is the only character
         # that could end the value early. Escaping it here covers every value type,
         # including the ones marked as safe.
@@ -86,7 +88,7 @@ class BaseElement(metaclass=ABCMeta):
     @property
     def aliased_attrs(self) -> dict[str, Any]:
         """Attributes as a dict with keys renamed to their aliases."""
-        return format_attrs(self.attrs)
+        return format_attrs(self.attrs, html_name=self.html_name)
 
     @property
     def text(self) -> str:

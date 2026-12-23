@@ -615,7 +615,7 @@ class IframeAttrs(GlobalAttrs, total=False):
         "unsafe-url",
     ]
     # Space-separated tokens, for example "allow-forms allow-scripts".
-    # An empty string is not rendered, so it does not turn the sandbox on.
+    # An empty string is rendered and applies all restrictions.
     sandbox: str
     scrolling: str
     src: str
