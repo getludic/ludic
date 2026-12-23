@@ -10,7 +10,7 @@ EXAMPLE = """\
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.components import Component
 from ludic.elements import Element, ElementStrict
-from ludic.html import b, div
+from ludic.html import a, area, b, button, div, form, iframe, img, input, link
 from ludic.types import AnyChildren, NoChildren
 
 class ButtonAttrs(GlobalAttrs, total=False):
@@ -31,6 +31,22 @@ class Pair(ElementStrict[str, b, GlobalAttrs]):
 Button(f"Go {b('back')}", trailing_icon=True, id="back")
 Viewer(url="file.stl")
 Pair("a", b("b"), id="pair")
+
+# Attributes with space-separated tokens and with keywords
+a("Me", rel="me noopener")
+area(rel="noopener noreferrer")
+form(rel="noopener noreferrer", method="dialog")
+link(rel="alternate stylesheet")
+iframe(sandbox="allow-forms allow-scripts", referrerpolicy="strict-origin")
+img(referrerpolicy="strict-origin-when-cross-origin")
+input(autocomplete="shipping street-address", formmethod="dialog")
+button("Close", formmethod="dialog")
+div("x", contenteditable="plaintext-only")
+
+a("x", rel=True)  # arg-type
+form(method="put")  # arg-type
+img(referrerpolicy="same")  # arg-type
+div("x", contenteditable="plaintext")  # arg-type
 
 Button(trailing_icon="yes")  # arg-type
 Button(trailing="yes")  # call-arg
