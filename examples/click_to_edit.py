@@ -1,6 +1,6 @@
 from typing import Annotated, NotRequired, Self, override
 
-from examples import Page, init_db
+from examples import ContactData, Page, init_db
 
 from ludic.attrs import Attrs
 from ludic.catalog.buttons import Button, ButtonDanger, ButtonPrimary
@@ -32,6 +32,15 @@ class ContactAttrs(Attrs):
     ]
 
 
+def contact_attrs(contact: ContactData) -> ContactAttrs:
+    return ContactAttrs(
+        id=contact.id,
+        first_name=contact.first_name,
+        last_name=contact.last_name,
+        email=contact.email,
+    )
+
+
 @app.get("/")
 async def index() -> Page:
     return Page(
@@ -42,7 +51,7 @@ async def index() -> Page:
             source_url="https://htmx.org/examples/click-to-edit/",
         ),
         H2("Demo"),
-        Box(*[Contact(**contact.to_dict()) for contact in db.contacts.values()]),
+        Box(*[Contact(**contact_attrs(contact)) for contact in db.contacts.values()]),
     )
 
 
@@ -55,7 +64,7 @@ class Contact(Endpoint[ContactAttrs]):
         if contact is None:
             raise NotFoundError("Contact not found")
 
-        return cls(**contact.to_dict())
+        return cls(**contact_attrs(contact))
 
     @classmethod
     async def put(cls, id: str, attrs: Parser[ContactAttrs]) -> Self:
@@ -67,7 +76,7 @@ class Contact(Endpoint[ContactAttrs]):
         for key, value in attrs.validate().items():
             setattr(contact, key, value)
 
-        return cls(**contact.to_dict())
+        return cls(**contact_attrs(contact))
 
     @override
     def render(self) -> Stack:
@@ -93,7 +102,7 @@ class ContactForm(Endpoint[ContactAttrs]):
         if contact is None:
             raise NotFoundError("Contact not found")
 
-        return cls(**contact.to_dict())
+        return cls(**contact_attrs(contact))
 
     @override
     def render(self) -> Form:

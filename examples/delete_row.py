@@ -1,6 +1,6 @@
 from typing import Self, override
 
-from examples import Page, init_db
+from examples import Page, PersonData, init_db
 
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.catalog.buttons import ButtonDanger
@@ -23,6 +23,15 @@ class PersonAttrs(Attrs):
 
 class PeopleAttrs(Attrs):
     people: list[PersonAttrs]
+
+
+def person_attrs(person: PersonData) -> PersonAttrs:
+    return PersonAttrs(
+        id=person.id,
+        name=person.name,
+        email=person.email,
+        active=person.active,
+    )
 
 
 @app.get("/")
@@ -71,7 +80,7 @@ class PeopleTable(Endpoint[PeopleAttrs]):
 
     @classmethod
     def get(cls) -> Self:
-        return cls(people=[person.to_dict() for person in db.people.values()])
+        return cls(people=[person_attrs(person) for person in db.people.values()])
 
     @override
     def render(self) -> Table[TableHead, PersonRow]:

@@ -35,7 +35,8 @@ def typed_elements() -> Iterator[tuple[type[BaseElement], type, tuple[object, ..
             for generic in vars(cls).get("__orig_bases__", ()):
                 base, args = get_origin(generic), get_args(generic)
                 if (
-                    inspect.isclass(base)
+                    issubclass(cls, BaseElement)
+                    and inspect.isclass(base)
                     and issubclass(base, BaseElement)
                     and not isinstance(args[-1], TypeVar)
                 ):
