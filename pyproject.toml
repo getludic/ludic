@@ -33,6 +33,7 @@ Documentation = "https://getludic.dev/docs/"
 Repository = "https://github.com/getludic/ludic"
 Issues = "https://github.com/getludic/ludic/issues"
 "Release notes" = "https://github.com/getludic/ludic/releases"
+Bluesky = "https://bsky.app/profile/getludic.bsky.social"
 
 [project.optional-dependencies]
 full = [
