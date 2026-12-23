@@ -38,6 +38,15 @@ Viewer()  # call-arg
 Viewer("text", url="file.stl")  # arg-type
 Pair("a", "b")  # arg-type
 
+div(div(hidden="until-found"), div(hidden="true"), hidden=bool("x"))
+div(div(popover="manual"), div(popover="hint"), popover=bool("x"))
+div(hx_disable=True, hx_preserve=True)
+
+div(hidden="false")  # arg-type
+div(popover="popover")  # arg-type
+div(hx_disable=False)  # arg-type
+div(hx_preserve=False)  # arg-type
+
 def local() -> None:
     class Local(Component[AnyChildren, ViewerAttrs]):
         def render(self) -> div:
