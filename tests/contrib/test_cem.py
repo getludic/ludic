@@ -1,14 +1,16 @@
 import ast
 import json
 import re
+import runpy
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args, get_type_hints
 
 import pytest
 from mypy import api
 
-from ludic.contrib.cem import Generator, main, python_name, python_type
+from ludic.contrib import cem
+from ludic.contrib.cem import Generator, python_name, python_type
 
 
 def attribute(name: str, type_: str = "", **extra: Any) -> dict[str, Any]:
@@ -85,6 +87,41 @@ class XButton(Element[AnyChildren, XButtonAttrs]):
         super().__init__(*children, **attrs)
 '''
     )
+
+
+def test_long_lines_are_wrapped() -> None:
+    sides = [f"{side}-of-the-anchor" for side in ("top", "right", "bottom", "left")]
+    placement = attribute("placement", " | ".join(f"'{side}'" for side in sides))
+    tooltip = element("x-tooltip-with-a-really-long-name", placement)
+    code = Generator(manifest(tooltip)).generate()
+    assert code.endswith(
+        '''
+
+class XTooltipWithAReallyLongNameAttrs(GlobalAttrs, total=False):
+    placement: Literal[
+        "top-of-the-anchor",
+        "right-of-the-anchor",
+        "bottom-of-the-anchor",
+        "left-of-the-anchor",
+    ]
+
+
+class XTooltipWithAReallyLongName(
+    Element[AnyChildren, XTooltipWithAReallyLongNameAttrs]
+):
+    """The ``x-tooltip-with-a-really-long-name`` element."""
+
+    html_name = "x-tooltip-with-a-really-long-name"
+
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[XTooltipWithAReallyLongNameAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+'''
+    )
+    assert max(map(len, code.splitlines())) <= 88
+    attrs = load(code)["XTooltipWithAReallyLongNameAttrs"]
+    assert list(get_args(get_type_hints(attrs)["placement"])) == sides
 
 
 def test_rendering() -> None:
@@ -261,6 +298,10 @@ def test_manifest_cannot_inject_code(text: str) -> None:
     assert load(code)["XSafe"]().to_html() == "<x-safe></x-safe>"
 
 
+def run_command() -> None:
+    runpy.run_path(cem.__file__, run_name="__main__")
+
+
 def test_command_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -268,7 +309,7 @@ def test_command_line(
     monkeypatch.setattr(sys, "argv", ["cem", str(source), str(output)])
 
     source.write_text(json.dumps(manifest(BUTTON)), "utf-8")
-    main()
+    run_command()
     assert output.read_text("utf-8") == Generator(manifest(BUTTON)).generate()
     assert capsys.readouterr().err == (
         "1 elements, 2 typed attributes, 1 attributes without a precise type\n"
@@ -276,12 +317,12 @@ def test_command_line(
 
     source.write_text("{}", "utf-8")
     with pytest.raises(SystemExit):
-        main()
+        run_command()
     assert "does not describe any elements" in capsys.readouterr().err
 
     monkeypatch.setattr(sys, "argv", ["cem", "--help"])
     with pytest.raises(SystemExit):
-        main()
+        run_command()
     assert "experimental" in capsys.readouterr().out
 
 
