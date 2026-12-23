@@ -11,6 +11,7 @@ from typing import (
     override,
 )
 
+from starlette.datastructures import URL
 from typing_extensions import TypedDict
 
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
@@ -43,6 +44,7 @@ from ludic.html import (
     p,
     span,
     style,
+    svg,
     title,
     ul,
 )
@@ -317,6 +319,25 @@ dialog_form = form(
 sandbox = iframe(sandbox="allow-forms allow-scripts", referrerpolicy="strict-origin")
 image = img(src="/x.png", referrerpolicy="strict-origin-when-cross-origin")
 editable = div("x", contenteditable="plaintext-only")
+ranges = div(
+    input(type="number", min=0, max=10, step=1),
+    input(type="number", min=-0.5, max=0.5, step=0.01),
+    input(type="number", step="any"),
+    input(type="date", min="2026-01-01", max="2026-12-31", step=7),
+    input(type="time", min="09:00", max="17:30"),
+)
+drawing = svg(svg(width=24, height=1.5), width="100%", height="2em")
+htmx_history = div(
+    div(hx_push_url=True),
+    div(hx_push_url=False),
+    div(hx_push_url="/account?tab=home"),
+    div(hx_push_url=URL("https://example.com/account")),
+    div(hx_replace_url=True),
+    div(hx_replace_url="/account"),
+    hx_history_elt=True,
+)
+htmx_boost = div(div(hx_boost="swap:outerSync target:#main"), hx_boost=bool("x"))
+htmx_oob = div(div(hx_swap_oob="beforeend:#rows"), hx_swap_oob=True)
 hidden = div("x", div(hidden="until-found"), div(hidden="true"), hidden=bool("x"))
 popover = div("x", div(popover="manual"), div(popover="hint"), popover=bool("x"))
 htmx_flags = div("x", div(hx_disable="this"), hx_disable=True, hx_preserve=True)
