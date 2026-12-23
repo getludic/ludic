@@ -56,6 +56,11 @@ form(method="put")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type
 iframe(sandbox=True)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 img(referrerpolicy="same")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 input(autocomplete=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+input(max=["2026-12-31"])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+input(step="0.1 px")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", hx_swap_oob=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", hx_history_elt=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", hx_boost=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 # ty accepts unknown attributes on purpose, because the TypedDicts are not closed. The
 # typing spec allows that: https://github.com/astral-sh/ty/issues/4212
 div("x", href="/")  # type: ignore[call-arg]
