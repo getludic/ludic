@@ -57,6 +57,9 @@ def _load_attrs_aliases() -> Mapping[str, str]:
 def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     """Format an HTML attribute with the given key and value.
 
+    None has no text of its own, so it is left out, also inside of lists and
+    dictionaries.
+
     Args:
         key (str): The key of the attribute.
         value (Any): The value of the attribute, can be a string or a dictionary.
@@ -69,13 +72,18 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
             return html.escape(str(value), False)
         return str(value)
 
-    if isinstance(value, dict):
+    if value is None:
+        formatted_value = ""
+    elif isinstance(value, dict):
         formatted_value = ";".join(
             f"{dict_key}:{_html_escape(dict_value)}"
             for dict_key, dict_value in value.items()
+            if dict_value is not None
         )
     elif isinstance(value, list):
-        formatted_value = " ".join(map(_html_escape, value))
+        formatted_value = " ".join(
+            _html_escape(item) for item in value if item is not None
+        )
     elif isinstance(value, bool):
         if is_html and not key.startswith("hx"):
             formatted_value = html.escape(key, False) if value else ""
@@ -165,8 +173,10 @@ def format_attrs(
         >>> format_attrs(attrs)
         >>> {"name": "John", "class": "person"}
 
-    Attributes with an empty value are left out, except for the few where the HTML
-    Standard gives the empty value a meaning of its own, such as ``alt`` of ``img``.
+    Attributes set to None or False are left out, but ``hx_*`` attributes render False
+    as ``false``. Attributes with an empty value are left out too, except for
+    the few where the HTML Standard gives the empty value a meaning of its own, such as
+    ``alt`` of ``img``.
 
     Args:
         attrs (Mapping[str, Any]): The attributes to format.
@@ -183,7 +193,8 @@ def format_attrs(
 
     def add(name: str, value: Any, formatted_value: str) -> None:
         if not formatted_value and (
-            value is False
+            value is None
+            or value is False
             or name not in _EMPTY_GLOBAL_ATTRS
             and (html_name, name) not in _EMPTY_ELEMENT_ATTRS
         ):

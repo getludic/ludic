@@ -472,3 +472,37 @@ def test_catalog_does_not_render_empty_values() -> None:
 
 def test_aliased_attrs_contain_empty_values_with_their_own_meaning() -> None:
     assert img(alt="", class_="").aliased_attrs == {"alt": ""}
+
+
+def test_none_is_not_rendered() -> None:
+    cases: list[tuple[dict[str, Any], dict[str, str]]] = [
+        ({"id": None, "class_": None, "aria_label": None}, {}),
+        ({"hx_get": None, "hx_boost": None}, {}),
+        ({"attrs": {"x-data": None, "class": None}}, {}),
+        ({"dataset": {"a": None, "b": 0}}, {"data-b": "0"}),
+        ({"dataset": None, "attrs": None}, {}),
+        ({"class_": "a", "classes": [None, "b", None]}, {"class": "a b"}),
+        ({"classes": [None]}, {}),
+        ({"style": {"color": None, "margin": 0}}, {"style": "margin:0"}),
+        ({"style": {"color": None}}, {}),
+        # An empty string has a meaning of its own here, None does not
+        ({"lang": None, "title": None}, {}),
+        ({"attrs": {"title": None}}, {}),
+        # Text which only looks like None
+        ({"id": "None"}, {"id": "None"}),
+    ]
+    for attrs, expected in cases:
+        assert format_attrs(attrs) == expected
+        assert format_attrs(attrs, is_html=True) == expected
+
+
+def test_none_is_not_rendered_on_elements() -> None:
+    none: dict[str, Any] = {"alt": None, "sandbox": None, "value": None}
+    assert img(src="a.png", **none).to_html() == '<img src="a.png">'
+    assert iframe(src="/a", **none).to_html() == '<iframe src="/a"></iframe>'
+    assert input(type="checkbox", **none).to_html() == '<input type="checkbox">'
+    assert "None" not in InputField(name="query", **none).to_html()
+
+
+def test_false_still_renders_in_htmx_attributes() -> None:
+    assert div("x", hx_boost=False).to_html() == '<div hx-boost="false">x</div>'
