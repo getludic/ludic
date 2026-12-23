@@ -32,8 +32,8 @@ _TAG_RE: Final = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)+")
 _LITERAL_RE: Final = re.compile(r"'[^'\"\\]+'|\"[^'\"\\]+\"|0|-?[1-9][0-9]*")
 
 _TYPES: Final = {"string": "str", "number": "float", "boolean": "bool"}
-# Every attribute can be left out. Ludic would render None as "None" and it does not
-# render empty values at all.
+# Every attribute can be left out, so the types do not have to contain None or an empty
+# string. Ludic does not render None and most of the empty strings.
 _LEFT_OUT: Final = {"", "null", "undefined", "''", '""'}
 _PRIMITIVES: Final = {*_TYPES, "null", "undefined"}
 
