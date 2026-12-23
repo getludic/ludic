@@ -3,18 +3,21 @@
 from collections.abc import Callable
 from typing import TypeVar
 
-from mypy.nodes import ARG_STAR, ARG_STAR2, Argument, TypeInfo, Var
+from mypy.nodes import ARG_STAR, ARG_STAR2, Argument, FuncDef, TypeInfo, Var
 from mypy.plugin import ClassDefContext, Plugin
 from mypy.plugins.common import add_method
 from mypy.types import (
     AnyType,
+    CallableType,
     Instance,
     NoneTyp,
     TupleType,
     Type,
+    TypedDictType,
     TypeOfAny,
     TypeVarType,
     UnpackType,
+    get_proper_type,
 )
 
 T = TypeVar("T")
@@ -30,8 +33,8 @@ BLACKLISTED_ELEMENTS = {
 def is_component_base(info: TypeInfo) -> bool:
     """Check if this is a subclass of a Ludic element."""
     return info.fullname in (
-        "ludic.base.Element",
-        "ludic.base.ElementStrict",
+        "ludic.elements.Element",
+        "ludic.elements.ElementStrict",
         "ludic.components.Component",
         "ludic.components.ComponentStrict",
     )
@@ -103,13 +106,25 @@ def _extract_kwargs_type(ctx: ClassDefContext, base: Instance) -> Type | None:
         last_arg = base.args[-1]
         if isinstance(last_arg, TypeVarType):
             return AnyType(TypeOfAny.special_form)
-        return UnpackType(last_arg)
+        return last_arg
     except Exception as exc:
         ctx.api.fail(
             f"Error processing kwargs type for base class {base}: {exc}",
             ctx.cls,
         )
         return None
+
+
+def _unpack_kwargs(node: TypeInfo) -> None:
+    """Mark ``**kwargs`` of the generated ``__init__`` as ``Unpack[TypedDict]``.
+
+    mypy does this itself for classes defined in a module, but it reports
+    an ``UnpackType`` in a class defined in a function as an error.
+    """
+    func = node.names["__init__"].node
+    if isinstance(func, FuncDef) and isinstance(func.type, CallableType):
+        if isinstance(get_proper_type(func.type.arg_types[-1]), TypedDictType):
+            func.type = func.type.copy_modified(unpack_kwargs=True)
 
 
 class LudicPlugin(Plugin):
@@ -150,6 +165,7 @@ def add_init_hook(ctx: ClassDefContext) -> None:
         kind=ARG_STAR2,
     )
     add_method(ctx, "__init__", [args_arg, kwargs_arg], NoneTyp())
+    _unpack_kwargs(node)
     ctx.cls.info.metadata.setdefault("ludic", {})["generated_init"] = True
 
 
