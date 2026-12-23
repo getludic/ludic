@@ -4,9 +4,24 @@ import pytest
 
 from ludic import Blank, Component, NoAttrs
 from ludic.base import BaseElement
+from ludic.catalog.forms import InputField, Option, SelectField, TextAreaField
 from ludic.catalog.typography import Link, Paragraph
 from ludic.format import FormatContext, format_attr_value, format_attrs
-from ludic.html import b, div, i, p, strong, style
+from ludic.html import (
+    a,
+    area,
+    b,
+    button,
+    div,
+    i,
+    iframe,
+    img,
+    input,
+    option,
+    p,
+    strong,
+    style,
+)
 from ludic.styles.themes import DarkTheme
 from ludic.types import NoChildren, Safe
 
@@ -390,3 +405,70 @@ def test_dataset_attrs_validation() -> None:
 
     # None should be treated as no dataset (not raise an error)
     assert format_attrs({"dataset": None}) == {}
+
+
+def test_empty_value_with_its_own_meaning_is_rendered() -> None:
+    cases: list[tuple[BaseElement, str]] = [
+        (iframe(sandbox=""), '<iframe sandbox=""></iframe>'),
+        (img(src="a.png", alt=""), '<img src="a.png" alt="">'),
+        (area(href="/a", alt=""), '<area href="/a" alt="">'),
+        (option("Choose", value=""), '<option value="">Choose</option>'),
+        (a("x", href="/a", download=""), '<a href="/a" download="">x</a>'),
+        (area(alt="x", download=""), '<area alt="x" download="">'),
+        (p("x", lang=""), '<p lang="">x</p>'),
+        (p("x", title=""), '<p title="">x</p>'),
+        (input(value="", type="checkbox"), '<input value="" type="checkbox">'),
+        (input(type="radio", value=""), '<input type="radio" value="">'),
+        (input(type="submit", value=""), '<input type="submit" value="">'),
+        (input(type="reset", value=""), '<input type="reset" value="">'),
+        (img(attrs={"alt": ""}), '<img alt="">'),
+        (
+            input(attrs={"type": "Checkbox", "value": ""}),
+            '<input type="Checkbox" value="">',
+        ),
+        (Option("Choose", value=""), '<option value="">Choose</option>'),
+    ]
+    for dom, expected in cases:
+        assert dom.to_html() == expected
+
+
+def test_other_empty_values_are_not_rendered() -> None:
+    cases: list[BaseElement] = [
+        div(class_="", id="", role="", hx_get="", hx_vals=""),
+        div(classes=[], style={}, dataset={"a": ""}, attrs={"x-data": "", "alt": ""}),
+        a(href="", target="", rel=""),
+        button(value=""),
+        iframe(src="", srcdoc="", allow=""),
+        img(src="", srcset=""),
+        input(value=""),
+        input(type="text", value="", alt="", placeholder="", pattern=""),
+        input(type="hidden", value=""),
+        option(label=""),
+        # False always leaves the attribute out
+        iframe(attrs={"sandbox": False}),
+        img(attrs={"alt": False}),
+        option(attrs={"value": False}),
+        p(attrs={"lang": False, "title": False}),
+    ]
+    for dom in cases:
+        assert '=""' not in dom.to_html()
+
+
+def test_empty_value_does_not_change_merged_attributes() -> None:
+    assert img(alt="", attrs={"alt": "A cat"}).to_html() == '<img alt="A cat">'
+    assert img(alt="A cat", attrs={"alt": ""}).to_html() == '<img alt="A cat">'
+
+
+def test_catalog_does_not_render_empty_values() -> None:
+    for dom in (
+        InputField(name="query", value=""),
+        InputField(name="agree", type="checkbox"),
+        SelectField(Option("One", value="1"), name="number"),
+        TextAreaField("", name="text"),
+        Link("Home", to="/"),
+    ):
+        assert '=""' not in dom.to_html()
+
+
+def test_aliased_attrs_contain_empty_values_with_their_own_meaning() -> None:
+    assert img(alt="", class_="").aliased_attrs == {"alt": ""}
