@@ -116,7 +116,6 @@ python_version = "3.14"
 strict = true
 disallow_subclassing_any = false
 plugins = "ludic/mypy_plugin.py"
-disable_error_code = ["misc"]
 
 [tool.ty.environment]
 python-version = "3.14"

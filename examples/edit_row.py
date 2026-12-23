@@ -1,6 +1,6 @@
 from typing import Annotated, NotRequired, Self, override
 
-from examples import Page, init_db
+from examples import Page, PersonData, init_db
 
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.catalog.buttons import (
@@ -30,6 +30,14 @@ class PersonAttrs(Attrs):
 
 class PeopleAttrs(Attrs):
     people: list[PersonAttrs]
+
+
+def person_attrs(person: PersonData) -> PersonAttrs:
+    return PersonAttrs(
+        id=person.id,
+        name=person.name,
+        email=person.email,
+    )
 
 
 @app.get("/")
@@ -69,7 +77,7 @@ class PersonRow(Endpoint[PersonAttrs]):
         for attr, value in data.validate().items():
             setattr(person, attr, value)
 
-        return cls(**person.to_dict())
+        return cls(**person_attrs(person))
 
     @classmethod
     async def get(cls, id: str) -> Self:
@@ -78,7 +86,7 @@ class PersonRow(Endpoint[PersonAttrs]):
         if person is None:
             raise NotFoundError("Person not found")
 
-        return cls(**person.to_dict())
+        return cls(**person_attrs(person))
 
     @override
     def render(self) -> TableRow:
@@ -104,7 +112,7 @@ class PersonForm(Endpoint[PersonAttrs]):
         if person is None:
             raise NotFoundError("Person not found")
 
-        return cls(**person.to_dict())
+        return cls(**person_attrs(person))
 
     @override
     def render(self) -> TableRow:
@@ -133,7 +141,7 @@ class PersonForm(Endpoint[PersonAttrs]):
 class PeopleTable(Endpoint[PeopleAttrs]):
     @classmethod
     async def get(cls) -> Self:
-        return cls(people=[person.to_dict() for person in db.people.values()])
+        return cls(people=[person_attrs(person) for person in db.people.values()])
 
     @override
     def render(self) -> Table[TableHead, PersonRow]:

@@ -112,7 +112,11 @@ class Alpine(Component[AnyChildren, AlpineAttrs]):
 
     @override
     def render(self) -> div:
-        return div(Stack(*self.children, **self.attrs), **self.attrs)
+        # mypy does not allow keys that the TypedDict of the element does not declare.
+        return div(
+            Stack(*self.children, **self.attrs),  # type: ignore[misc]
+            **self.attrs,
+        )
 
 
 class LabeledField(Component[NoChildren, InputFieldAttrs]):

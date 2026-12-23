@@ -53,7 +53,7 @@ div("x", href="/")  # type: ignore[call-arg]
 br("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 html(body())  # type: ignore[call-arg, arg-type]  # ty: ignore[missing-argument]
-html(head(), body(), p())  # type: ignore[arg-type]  # ty: ignore[too-many-positional-arguments]
+html(head(), body(), p())  # type: ignore[call-arg, arg-type]  # ty: ignore[too-many-positional-arguments]
 
 # Children of components
 Name("John")  # type: ignore[call-arg]  # ty: ignore[missing-argument]

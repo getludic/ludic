@@ -1,6 +1,6 @@
 from typing import Annotated, Self, override
 
-from examples import Page, init_db
+from examples import Page, PersonData, init_db
 
 from ludic.attrs import Attrs
 from ludic.catalog.buttons import ButtonPrimary
@@ -56,6 +56,15 @@ class Toast(Inline):
         return span(*self.children, id=self.id)
 
 
+def person_attrs(person: PersonData) -> PersonAttrs:
+    return PersonAttrs(
+        id=person.id,
+        name=person.name,
+        email=person.email,
+        active=person.active,
+    )
+
+
 @app.get("/")
 async def index() -> Page:
     return Page(
@@ -87,7 +96,7 @@ class PeopleTable(Endpoint[PeopleAttrs]):
 
     @classmethod
     async def get(cls) -> Self:
-        return cls(people=[person.to_dict() for person in db.people.values()])
+        return cls(people=[person_attrs(person) for person in db.people.values()])
 
     @override
     def render(self) -> Form:
