@@ -103,14 +103,14 @@ class HtmxAttrs(Attrs, total=False):
         | str,
         Alias("hx-swap"),
     ]
-    hx_swap_oob: Annotated[str, Alias("hx-swap-oob")]
+    hx_swap_oob: Annotated[Literal[True] | str, Alias("hx-swap-oob")]
     hx_vals: Annotated[str, Alias("hx-vals")]
     hx_sync: Annotated[str, Alias("hx-sync")]
     hx_boost: Annotated[bool, Alias("hx-boost")]
     hx_indicator: Annotated[str, Alias("hx-indicator")]
-    hx_push_url: Annotated[bool, Alias("hx-push-url")]
+    hx_push_url: Annotated[URLType | bool, Alias("hx-push-url")]
     hx_history: Annotated[bool, Alias("hx-history")]
-    hx_history_elt: Annotated[str, Alias("hx-history-elt")]
+    hx_history_elt: Annotated[Literal[True] | str, Alias("hx-history-elt")]
     hx_ext: Annotated[str, Alias("hx-ext")]
     # Applies whenever it is present, even as "false", so only True is allowed
     hx_disable: Annotated[Literal[True], Alias("hx-disable")]
@@ -320,9 +320,9 @@ class InputAttrs(GlobalAttrs, total=False):
     formtarget: str
     height: int
     list: str
-    max: int
+    max: float | str  # a number, or a date or time such as "2026-12-31"
     maxlength: int
-    min: int
+    min: float | str
     minlength: int
     multiple: bool
     name: str
@@ -334,7 +334,7 @@ class InputAttrs(GlobalAttrs, total=False):
     required: bool
     size: int
     src: str
-    step: int
+    step: float | Literal["any"]
     type: Literal[
         "checkbox",
         "button",
@@ -524,8 +524,8 @@ class ImgAttrs(GlobalAttrs, total=False):
 class SvgAttrs(GlobalAttrs, total=False):
     version: str
     xmlns: str
-    height: int
-    width: int
+    height: float | str  # a number, or a length such as "2em" or "100%"
+    width: float | str
     view_box: Annotated[str, Alias("viewBox")]
     clip_path: Annotated[str, Alias("clip-path")]
     clip_rule: Annotated[str, Alias("clip-rule")]

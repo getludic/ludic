@@ -10,7 +10,7 @@ EXAMPLE = """\
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.components import Component
 from ludic.elements import Element, ElementStrict
-from ludic.html import a, area, b, button, div, form, iframe, img, input, link
+from ludic.html import a, area, b, button, div, form, iframe, img, input, link, svg
 from ludic.types import AnyChildren, NoChildren
 
 class ButtonAttrs(GlobalAttrs, total=False):
@@ -43,7 +43,19 @@ input(autocomplete="shipping street-address", formmethod="dialog")
 button("Close", formmethod="dialog")
 div("x", contenteditable="plaintext-only")
 
+# Numbers, dates, lengths and URLs
+input(type="number", min=0, max=10, step=1)
+input(type="number", min=-0.5, max=0.5, step=0.01)
+input(type="date", min="2026-01-01", max="2026-12-31", step="any")
+svg(svg(width=24, height=1.5), width="100%", height="2em")
+div("x", hx_push_url=True, hx_history_elt=True, hx_swap_oob=True)
+div("x", hx_push_url="/account", hx_swap_oob="beforeend:#rows")
+
 a("x", rel=True)  # arg-type
+input(max=["2026-12-31"])  # arg-type
+input(step="0.1 px")  # arg-type
+div("x", hx_swap_oob=False)  # arg-type
+div("x", hx_history_elt=False)  # arg-type
 form(method="put")  # arg-type
 img(referrerpolicy="same")  # arg-type
 div("x", contenteditable="plaintext")  # arg-type
