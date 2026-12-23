@@ -49,13 +49,14 @@ class HtmlAttrs(Attrs, total=False):
     dir: Literal["ltr", "rtl", "auto"]
     draggable: Literal["true", "false"]
     enterkeyhint: Literal["enter", "done", "go", "next", "previous", "search", "send"]
-    hidden: Literal["true", "false"]
+    # Any value hides the element, even "false", so use False to show it
+    hidden: bool | Literal["hidden", "until-found", "true"]
     inert: bool
     inputmode: Literal[
         "none", "text", "search", "tel", "url", "email", "numeric", "decimal"
     ]
     lang: str
-    popover: bool
+    popover: bool | Literal["auto", "manual", "hint"]  # True means "auto"
     role: str
     slot: str
     spellcheck: Literal["true", "false"]
@@ -128,13 +129,15 @@ class HtmxAttrs(Attrs, total=False):
     hx_history_elt: Annotated[str, Alias("hx-history-elt")]
     hx_ext: Annotated[str, Alias("hx-ext")]
     # htmx 2: do not process this element, htmx 4: selector of elements to disable
-    hx_disable: Annotated[bool | str, Alias("hx-disable")]
+    # Like hx_ignore below, it applies in htmx 2 even as "false"
+    hx_disable: Annotated[Literal[True] | str, Alias("hx-disable")]
     hx_disabled_elt: Annotated[str, Alias("hx-disabled-elt")]
     hx_disinherit: Annotated[str, Alias("hx-disinherit")]
     hx_encoding: Annotated[str, Alias("hx-encoding")]
     hx_headers: Annotated[str, Alias("hx-headers")]
     hx_params: Annotated[str, Alias("hx-params")]
-    hx_preserve: Annotated[bool, Alias("hx-preserve")]
+    # Applies whenever it is present, even as "false", so only True is allowed
+    hx_preserve: Annotated[Literal[True], Alias("hx-preserve")]
     hx_prompt: Annotated[str, Alias("hx-prompt")]
     hx_replace_url: Annotated[URLType, Alias("hx-replace-url")]
     hx_request: Annotated[str, Alias("hx-request")]

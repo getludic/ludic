@@ -11,6 +11,10 @@ from typing import Any, Final, get_type_hints
 # Characters that end an attribute name or are not allowed in one.
 _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'<>/=]")
 
+# Attributes that take a keyword but have a default state when written without a value.
+# Their own name is not a valid keyword, so True renders the keyword of that state.
+_TRUE_KEYWORDS: Final[Mapping[str, str]] = {"popover": "auto"}
+
 
 @lru_cache
 def _load_attrs_aliases() -> Mapping[str, str]:
@@ -55,7 +59,8 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
         formatted_value = " ".join(map(_html_escape, value))
     elif isinstance(value, bool):
         if is_html and not key.startswith("hx"):
-            formatted_value = html.escape(key, False) if value else ""
+            keyword = _TRUE_KEYWORDS.get(key, key)
+            formatted_value = html.escape(keyword, False) if value else ""
         else:
             formatted_value = "true" if value else "false"
     else:
@@ -158,7 +163,8 @@ def format_attrs(attrs: Mapping[str, Any], is_html: bool = False) -> dict[str, A
             alias = aliases[key]
         else:
             alias = key.strip("_").replace("_", "-")
-        # The value of a boolean attribute is its name as it appears in the HTML.
+        # The value of a boolean attribute is its name as it appears in the HTML,
+        # except for the ones in _TRUE_KEYWORDS.
         if formatted_value := format_attr_value(alias, value, is_html=is_html):
             check_attr_name(alias)
 
