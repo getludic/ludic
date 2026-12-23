@@ -448,6 +448,30 @@ def test_html_attributes() -> None:
     )
 
 
+def test_hidden_attribute() -> None:
+    assert html.div(hidden=True).to_html() == '<div hidden="hidden"></div>'
+    assert "hidden" not in html.div(hidden=False).to_html()
+    assert html.div(hidden="hidden").to_html() == '<div hidden="hidden"></div>'
+    assert html.div(hidden="true").to_html() == '<div hidden="true"></div>'
+    assert html.div(hidden="until-found").to_html() == (
+        '<div hidden="until-found"></div>'
+    )
+
+
+def test_popover_attribute() -> None:
+    assert html.div(popover=True).to_html() == '<div popover="popover"></div>'
+    assert "popover" not in html.div(popover=False).to_html()
+    assert html.div(popover="auto").to_html() == '<div popover="auto"></div>'
+    assert html.div(popover="manual").to_html() == '<div popover="manual"></div>'
+    assert html.div(popover="hint").to_html() == '<div popover="hint"></div>'
+
+
+def test_htmx_flags() -> None:
+    assert html.div(hx_disable=True, hx_preserve=True).to_html() == (
+        '<div hx-disable="true" hx-preserve="true"></div>'
+    )
+
+
 def test_link_preload() -> None:
     assert html.link(
         rel="preload",
