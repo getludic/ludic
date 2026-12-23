@@ -44,6 +44,11 @@ from .valid import (
 div("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", hx_swap=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", style={"colr": "red"})  # type: ignore[typeddict-unknown-key]  # ty: ignore[invalid-argument-type, unknown-typed-dict-constructor-key]
+div("x", popover="popover")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+# These apply whenever they are present, even as "false"
+div("x", hidden="false")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", hx_preserve=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", hx_disable=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 input(type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 # ty accepts unknown attributes on purpose, because the TypedDicts are not closed. The
 # typing spec allows that: https://github.com/astral-sh/ty/issues/4212
