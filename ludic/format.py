@@ -15,6 +15,25 @@ _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'
 # Their own name is not a valid keyword, so True renders the keyword of that state.
 _TRUE_KEYWORDS: Final[Mapping[str, str]] = {"popover": "auto"}
 
+# Empty attributes are not rendered, so that `class_="x" if cond else ""` works. These
+# are the exceptions: the HTML Standard allows them to be empty and an empty value means
+# something that neither a missing attribute nor any other value does.
+_EMPTY_GLOBAL_ATTRS: Final = frozenset({"lang", "title"})
+_EMPTY_ELEMENT_ATTRS: Final = frozenset(
+    {
+        ("a", "download"),
+        ("area", "alt"),
+        ("area", "download"),
+        ("iframe", "sandbox"),
+        ("img", "alt"),
+        ("input", "value"),  # only for the types below
+        ("option", "value"),
+    }
+)
+# Without a value, these submit "on" or have a default label. For the other types,
+# an empty value is the same as a missing one.
+_EMPTY_VALUE_INPUT_TYPES: Final = frozenset({"checkbox", "radio", "reset", "submit"})
+
 
 @lru_cache
 def _load_attrs_aliases() -> Mapping[str, str]:
@@ -135,7 +154,9 @@ def extract_raw_attrs(attrs: Mapping[str, Any]) -> Mapping[str, Any]:
     return extracted_attrs
 
 
-def format_attrs(attrs: Mapping[str, Any], is_html: bool = False) -> dict[str, Any]:
+def format_attrs(
+    attrs: Mapping[str, Any], is_html: bool = False, html_name: str | None = None
+) -> dict[str, Any]:
     """Format the given attributes.
 
         attrs = {"name": "John", "class_": "person", "is_adult": True}
@@ -145,8 +166,13 @@ def format_attrs(attrs: Mapping[str, Any], is_html: bool = False) -> dict[str, A
         >>> format_attrs(attrs)
         >>> {"name": "John", "class": "person"}
 
+    Attributes with an empty value are left out, except for the few where the HTML
+    Standard gives the empty value a meaning of its own, such as ``alt`` of ``img``.
+
     Args:
         attrs (Mapping[str, Any]): The attributes to format.
+        is_html (bool): Whether to format the values for HTML.
+        html_name (str | None): The name of the element the attributes belong to.
 
     Returns:
         Mapping[str, Any]: The formatted attributes.
@@ -155,6 +181,16 @@ def format_attrs(attrs: Mapping[str, Any], is_html: bool = False) -> dict[str, A
     result: dict[str, str] = {}
     dataset_attrs = extract_dataset_attrs(attrs)
     raw_attrs = extract_raw_attrs(attrs)
+
+    def add(name: str, value: Any, formatted_value: str) -> None:
+        if not formatted_value and (
+            value is False
+            or name not in _EMPTY_GLOBAL_ATTRS
+            and (html_name, name) not in _EMPTY_ELEMENT_ATTRS
+        ):
+            return
+        check_attr_name(name)
+        result[name] = " ".join(filter(None, (result.get(name), formatted_value)))
 
     for key, value in itertools.chain(attrs.items(), dataset_attrs.items()):
         if key in ("dataset", "attrs"):
@@ -165,22 +201,15 @@ def format_attrs(attrs: Mapping[str, Any], is_html: bool = False) -> dict[str, A
             alias = key.strip("_").replace("_", "-")
         # The value of a boolean attribute is its name as it appears in the HTML,
         # except for the ones in _TRUE_KEYWORDS.
-        if formatted_value := format_attr_value(alias, value, is_html=is_html):
-            check_attr_name(alias)
-
-            if alias in result:
-                result[alias] += " " + formatted_value
-            else:
-                result[alias] = formatted_value
+        add(alias, value, format_attr_value(alias, value, is_html=is_html))
 
     # Add raw attributes without underscore-to-dash conversion
     for key, value in raw_attrs.items():
-        if formatted_value := format_attr_value(key, value, is_html=is_html):
-            check_attr_name(key)
-            if key in result:
-                result[key] += " " + formatted_value
-            else:
-                result[key] = formatted_value
+        add(key, value, format_attr_value(key, value, is_html=is_html))
+
+    if html_name == "input" and result.get("value") == "":
+        if result.get("type", "").lower() not in _EMPTY_VALUE_INPUT_TYPES:
+            del result["value"]
 
     return result
 
