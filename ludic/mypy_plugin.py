@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from typing import TypeVar
 
+from mypy.maptype import map_instance_to_supertype
 from mypy.nodes import ARG_STAR, ARG_STAR2, Argument, FuncDef, TypeInfo, Var
 from mypy.plugin import ClassDefContext, Plugin
 from mypy.plugins.common import add_method
@@ -15,104 +16,60 @@ from mypy.types import (
     Type,
     TypedDictType,
     TypeOfAny,
-    TypeVarType,
     UnpackType,
     get_proper_type,
 )
+from mypy.typevars import fill_typevars
 
 T = TypeVar("T")
 CB = Callable[[T], None] | None
 
-BLACKLISTED_ELEMENTS = {
-    "ludic.components.Component",
-    "ludic.components.ComponentStrict",
-    "ludic.web.endpoints.Endpoint",
-}
+ELEMENT = "ludic.elements.Element"
+ELEMENT_STRICT = "ludic.elements.ElementStrict"
 
 
-def is_component_base(info: TypeInfo) -> bool:
-    """Check if this is a subclass of a Ludic element."""
-    return info.fullname in (
-        "ludic.elements.Element",
-        "ludic.elements.ElementStrict",
-        "ludic.components.Component",
-        "ludic.components.ComponentStrict",
-    )
-
-
-def _find_valid_base(node: TypeInfo) -> Instance | None:
-    for base in node.bases:
-        if not hasattr(base, "type") or not isinstance(base.type, TypeInfo):
-            continue
-        if not hasattr(base, "args") or not isinstance(base.args, list | tuple):
-            continue
-        if is_component_base(base.type) and any(
-            not isinstance(arg, TypeVarType) for arg in base.args
-        ):
-            return base
+def _find_element_base(node: TypeInfo) -> TypeInfo | None:
+    """Find ``Element`` or ``ElementStrict`` among all the bases of the class."""
+    for info in node.mro[1:]:
+        if info.fullname in (ELEMENT, ELEMENT_STRICT):
+            return info
     return None
 
 
-def _extract_args_type(ctx: ClassDefContext, base: Instance) -> Type | None:  # noqa
-    if not hasattr(base, "type") or not isinstance(base.type, TypeInfo):
-        ctx.api.fail(f"Base class {base} does not have a valid TypeInfo.", ctx.cls)
-        return None
-    if not hasattr(base, "args") or not isinstance(base.args, list | tuple):
-        ctx.api.fail(f"Base class {base} does not have valid args.", ctx.cls)
-        return None
-    if not hasattr(base.type, "name"):
-        ctx.api.fail(f"Base class {base} type does not have a name attribute.", ctx.cls)
-        return None
-    if len(base.args) == 0:
-        ctx.api.fail(f"Base class {base} has no type arguments.", ctx.cls)
-        return None
-    try:
-        match base.type.name:
-            case "Element" | "Component":
-                arg = base.args[0]
-                if isinstance(arg, Type):
-                    return arg
-                ctx.api.fail(
-                    f"Base class {base} first arg is not a Type.",
-                    ctx.cls,
-                )
-                return None
-            case "ElementStrict" | "ComponentStrict":
-                if len(base.args) < 1:
-                    ctx.api.fail(
-                        f"Base class {base} does not have enough type arguments.",
-                        ctx.cls,
-                    )
-                    return None
-                tuple_instance = ctx.api.builtin_type("builtins.tuple")
-                return UnpackType(
-                    TupleType(
-                        list(base.args[:-1]),
-                        tuple_instance,
-                    )
-                )
-            case _:
-                return None
-    except Exception as exc:
-        ctx.api.fail(f"Error processing base class {base}: {exc}", ctx.cls)
-        return None
+def _inherits_custom_init(node: TypeInfo) -> bool:
+    """Check if the class inherits an ``__init__`` written by hand.
+
+    Such an ``__init__`` can have a different signature than the type arguments
+    suggest, so it must not be replaced with a generated one.
+    """
+    owner = next(info for info in node.mro[1:] if "__init__" in info.names)
+    return owner.fullname not in (
+        ELEMENT,
+        ELEMENT_STRICT,
+    ) and not _has_generated_init(owner)
 
 
-def _extract_kwargs_type(ctx: ClassDefContext, base: Instance) -> Type | None:
-    if len(base.args) == 0:
-        ctx.api.fail(f"Base class {base} has no type arguments for kwargs.", ctx.cls)
-        return None
-    try:
-        last_arg = base.args[-1]
-        if isinstance(last_arg, TypeVarType):
-            return AnyType(TypeOfAny.special_form)
-        return last_arg
-    except Exception as exc:
-        ctx.api.fail(
-            f"Error processing kwargs type for base class {base}: {exc}",
-            ctx.cls,
-        )
-        return None
+def _has_generated_init(node: TypeInfo) -> bool:
+    return bool(node.metadata.get("ludic", {}).get("generated_init"))
+
+
+def _get_children_type(ctx: ClassDefContext, element: Instance) -> Type:
+    if element.type.fullname == ELEMENT:
+        return element.args[0]
+    fallback = ctx.api.named_type("builtins.tuple")
+    return UnpackType(TupleType(list(element.args[:-1]), fallback))
+
+
+def _get_attrs_type(element: Instance) -> Type:
+    """Get the type of the attributes, or ``Any`` when they are not known yet.
+
+    They are not known in a generic base class such as ``Endpoint``, where they are
+    still a type variable. Its subclasses fill them in.
+    """
+    attrs = element.args[-1]
+    if isinstance(get_proper_type(attrs), TypedDictType):
+        return attrs
+    return AnyType(TypeOfAny.special_form)
 
 
 def _unpack_kwargs(node: TypeInfo) -> None:
@@ -130,43 +87,43 @@ def _unpack_kwargs(node: TypeInfo) -> None:
 class LudicPlugin(Plugin):
     def get_base_class_hook(self, fullname: str) -> CB[ClassDefContext]:
         sym = self.lookup_fully_qualified(fullname)
-        if sym and isinstance(sym.node, TypeInfo):
-            if is_component_base(sym.node):
-                return add_init_hook
-        return None
+        if (
+            sym is not None
+            and isinstance(sym.node, TypeInfo)
+            and not (sym.node.has_base(ELEMENT) or sym.node.has_base(ELEMENT_STRICT))
+        ):
+            return None
+        # A class defined in a function cannot be looked up and a type alias does not
+        # tell its bases here, so the hook also checks the bases itself.
+        return add_init_hook
 
 
 def add_init_hook(ctx: ClassDefContext) -> None:
-    """Add a dummy __init__() to a model and record it is generated."""
+    """Add an ``__init__`` with the types of the children and the attributes.
+
+    The types are the type arguments of ``Element`` or ``ElementStrict`` as seen from
+    the class, no matter how many classes, generic or not, are in between.
+    """
     node = ctx.cls.info
-    if "__init__" in node.names or node.fullname in BLACKLISTED_ELEMENTS:
+    base = _find_element_base(node)
+    instance = fill_typevars(node)
+    if base is None or isinstance(instance, TupleType) or _inherits_custom_init(node):
         return
-    base = _find_valid_base(node)
-    if base is None:
+    # The hook can run repeatedly for the same class. The types may have been
+    # incomplete the last time, so the generated ``__init__`` is replaced.
+    if "__init__" in node.names and not _has_generated_init(node):
         return
-    args_type = _extract_args_type(ctx, base)
-    if args_type is None:
-        return
-    kwargs_type = _extract_kwargs_type(ctx, base)
-    if kwargs_type is None:
-        return
-    args_var = Var("args", args_type)
-    args_arg = Argument(
-        variable=args_var,
-        type_annotation=args_type,
-        initializer=None,
-        kind=ARG_STAR,
-    )
-    kwargs_var = Var("kwargs", kwargs_type)
-    kwargs_arg = Argument(
-        variable=kwargs_var,
-        type_annotation=kwargs_type,
-        initializer=None,
-        kind=ARG_STAR2,
-    )
-    add_method(ctx, "__init__", [args_arg, kwargs_arg], NoneTyp())
+
+    element = map_instance_to_supertype(instance, base)
+    args_type = _get_children_type(ctx, element)
+    kwargs_type = _get_attrs_type(element)
+    args = [
+        Argument(Var("args", args_type), args_type, None, ARG_STAR),
+        Argument(Var("kwargs", kwargs_type), kwargs_type, None, ARG_STAR2),
+    ]
+    add_method(ctx, "__init__", args, NoneTyp())
     _unpack_kwargs(node)
-    ctx.cls.info.metadata.setdefault("ludic", {})["generated_init"] = True
+    node.metadata.setdefault("ludic", {})["generated_init"] = True
 
 
 def plugin(version: str) -> type[LudicPlugin]:

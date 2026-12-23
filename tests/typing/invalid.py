@@ -18,16 +18,26 @@ from ludic.catalog.typography import Link
 from ludic.components import Component
 from ludic.html import b, body, br, div, head, html, input, p, ul
 from ludic.types import AnyChildren
+from ludic.web import Endpoint
 
 from .valid import (
+    AliasCard,
+    BigLinkCard,
     Card,
     CardAttrs,
     ClosedCard,
+    CodeField,
+    Employee,
     Items,
+    LinkCard,
     MdButton,
     Name,
+    NameRow,
+    Person,
     Separator,
+    TextCard,
     TypedCard,
+    WorkEmailField,
 )
 
 # Attributes of elements
@@ -70,6 +80,21 @@ InputField(label=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-typ
 Stack("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Table(TableHead("x"), head_attrs={"id": 1})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
 
+# The same for components with indirect or generic bases
+Person(id="1", name="John")  # type: ignore[arg-type]
+Person(id=1)  # type: ignore[call-arg]
+Person(id=1, name="John", age=42)  # type: ignore[call-arg]
+Employee(id=1, nme="John", name="John")  # type: ignore[call-arg]
+LinkCard("x", heading="x")  # type: ignore[call-arg]
+LinkCard(b("x"), heading="x", to="/")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+BigLinkCard("x", heading="x", to=1)  # type: ignore[arg-type]
+CodeField(nme="code")  # type: ignore[call-arg]
+CodeField(name="code", type="nope")  # type: ignore[arg-type]
+NameRow("John", b("Doe"), href="/")  # type: ignore[call-arg]
+NameRow("John", "Doe")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+AliasCard("x", heading=1)  # type: ignore[arg-type]
+WorkEmailField()  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+
 # Attributes of components with ``__init__``
 TypedCard("x", heading=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 TypedCard("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
@@ -85,6 +110,24 @@ class Broken(Component[AnyChildren, CardAttrs]):
     def render(self) -> div:
         self.attrs["nope"]  # type: ignore[typeddict-item]  # ty: ignore[invalid-typed-dict-key]
         return p(self.attrs["heading"])  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
+
+
+class BrokenEndpoint(Endpoint[CardAttrs]):
+    @classmethod
+    def get(cls) -> BrokenEndpoint:
+        return cls(headng="x")  # type: ignore[call-arg]
+
+    @override
+    def render(self) -> div:
+        return div()
+
+
+def local() -> None:
+    class LocalCard(TextCard[CardAttrs]):
+        pass
+
+    LocalCard("x", heading="x")
+    LocalCard("x", heading=1)  # type: ignore[arg-type]
 
 
 def heading_level(card: Card) -> str:

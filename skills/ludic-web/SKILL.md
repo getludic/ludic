@@ -349,7 +349,7 @@ Because the response body is rendered HTML, you can assert against substrings di
 
 ## Check your work
 
-Run mypy with the Ludic plugin after changing endpoints; the `ludic-components` skill describes the setup. It checks the attributes passed to `cls(...)` in the class methods and the elements returned by handlers.
+Run mypy with the Ludic plugin after changing endpoints; the `ludic-components` skill describes the setup. It checks the attributes passed to an endpoint, including `cls(...)` in the class methods, and the elements returned by handlers. In Ludic 1.3 and older the plugin does not check the attributes of endpoints.
 
 ## When in doubt
 
