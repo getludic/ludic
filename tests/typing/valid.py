@@ -27,12 +27,17 @@ from ludic.components import Block, Component, ComponentStrict
 from ludic.elements import Blank, Element
 from ludic.html import (
     a,
+    area,
     b,
     body,
     br,
+    button,
     div,
+    form,
     head,
     html,
+    iframe,
+    img,
     input,
     li,
     p,
@@ -41,6 +46,7 @@ from ludic.html import (
     title,
     ul,
 )
+from ludic.html import link as head_link
 from ludic.types import AnyChildren, NoChildren, TAttrs, TChildrenArgs
 from ludic.web import Endpoint, LudicApp, Request
 
@@ -288,13 +294,36 @@ md_button = MdButton("Next", span("x", slot="icon"), trailing_icon=True, id="nex
 separator = Separator(size=1)
 link = Link("Docs", to="https://getludic.dev", external=True)
 anchor = a("Docs", href="/docs", target="_blank", aria_label="Docs")
+rel = div(
+    a("Me", href="/", rel="me"),
+    a("Me", href="/", rel="me noopener"),
+    a("Ad", href="/", rel="noopener noreferrer sponsored"),
+    area(href="/", rel="noopener noreferrer"),
+    form(rel="noopener noreferrer"),
+    head_link(rel="alternate stylesheet", href="/high-contrast.css"),
+    head_link(rel="privacy-policy", href="/privacy"),
+    head_link(rel="webmention", href="/webmention"),
+)
+autofill = div(
+    input(type="email", autocomplete="email"),
+    input(autocomplete="section-blue shipping street-address"),
+    input(autocomplete="off"),
+)
+dialog_form = form(
+    input(type="submit", formmethod="dialog"),
+    button("Close", formmethod="dialog"),
+    method="dialog",
+)
+sandbox = iframe(sandbox="allow-forms allow-scripts", referrerpolicy="strict-origin")
+image = img(src="/x.png", referrerpolicy="strict-origin-when-cross-origin")
+editable = div("x", contenteditable="plaintext-only")
 hidden = div("x", div(hidden="until-found"), div(hidden="true"), hidden=bool("x"))
 popover = div("x", div(popover="manual"), div(popover="hint"), popover=bool("x"))
 htmx_flags = div("x", div(hx_disable="this"), hx_disable=True, hx_preserve=True)
 extra = div("x", attrs={"@click": "open = true"}, style={"color": "red"})
 box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
 menu = Navigation(NavItem("Home", to="/", active=True))
-form = Form(InputField(name="q", label="Search", type="text"), method="post")
+search_form = Form(InputField(name="q", label="Search", type="text"), method="post")
 field = input(name="q", type="text", required=True)
 table = Table(TableHead("Name", "Age"), TableRow("John", 42), TableRow("Jane", 23))
 typed_table = Table[TableHead, TableRow](TableHead("Name"), TableRow("John"))

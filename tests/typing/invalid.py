@@ -16,7 +16,7 @@ from ludic.catalog.layouts import Stack
 from ludic.catalog.tables import Table, TableHead
 from ludic.catalog.typography import Link
 from ludic.components import Component
-from ludic.html import b, body, br, div, head, html, input, p, ul
+from ludic.html import a, b, body, br, div, form, head, html, iframe, img, input, p, ul
 from ludic.types import AnyChildren
 from ludic.web import Endpoint
 
@@ -50,6 +50,12 @@ div("x", hidden="false")  # type: ignore[arg-type]  # ty: ignore[invalid-argumen
 div("x", hx_preserve=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", hx_disable=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 input(type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+a("x", rel=True)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", contenteditable="plaintext")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+form(method="put")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+iframe(sandbox=True)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+img(referrerpolicy="same")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+input(autocomplete=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 # ty accepts unknown attributes on purpose, because the TypedDicts are not closed. The
 # typing spec allows that: https://github.com/astral-sh/ty/issues/4212
 div("x", href="/")  # type: ignore[call-arg]
