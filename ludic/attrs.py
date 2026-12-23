@@ -45,7 +45,7 @@ class HtmlAttrs(Attrs, total=False):
     id: str
     accesskey: str
     class_: Annotated[str, Alias("class")]
-    contenteditable: Literal["true", "false"]
+    contenteditable: Literal["true", "false", "plaintext-only"]
     dir: Literal["ltr", "rtl", "auto"]
     draggable: Literal["true", "false"]
     enterkeyhint: Literal["enter", "done", "go", "next", "previous", "search", "send"]
@@ -296,26 +296,7 @@ class HeadLinkAttrs(HtmlAttrs, total=False):
         "strict-origin-when-cross-origin",
         "unsafe-url",
     ]
-    rel: Literal[
-        "alternate",
-        "apple-touch-icon",
-        "author",
-        "canonical",
-        "dns-prefetch",
-        "help",
-        "icon",
-        "license",
-        "manifest",
-        "me",
-        "modulepreload",
-        "next",
-        "preconnect",
-        "prefetch",
-        "preload",
-        "prev",
-        "search",
-        "stylesheet",
-    ]
+    rel: str  # space-separated link types
     sizes: str
     type: str
 
@@ -323,7 +304,7 @@ class HeadLinkAttrs(HtmlAttrs, total=False):
 class InputAttrs(GlobalAttrs, total=False):
     accept: str
     alt: str
-    autocomplete: Literal["on", "off"]
+    autocomplete: str  # "on", "off" or space-separated autofill tokens
     autofocus: bool
     capture: Literal["user", "environment"]
     checked: bool
@@ -334,7 +315,7 @@ class InputAttrs(GlobalAttrs, total=False):
     formenctype: Literal[
         "application/x-www-form-urlencoded", "multipart/form-data", "text/plain"
     ]
-    formmethod: Literal["get", "post"]
+    formmethod: Literal["get", "post", "dialog"]
     formnovalidate: bool
     formtarget: str
     height: int
@@ -445,21 +426,10 @@ class FormAttrs(GlobalAttrs, total=False):
     enctype: Literal[
         "application/x-www-form-urlencoded", "multipart/form-data", "text/plain"
     ]
-    method: Literal["get", "post"]
+    method: Literal["get", "post", "dialog"]
     name: str
     novalidate: bool
-    rel: Literal[
-        "external",
-        "help",
-        "license",
-        "next",
-        "nofollow",
-        "noopener",
-        "noreferrer",
-        "opener",
-        "prev",
-        "search",
-    ]
+    rel: str  # space-separated link types
     target: str
 
 
@@ -479,21 +449,7 @@ class HyperlinkAttrs(GlobalAttrs, total=False):
         "strict-origin-when-cross-origin",
         "unsafe-url",
     ]
-    rel: Literal[
-        "alternate",
-        "author",
-        "bookmark",
-        "external",
-        "help",
-        "license",
-        "next",
-        "nofollow",
-        "noreferrer",
-        "noopener",
-        "prev",
-        "search",
-        "tag",
-    ]
+    rel: str  # space-separated link types
     target: str
     type: str
 
@@ -506,7 +462,7 @@ class ButtonAttrs(GlobalAttrs, total=False):
     formenctype: Literal[
         "application/x-www-form-urlencoded", "multipart/form-data", "text/plain"
     ]
-    formmethod: Literal["get", "post"]
+    formmethod: Literal["get", "post", "dialog"]
     formnovalidate: bool
     formtarget: str
     popovertarget: str
@@ -553,6 +509,9 @@ class ImgAttrs(GlobalAttrs, total=False):
         "no-referrer-when-downgrade",
         "origin",
         "origin-when-cross-origin",
+        "same-origin",
+        "strict-origin",
+        "strict-origin-when-cross-origin",
         "unsafe-url",
     ]
     sizes: str
@@ -620,17 +579,13 @@ class IframeAttrs(GlobalAttrs, total=False):
         "origin",
         "origin-when-cross-origin",
         "same-origin",
+        "strict-origin",
         "strict-origin-when-cross-origin",
         "unsafe-url",
     ]
-    sandbox: Literal[
-        "allow-forms",
-        "allow-pointer-lock",
-        "allow-popups",
-        "allow-same-origin",
-        "allow-scripts",
-        "allow-top-navigation",
-    ]
+    # Space-separated tokens, for example "allow-forms allow-scripts".
+    # An empty string is not rendered, so it does not turn the sandbox on.
+    sandbox: str
     scrolling: str
     src: str
     srcdoc: str
@@ -669,7 +624,7 @@ class AreaAttrs(GlobalAttrs, total=False):
         "strict-origin-when-cross-origin",
         "unsafe-url",
     ]
-    rel: str
+    rel: str  # space-separated link types
     shape: Literal["rect", "circle", "poly", "default"]
     target: str
     type: str
