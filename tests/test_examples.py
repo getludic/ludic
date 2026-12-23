@@ -114,6 +114,38 @@ def test_active_search() -> None:
         assert "No matching contacts." in empty.text
 
 
+def test_inline_validation() -> None:
+    from examples.inline_validation import app
+
+    invalid, taken = "Please enter a valid email", "That email is already taken"
+
+    with TestClient(app) as client:
+        index = client.get("/")
+        assert index.status_code == 200
+        assert 'hx-post="http://testserver/contact/email/"' in index.text
+        assert 'class="error"' not in index.text
+
+        for url in ("/contact/email/", "/contact/"):
+            for email, error in (("", invalid), ("a@b", invalid), ("a@b.c", taken)):
+                response = client.post(url, data={"email": email, "first_name": "Joe"})
+                assert response.status_code == 200
+                assert 'class="error"' in response.text
+                assert error in response.text
+                assert not email or f'value="{email}"' in response.text
+        assert 'value="Joe"' in response.text
+
+        escaped = client.post("/contact/email/", data={"email": '"><script>'})
+        assert 'value="&quot;&gt;&lt;script&gt;"' in escaped.text
+
+        valid = client.post("/contact/email/", data={"email": "test@test.com"})
+        assert 'class="valid"' in valid.text
+        assert "error-message" not in valid.text
+
+        assert invalid in client.post("/contact/").text
+        signup = client.post("/contact/", data={"email": "test@test.com"})
+        assert "Thank you for signing up!" in signup.text
+
+
 def test_fastapi_example() -> None:
     from examples.fastapi_example import app
 
