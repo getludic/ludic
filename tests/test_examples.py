@@ -148,3 +148,20 @@ def test_progress_bar() -> None:
         assert "Run again" in finished.text
         assert "hx-trigger" not in finished.text
         assert "Units sold: 26" in client.get("/").text
+
+
+def test_progress_bar_keeps_a_running_report() -> None:
+    from unittest.mock import patch
+
+    from examples.progress_bar import Report, app
+
+    with (
+        patch("examples.progress_bar.report", Report(completed=1, units=8)),
+        patch("examples.progress_bar.sleep") as sleep,
+        TestClient(app) as client,
+    ):
+        before = client.get("/job")
+        assert "Processed 1 of 4 batches" in before.text
+        assert client.post("/start").text == before.text
+        assert client.get("/job").text == before.text
+        sleep.assert_not_called()
