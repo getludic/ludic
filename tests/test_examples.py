@@ -154,3 +154,46 @@ def test_fastapi_example() -> None:
         assert client.get("/cars/").status_code == 200
         assert client.get("/models/?manufacturer=audi").status_code == 200
         assert client.get("/models/").status_code == 404
+
+
+def test_progress_bar() -> None:
+    from unittest.mock import patch
+
+    from examples.progress_bar import app
+
+    with (
+        patch("examples.progress_bar.report", None),
+        patch("examples.progress_bar.sleep"),
+        TestClient(app) as client,
+    ):
+        assert "Start report" in client.get("/").text
+
+        # TestClient waits for the background task, but the response body
+        # was rendered before it started.
+        started = client.post("/start")
+        assert started.status_code == 200
+        assert "Processed 0 of 4 batches" in started.text
+        assert "every 600ms" in started.text
+
+        finished = client.get("/job")
+        assert "Units sold: 26" in finished.text
+        assert "Run again" in finished.text
+        assert "hx-trigger" not in finished.text
+        assert "Units sold: 26" in client.get("/").text
+
+
+def test_progress_bar_keeps_a_running_report() -> None:
+    from unittest.mock import patch
+
+    from examples.progress_bar import Report, app
+
+    with (
+        patch("examples.progress_bar.report", Report(completed=1, units=8)),
+        patch("examples.progress_bar.sleep") as sleep,
+        TestClient(app) as client,
+    ):
+        before = client.get("/job")
+        assert "Processed 1 of 4 batches" in before.text
+        assert client.post("/start").text == before.text
+        assert client.get("/job").text == before.text
+        sleep.assert_not_called()
