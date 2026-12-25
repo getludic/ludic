@@ -25,11 +25,15 @@ from ludic.html import (
     div,
     form,
     head,
+    hgroup,
     html,
     iframe,
     img,
     input,
     p,
+    script,
+    selectedcontent,
+    slot,
     textarea,
     title,
     ul,
@@ -89,6 +93,10 @@ div("x", href="/")  # type: ignore[call-arg]
 br("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 title(b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 textarea(b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+hgroup("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+selectedcontent("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+slot(name=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+script(t"let name = '{'x'}'")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 html(body())  # type: ignore[call-arg, arg-type]  # ty: ignore[missing-argument]
 html(head(), body(), p())  # type: ignore[call-arg, arg-type]  # ty: ignore[too-many-positional-arguments]

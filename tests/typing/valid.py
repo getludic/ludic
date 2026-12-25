@@ -17,7 +17,14 @@ from typing_extensions import TypedDict
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.base import BaseElement as BaseElement
 from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import Form, FormField, InputField, InputFieldAttrs
+from ludic.catalog.forms import (
+    Form,
+    FormField,
+    InputField,
+    InputFieldAttrs,
+    Option,
+    SelectField,
+)
 from ludic.catalog.headers import H1, Anchor
 from ludic.catalog.layouts import Cluster, Stack
 from ludic.catalog.navigation import Navigation, NavItem
@@ -36,8 +43,10 @@ from ludic.html import (
     div,
     fieldset,
     form,
+    h1,
     h2,
     head,
+    hgroup,
     html,
     iframe,
     img,
@@ -49,10 +58,13 @@ from ludic.html import (
     output,
     p,
     select,
+    selectedcontent,
+    slot,
     span,
     style,
     svg,
     td,
+    textarea,
     title,
     tr,
     ul,
@@ -388,6 +400,17 @@ phrasing = form(
         option(div(t"{b('Slovakia')} (SK)"), value="sk"),
         optgroup(legend(b("Others")), option("Other")),
     ),
+)
+heading = hgroup(h1("Ludic"), p("Documentation"), id="top")
+placeholder = slot(b("Untitled"), " page", name="title")
+picker = select(button(selectedcontent(class_="flag")), option(b("One")))
+shop_title = title(t"{'Ludic'} | Shop")
+letter = textarea(t"Dear {'Joe'},", 1, name="letter")
+country_field = SelectField(
+    Option("Plain", value="1"),
+    Option(span("Czechia"), " (CZ)", value="cz"),
+    Option(t"{b('Slovakia')} (SK)", value="sk"),
+    name="country",
 )
 table = Table(TableHead("Name", "Age"), TableRow("John", 42), TableRow("Jane", 23))
 tr_table: Table[TableHead, tr] = Table(TableHead("Name"), *[tr(td("John"))])
