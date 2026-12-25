@@ -38,7 +38,8 @@ def panel() -> div:
                 value=report.completed, max=len(BATCHES), aria_label="Sales batches"
             ),
             hx_get="/job",
-            hx_trigger="every 600ms",
+            # Each response schedules just the next request, so an error stops them.
+            hx_trigger="load delay:600ms",
             hx_swap="outerHTML",
         )
 

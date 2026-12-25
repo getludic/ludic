@@ -162,6 +162,7 @@ Notes:
 - In Ludic 1.0.5, 0.5.21 and older releases, `Parser` ignores every key without `Annotated[...]`, so `validate()` fails on a plain `name: str`. On those versions, write `name: Annotated[str, str]`.
 - `self.url_for(Item)` fills the path parameters from the endpoint's own attributes, so `id` does not have to be passed. Take `.path` of the result: see [Generating URLs](#generating-urls--beware-host-header-poisoning).
 - `self.url_for` and `self.request` work only while the endpoint renders as part of a response, because they read the request from the render context.
+- An attribute can hold your own objects: declare `people: list[Person]` and pass `cls(people=people)`, without converting them. When the key is a list of a TypedDict (`list[PersonAttrs]`, e.g. for `create_rows`), mypy rejects plain dicts such as the result of `asdict()`; write one function `person_attrs(person: Person) -> PersonAttrs` that returns `{"id": person.id, "name": person.name}`.
 - `self.lazy_load(OtherEndpoint)` renders a placeholder that htmx replaces with the other endpoint's content once the page loads.
 
 ## Whole pages

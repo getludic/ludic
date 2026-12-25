@@ -240,6 +240,16 @@ def test_inline_validation() -> None:
         escaped = client.post("/contact/email/", data={"email": '"><script>'})
         assert 'value="&quot;&gt;&lt;script&gt;"' in escaped.text
 
+        # The longest allowed email is checked, a longer one is rejected right away.
+        assert 'maxlength="254"' in index.text
+        for length, error in ((254, taken), (255, invalid)):
+            email = "a@b.".ljust(length, "c")
+            assert error in client.post("/contact/email/", data={"email": email}).text
+        with patch("examples.inline_validation.re.fullmatch") as fullmatch:
+            for url in ("/contact/email/", "/contact/"):
+                assert invalid in client.post(url, data={"email": "@" * 100_000}).text
+            fullmatch.assert_not_called()
+
         valid = client.post("/contact/email/", data={"email": "test@test.com"})
         assert 'class="valid"' in valid.text
         assert "error-message" not in valid.text
@@ -274,7 +284,7 @@ def test_progress_bar() -> None:
         started = client.post("/start")
         assert started.status_code == 200
         assert "Processed 0 of 4 batches" in started.text
-        assert "every 600ms" in started.text
+        assert 'hx-trigger="load delay:600ms"' in started.text
 
         finished = client.get("/job")
         assert "Units sold: 26" in finished.text

@@ -355,6 +355,15 @@ aria = div(
 )
 wrap: CSSProperties = {"white-space": "pre-wrap"}
 wrapped = div("x", style=wrap)
+modern: CSSProperties = {
+    "accent-color": "red",
+    "appearance": "none",
+    "container-type": "inline-size",
+    "inset-inline": 0,
+    "row-gap": "1rem",
+    "scale": 1.5,
+    "-webkit-line-clamp": 3,
+}
 extra = div("x", attrs={"@click": "open = true"}, style={"color": "red"})
 box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
 menu = Navigation(NavItem("Home", to="/", active=True))
