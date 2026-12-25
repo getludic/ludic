@@ -1,4 +1,6 @@
+import warnings
 from collections.abc import Callable, Iterator, Mapping
+from string.templatelib import Template
 from typing import Generic, Self, Unpack
 
 from .attrs import (
@@ -45,6 +47,7 @@ from .attrs import (
     QAttrs,
     ScriptAttrs,
     SelectAttrs,
+    SlotAttrs,
     SourceAttrs,
     StyleAttrs,
     SvgAttrs,
@@ -271,6 +274,18 @@ class option(Element[AnyChildren, OptionAttrs]):
         super().__init__(*children, **attrs)
 
 
+class selectedcontent(Element[NoChildren, GlobalAttrs]):
+    """A copy of the selected option, filled in by the browser.
+
+    It belongs into the ``button`` which is the first child of a ``select``.
+    """
+
+    html_name = "selectedcontent"
+
+    def __init__(self, *children: NoChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
+
 class optgroup(Element[AnyChildren, OptgroupAttrs]):
     html_name = "optgroup"
 
@@ -285,11 +300,17 @@ class select(Element[AnyChildren, SelectAttrs]):
         super().__init__(*children, **attrs)
 
 
-class textarea(Element[PrimitiveChildren, TextAreaAttrs]):
+class textarea(Element[PrimitiveChildren | Template, TextAreaAttrs]):
+    """A multi-line text field.
+
+    A t-string may contain only text. Types cannot check that, and browsers show
+    the tags of an element inside of it as text.
+    """
+
     html_name = "textarea"
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[TextAreaAttrs]
+        self, *children: PrimitiveChildren | Template, **attrs: Unpack[TextAreaAttrs]
     ) -> None:
         super().__init__(*children, **attrs)
 
@@ -514,10 +535,18 @@ class h6(Element[AnyChildren, GlobalAttrs]):
         super().__init__(*children, **attrs)
 
 
-class title(Element[PrimitiveChildren, NoAttrs]):
+class title(Element[PrimitiveChildren | Template, NoAttrs]):
+    """The title of the document.
+
+    A t-string may contain only text. Types cannot check that, and browsers show
+    the tags of an element inside of it as text.
+    """
+
     html_name = "title"
 
-    def __init__(self, *children: PrimitiveChildren, **attrs: Unpack[NoAttrs]) -> None:
+    def __init__(
+        self, *children: PrimitiveChildren | Template, **attrs: Unpack[NoAttrs]
+    ) -> None:
         super().__init__(*children, **attrs)
 
 
@@ -842,10 +871,27 @@ class figure(Element[AnyChildren, GlobalAttrs]):
         super().__init__(*children, **attrs)
 
 
+class hgroup(Element[ComplexChildren, GlobalAttrs]):
+    html_name = "hgroup"
+
+    def __init__(
+        self, *children: ComplexChildren, **attrs: Unpack[GlobalAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
+
 class hrgroup(Element[AnyChildren, GlobalAttrs]):
+    """Deprecated: a misspelled ``hgroup``, HTML has no such element."""
+
     html_name = "hrgroup"
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        warnings.warn(
+            "The hrgroup element does not exist in HTML and is deprecated, "
+            "use hgroup instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         super().__init__(*children, **attrs)
 
 
@@ -960,6 +1006,13 @@ class search(Element[AnyChildren, GlobalAttrs]):
     html_name = "search"
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
+
+class slot(Element[AnyChildren, SlotAttrs]):
+    html_name = "slot"
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[SlotAttrs]) -> None:
         super().__init__(*children, **attrs)
 
 

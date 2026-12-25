@@ -1,5 +1,7 @@
 from typing import Any
 
+import pytest
+
 from ludic import html
 from ludic.styles import CSSProperties
 
@@ -110,6 +112,44 @@ def test_output_legend_and_option_with_elements() -> None:
     )
     assert html.option(html.span("Czechia"), " (CZ)", value="cz").to_html() == (
         '<option value="cz"><span>Czechia</span> (CZ)</option>'
+    )
+
+
+def test_hgroup_slot_and_selectedcontent() -> None:
+    assert html.hgroup(html.h1("Ludic"), html.p("Docs"), id="top").to_html() == (
+        '<hgroup id="top"><h1>Ludic</h1><p>Docs</p></hgroup>'
+    )
+    assert html.slot(html.b("Untitled"), name="title").to_html() == (
+        '<slot name="title"><b>Untitled</b></slot>'
+    )
+    # It is always empty, but it is not a void element.
+    assert html.select(
+        html.button(html.selectedcontent(class_="flag")), html.option("One")
+    ).to_html() == (
+        '<select><button><selectedcontent class="flag"></selectedcontent></button>'
+        "<option>One</option></select>"
+    )
+
+
+def test_hrgroup_is_deprecated() -> None:
+    with pytest.warns(DeprecationWarning, match="use hgroup instead") as warnings:
+        dom = html.hrgroup("test", id="hrgroup")
+
+    assert warnings[0].filename == __file__
+    assert dom.to_html() == '<hrgroup id="hrgroup">test</hrgroup>'
+
+
+def test_title_and_textarea_with_t_strings() -> None:
+    name = '</title></textarea><script>alert("1")</script> & co'
+    escaped = (
+        "&lt;/title&gt;&lt;/textarea&gt;&lt;script&gt;"
+        'alert("1")&lt;/script&gt; &amp; co'
+    )
+    assert html.title(t"{name} | Shop").to_html() == (
+        f"<title>{escaped} | Shop</title>"
+    )
+    assert html.textarea(t"Dear {name},\n{1}", name="text").to_html() == (
+        f'<textarea name="text">Dear {escaped},\n1</textarea>'
     )
 
 
@@ -402,10 +442,6 @@ def test_all_elements() -> None:
     assert (
         html.figure("test", id="figure").to_html()
         == '<figure id="figure">test</figure>'
-    )
-    assert (
-        html.hrgroup("test", id="hrgroup").to_html()
-        == '<hrgroup id="hrgroup">test</hrgroup>'
     )
     assert html.hr(id="hr").to_html() == '<hr id="hr">'
     assert html.kbd("test", id="kbd").to_html() == '<kbd id="kbd">test</kbd>'

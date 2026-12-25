@@ -17,6 +17,7 @@ from ludic.catalog.typography import Paragraph
 from ludic.components import Component
 from ludic.html import div, form, input, label, option, select, style, textarea
 from ludic.types import (
+    AnyChildren,
     ComplexChildren,
     NoChildren,
     PrimitiveChildren,
@@ -199,12 +200,10 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
         return div(*elements)
 
 
-class Option(Component[PrimitiveChildren, OptionAttrs]):
+class Option(Component[AnyChildren, OptionAttrs]):
     """Represents the HTML ``option`` element."""
 
-    def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[OptionAttrs]
-    ) -> None:
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[OptionAttrs]) -> None:
         super().__init__(*children, **attrs)
 
     @override
