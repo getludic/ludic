@@ -137,7 +137,6 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
             },
             ("nav.navigation .btn:hover", "nav.navigation .btn:focus-visible"): {
                 "background-color": theme.colors.light,
-                "filter": "none",
             },
             "nav.navigation .active .btn": {
                 "background-color": theme.colors.light,

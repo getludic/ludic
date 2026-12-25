@@ -38,17 +38,30 @@ def rgb_to_hex(rgb: tuple[float, float, float]) -> str:
     return f"#{int(rgb[0]):02x}{int(rgb[1]):02x}{int(rgb[2]):02x}"
 
 
+def _relative_luminance(rgb: tuple[int, int, int]) -> float:
+    """Compute the relative luminance as defined by WCAG 2."""
+    red, green, blue = (
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in (channel / 255 for channel in rgb)
+    )
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
 def pick_readable_color_for(color: str) -> str:
-    """Get lighter or darker color variant of the given one depending on the luminance.
+    """Pick white or black text for the given background color.
+
+    White is used if it has the contrast of at least 4.5:1 required by WCAG 2.
+    Otherwise the contrast of black is always higher than that.
 
     Args:
-        color (str): Color to find the readable opposite for.
+        color (str): Background color to find the text color for.
 
     Returns:
-        str: Readable opposite of the given color.
+        str: White or black.
     """
     rgb = color if isinstance(color, tuple) else hex_to_rgb(color)
-    return "#000" if sum(rgb) > 400 else "#fff"
+    white_contrast = 1.05 / (_relative_luminance(rgb) + 0.05)
+    return "#fff" if white_contrast >= 4.5 else "#000"
 
 
 def scale_color(color: str, factor: float = 0.5) -> str:

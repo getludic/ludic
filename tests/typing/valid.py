@@ -283,6 +283,7 @@ async def index(request: Request) -> HtmlPage:
             Stack(H1("Home", anchor=True), Paragraph(t"Hello {b('you')}")),
             htmx_version="2",
         ),
+        lang="en",
     )
 
 
