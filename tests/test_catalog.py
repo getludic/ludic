@@ -433,3 +433,13 @@ def test_textarea_field_from_metadata_keeps_the_value() -> None:
     assert meta.format("bio", None).to_html() == (
         '<div class="form-field"><textarea name="bio" id="bio"></textarea></div>'
     )
+
+
+def test_html_page_attributes() -> None:
+    from ludic.catalog.pages import Body, Head, HtmlPage
+
+    page = HtmlPage(Head(load_styles=False), Body("Hi")).to_html()
+    assert page.startswith("<!doctype html>\n<html><head>")
+
+    page_cs = HtmlPage(Head(load_styles=False), Body("Hi"), lang="cs", dir="ltr")
+    assert page_cs.to_html() == page.replace("<html>", '<html lang="cs" dir="ltr">')
