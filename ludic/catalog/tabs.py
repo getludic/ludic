@@ -4,6 +4,7 @@ from typing import Unpack, override
 from ludic import html
 from ludic.attrs import GlobalAttrs
 from ludic.components import Component
+from ludic.format import format_attr_value
 from ludic.html import div, style
 from ludic.types import AnyChildren
 
@@ -113,7 +114,7 @@ class Tabs(Component[Tab, TabsAttrs]):
         name = self.attrs.get("name") or self.attrs.get("id") or self._default_name()
         parts: list[AnyChildren] = []
         for index, tab in enumerate(self.children):
-            input_id = f"{name}-{index}"
+            input_id = f"{format_attr_value('id', name)}-{index}"
             parts.append(
                 html.input(
                     type="radio",
@@ -130,5 +131,7 @@ class Tabs(Component[Tab, TabsAttrs]):
         return div(*parts, **self.attrs_for(div))
 
     def _default_name(self) -> str:
-        labels = "\x00".join(tab.attrs["label"] for tab in self.children)
+        labels = "\x00".join(
+            format_attr_value("label", tab.attrs["label"]) for tab in self.children
+        )
         return f"tabs-{hashlib.sha256(labels.encode()).hexdigest()[:8]}"

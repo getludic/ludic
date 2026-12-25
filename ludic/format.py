@@ -4,9 +4,9 @@ import itertools
 import re
 from collections.abc import Mapping
 from functools import lru_cache
-from string.templatelib import Interpolation
 from string.templatelib import Template as Template
-from typing import Any, Final, get_type_hints
+from string.templatelib import convert
+from typing import Any, Final, Literal, get_type_hints
 
 # Characters that end an attribute name or are not allowed in one.
 _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'<>/=]")
@@ -54,11 +54,26 @@ def _load_attrs_aliases() -> Mapping[str, str]:
     return result
 
 
+def _format_attr_text(value: Any, is_html: bool) -> str:
+    if type(value) is str:  # The most common type, so it goes first
+        return html.escape(value, False) if is_html else value
+    if isinstance(value, Template):
+        return "".join(
+            _format_attr_text(part, is_html) for part in process_template(value)
+        )
+    if is_html and getattr(value, "escape", True):
+        return html.escape(str(value), False)
+    return str(value)
+
+
 def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     """Format an HTML attribute with the given key and value.
 
     None has no text of its own, so it is left out, also inside of lists and
     dictionaries.
+
+    A t-string is formatted to text, also inside of lists and dictionaries. Its parts
+    are escaped one by one, so only the ones marked as safe are written as they are.
 
     Args:
         key (str): The key of the attribute.
@@ -66,23 +81,17 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     Returns:
         str: The formatted HTML attribute.
     """
-
-    def _html_escape(value: Any) -> str:
-        if is_html and getattr(value, "escape", True):
-            return html.escape(str(value), False)
-        return str(value)
-
     if value is None:
         formatted_value = ""
     elif isinstance(value, dict):
         formatted_value = ";".join(
-            f"{dict_key}:{_html_escape(dict_value)}"
+            f"{dict_key}:{_format_attr_text(dict_value, is_html)}"
             for dict_key, dict_value in value.items()
             if dict_value is not None
         )
     elif isinstance(value, list):
         formatted_value = " ".join(
-            _html_escape(item) for item in value if item is not None
+            _format_attr_text(item, is_html) for item in value if item is not None
         )
     elif isinstance(value, bool):
         if is_html and not key.startswith("hx"):
@@ -95,7 +104,7 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
         else:
             formatted_value = "true" if value else "false"
     else:
-        formatted_value = _html_escape(value)
+        formatted_value = _format_attr_text(value, is_html)
 
     return formatted_value
 
@@ -239,7 +248,9 @@ def format_element(child: Any) -> str:
     Args:
         child (AnyChild): The HTML element or text to format.
     """
-    if hasattr(child, "to_html"):
+    if type(child) is str:  # The most common type, so it goes first
+        return html.escape(child, False)
+    elif hasattr(child, "to_html"):
         return child.to_html()  # type: ignore[no-any-return]
     elif hasattr(child, "__html__"):
         return str(child.__html__())
@@ -249,7 +260,52 @@ def format_element(child: Any) -> str:
         return str(child)
 
 
-def process_template(template: Any, wrap_in: type | None = None) -> tuple[Any, ...]:
+def format_interpolation(
+    value: Any, conversion: Literal["a", "r", "s"] | None, format_spec: str
+) -> str:
+    """Apply a conversion and a format spec of a t-string like an f-string does.
+
+    The result is always a plain ``str``, so it is escaped when rendered, even if the
+    value is an element or ``Safe``. Neither ``repr()`` nor padding and truncating
+    keeps markup valid, and a custom ``__format__`` can return anything, including
+    a subclass of ``str`` marked as safe.
+
+    Args:
+        value: The interpolated value.
+        conversion: The conversion, ``None`` if there is none.
+        format_spec: The format spec, empty if there is none.
+
+    Raises:
+        TypeError: If the value does not support the format spec, which is the case
+            for elements and nested t-strings, or if a nested t-string is converted
+            with ``!s``.
+    """
+    if conversion == "s" and isinstance(value, Template):
+        raise TypeError(
+            "A nested t-string cannot be converted with !s, "
+            "remove the conversion to render its content"
+        )
+    # Calling str() is not enough, it can return a subclass of str.
+    return str.__str__(format(convert(value, conversion), format_spec))
+
+
+def format_css_template(template: Template) -> str:
+    """Format a t-string used as CSS inside of the ``style`` element.
+
+    Browsers do not decode HTML entities there, so escaping them would break
+    selectors such as ``a > b``. Only ``</`` can end the element. It is written as
+    ``<\\/``, which means the same in a CSS string.
+
+    Args:
+        template: The Template object from a t-string literal.
+    """
+    text = "".join(str(part) for part in process_template(template))
+    return text.replace("</", "<\\/")
+
+
+def process_template(
+    template: Template, wrap_in: type | None = None
+) -> tuple[Any, ...]:
     """Process a t-string template into a tuple of children.
 
     This function processes Python 3.14 t-string Template objects, extracting
@@ -261,6 +317,9 @@ def process_template(template: Any, wrap_in: type | None = None) -> tuple[Any, .
         dom = div(t"test {b('foo')} {i('bar')}")
         # Internally processes to: div("test ", b('foo'), " ", i('bar'))
 
+    Conversions and format specs are applied like in an f-string and result in plain
+    text. The parts of nested t-strings become parts of the outer one.
+
     Args:
         template: The Template object from a t-string literal.
         wrap_in: Optional element type to wrap the processed parts in.
@@ -268,20 +327,26 @@ def process_template(template: Any, wrap_in: type | None = None) -> tuple[Any, .
     Returns:
         tuple[Any, ...]: A tuple of children elements and strings.
     """
-    # Template objects are iterable, yielding str or Interpolation objects
     parts: list[Any] = []
-    for part in template:
-        if isinstance(part, str):
-            # Static string part
-            if part:  # Only add non-empty strings
-                parts.append(part)
-        elif isinstance(part, Interpolation):
-            # Dynamic interpolated value
-            value = part.value
-            parts.append(value)
+    # There is always one more string than interpolations.
+    for text, interpolation in zip(
+        template.strings, template.interpolations, strict=False
+    ):
+        if text:  # Only add non-empty strings
+            parts.append(text)
+        value = interpolation.value
+        if interpolation.conversion or interpolation.format_spec:
+            parts.append(
+                format_interpolation(
+                    value, interpolation.conversion, interpolation.format_spec
+                )
+            )
+        elif isinstance(value, Template):
+            parts.extend(process_template(value))
         else:
-            # Fallback for unexpected types
-            parts.append(part)
+            parts.append(value)
+    if text := template.strings[-1]:
+        parts.append(text)
 
     if wrap_in is not None:
         return (wrap_in(*parts),)

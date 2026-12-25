@@ -3,6 +3,7 @@ from typing import Unpack, override
 
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.components import Component, ComponentStrict
+from ludic.format import format_attr_value
 from ludic.html import a, div, h1, h2, h3, h4, style
 
 from .utils import text_to_kebab
@@ -35,9 +36,8 @@ class Anchor(Component[str, AnchorAttrs]):
 
     @override
     def render(self) -> a:
-        return a(
-            self.children[0] if self.children else "#", href=f"#{self.attrs['target']}"
-        )
+        target = format_attr_value("id", self.attrs["target"])
+        return a(*(self.children or ("#",)), href=f"#{target}")
 
 
 class WithAnchorAttrs(GlobalAttrs, total=False):

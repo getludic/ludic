@@ -6,13 +6,19 @@ from django.utils.html import conditional_escape, format_html
 from django.utils.safestring import mark_safe
 
 from ludic.contrib.django import LudicMiddleware, LudicResponse
-from ludic.html import p
+from ludic.html import b, p
+from ludic.types import Safe
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tests.contrib")
 
 
 def test_django_response() -> None:
     assert LudicResponse(p("test")).content == b"<p>test</p>"
+
+
+def test_django_response_with_tstring() -> None:
+    response = LudicResponse(t"{1.5:.2f} {t'{b("x")}'} {'<i>'} {Safe('<i>')!s}")
+    assert response.content == b"1.50 <b>x</b> &lt;i&gt; &lt;i&gt;"
 
 
 def test_django_does_not_escape_elements() -> None:

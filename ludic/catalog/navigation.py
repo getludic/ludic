@@ -3,6 +3,7 @@ from typing import NotRequired, Unpack, override
 from ludic.attrs import GlobalAttrs
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
+from ludic.format import format_attr_value
 from ludic.html import a, div, h2, h3, h4, header, li, nav, p, style, ul
 from ludic.types import AnyChildren, PrimitiveChildren
 
@@ -38,7 +39,7 @@ class NavHeader(ComponentStrict[str, GlobalAttrs]):
 
     @override
     def render(self) -> h2:
-        return h2(self.children[0], **self.attrs_for(h2))
+        return h2(*self.children, **self.attrs_for(h2))
 
 
 class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
@@ -78,7 +79,7 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
 
         return li(
             ButtonLink(
-                self.children[0],
+                *self.children,
                 to=self.attrs["to"],
                 external=False,
                 classes=["small"] if "subsection" in self.attrs["classes"] else [],
@@ -243,7 +244,7 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
     def _target(self, heading: BaseElement) -> str | None:
         """The id of the heading, or None if it is rendered without one."""
         if target := heading.attrs.get("id"):
-            return str(target)
+            return format_attr_value("id", target)
         if isinstance(heading, H2 | H3 | H4):
             anchor = heading.attrs.get("anchor")
             header_theme = {

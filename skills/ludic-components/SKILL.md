@@ -63,6 +63,21 @@ div(f"Hello {b('World')}!")
 
 The `t"..."` literal produces a `Template` object that Ludic's element constructor detects and expands. If you see `f"... {some_element} ..."` mixing HTML elements with text, change it to `t"..."`.
 
+Conversions and format specs work like in an f-string, and t-strings can be nested:
+
+```python
+from ludic.html import b, p
+
+p(t"Total: {1234.5:,.2f}").to_html()
+# → '<p>Total: 1,234.50</p>'
+
+greeting = t"Hello {b('World')}"
+p(t"{greeting}, it is {'late'!r}").to_html()
+# → "<p>Hello <b>World</b>, it is 'late'</p>"
+```
+
+The result of a conversion or a format spec is always escaped text, even for an element or a `Safe` value. Do not write `{element!s}`, it shows the tags as text. Elements and nested t-strings have no format specs, so `{b('x'):>10}` raises a `TypeError`; format the value inside instead: `{b(t"{value:>10}")}`.
+
 ### 2. The trusted/untrusted content boundary
 
 Everything is HTML-escaped by default. To opt out — for content you've already verified is safe HTML — wrap it in `Safe`:
@@ -127,7 +142,7 @@ A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.t
 
 ### Children
 
-- Unpack lists: `ul(*(li(item) for item in items))`. A list passed as one child renders as its Python text.
+- Unpack lists: `ul(*(li(item) for item in items))`. A list passed as one child renders as its Python text. The same goes for a list inside of a t-string.
 - `None` and `False` render as the text `None` and `False`. For an optional child, write `error or ""` or unpack `*([p(error)] if error else [])`.
 
 ### Styles and attributes kept in a variable
