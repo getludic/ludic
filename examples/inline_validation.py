@@ -64,7 +64,7 @@ class SignupForm(Endpoint[SignupAttrs]):
             InputField(label="First Name", name="first_name", value=first_name),
             InputField(label="Last Name", name="last_name", value=last_name),
             ButtonPrimary("Submit"),
-            hx_post=self.url_for(SignupForm),
+            hx_post=self.url_for(SignupForm).path,
             hx_target="this",
             hx_swap="outerHTML",
         )
@@ -95,7 +95,7 @@ class EmailField(Endpoint[SignupAttrs]):
                 name="email",
                 type="email",
                 value=email or "",
-                hx_post=self.url_for(EmailField),
+                hx_post=self.url_for(EmailField).path,
                 # Submitting the form aborts the validation request of the field.
                 hx_sync="closest form:abort",
             ),

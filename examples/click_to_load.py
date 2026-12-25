@@ -88,9 +88,7 @@ class ContactsSlice(Endpoint[ContactsSliceAttrs]):
             TableRow(
                 td(
                     LoadMoreButton(
-                        url=self.url_for(ContactsSlice).include_query_params(
-                            page=next_page
-                        ),
+                        url=f"{self.url_for(ContactsSlice).path}?page={next_page}",
                     ),
                     colspan=3,
                 ),
