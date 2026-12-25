@@ -80,6 +80,10 @@ div(popover="popover")  # arg-type
 div(hx_disable=False)  # arg-type
 div(hx_preserve=False)  # arg-type
 
+div("x", style={"accent-color": "red", "inset-inline": 0, "row-gap": "1rem"})
+div("x", style={"accent-colour": "red"})  # typeddict-unknown-key
+div("x", style={"appearance": "nope"})  # typeddict-item
+
 def local() -> None:
     class Local(Component[AnyChildren, ViewerAttrs]):
         def render(self) -> div:
