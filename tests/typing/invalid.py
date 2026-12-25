@@ -120,6 +120,9 @@ TypedCard("x", heading=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argume
 TypedCard("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
 TypedCard("x", headng="x", heading="x")  # type: ignore[call-arg]
 
+div("x", style={"accent-colour": "red"})  # type: ignore[typeddict-unknown-key]  # ty: ignore[invalid-argument-type, unknown-typed-dict-constructor-key]
+div("x", style={"appearance": "nope"})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
+
 HtmlPage(Head(), Body(), lang=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
 # With a closed TypedDict, ty reports unknown attributes too

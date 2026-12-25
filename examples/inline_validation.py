@@ -15,6 +15,7 @@ from ludic.web import Endpoint, LudicApp
 from ludic.web.parsers import Parser
 
 app = LudicApp(debug=True)
+MAX_EMAIL_LENGTH = 254
 
 
 class SignupAttrs(Attrs, total=False):
@@ -24,7 +25,10 @@ class SignupAttrs(Attrs, total=False):
 
 
 def get_email_error(email: str) -> str | None:
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+    # Check the length first, the expression takes quadratic time on a long text.
+    if len(email) > MAX_EMAIL_LENGTH or not re.fullmatch(
+        r"[^\s@]+@[^\s@]+\.[^\s@]+", email
+    ):
         return "Please enter a valid email address."
     if email != "test@test.com":
         return "That email is already taken. Please enter another email."
@@ -95,6 +99,7 @@ class EmailField(Endpoint[SignupAttrs]):
                 name="email",
                 type="email",
                 value=email or "",
+                maxlength=MAX_EMAIL_LENGTH,
                 hx_post=self.url_for(EmailField).path,
                 # Submitting the form aborts the validation request of the field.
                 hx_sync="closest form:abort",
