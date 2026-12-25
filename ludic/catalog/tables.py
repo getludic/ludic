@@ -50,9 +50,9 @@ class ColumnMeta:
         return value
 
     def parse(self, value: Any) -> PrimitiveChildren:
-        if self.kind == "text":
-            return value if self.parser is None else self.parser(value)
-        return self.kind(value)
+        if isinstance(self.kind, FieldMeta) and (self.kind.parser or not self.parser):
+            return self.kind(value)
+        return value if self.parser is None else self.parser(value)
 
     def __call__(self, value: Any) -> PrimitiveChildren:
         return self.parse(value)
@@ -222,17 +222,23 @@ def create_rows(
             headers.append(col_meta.label or attr_to_camel(key))
 
     rows: list[TableRow] = []
-    for idx, attrs in enumerate(attrs_list):
+    for idx, row in enumerate(attrs_list):
+        attrs: dict[str, Any] = dict(row)
         cells: list[AnyChildren] = []
+        has_values = False
 
-        for key, value in attrs.items():
-            if meta := matadata.get(key):
-                if meta.identifier and not include_id_column:
-                    continue
+        # The cells follow the order of the headers, not the order of the row.
+        for key, meta in matadata.items():
+            if meta.identifier and not include_id_column:
+                continue
+            if key in attrs:
+                has_values = True
                 name = f"{key}:{id_col_name}:{attrs.get(id_col_name, str(idx))}"
-                cells.append(meta.format(name, value))
+                cells.append(meta.format(name, attrs[key]))
+            else:
+                cells.append("")
 
-        if cells:
+        if has_values:
             rows.append(TableRow(*cells))
 
     return TableHead(*headers), *rows

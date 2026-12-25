@@ -1,3 +1,5 @@
+from typing import Any
+
 from ludic import html
 from ludic.styles import CSSProperties
 
@@ -507,3 +509,11 @@ def test_aria_attributes() -> None:
     assert html.div(aria_valuemin=0, aria_valuenow=0.5, aria_level=2).to_html() == (
         '<div aria-valuemin="0" aria-valuenow="0.5" aria-level="2"></div>'
     )
+
+
+def test_aria_attributes_with_booleans() -> None:
+    """The types accept only strings, but these values come from untyped code."""
+    attrs: dict[str, Any] = {"aria_invalid": True, "aria_busy": False}
+    assert html.div(**attrs).to_html() == '<div aria-invalid="true"></div>'
+    attrs = {"aria-hidden": True, "aria-busy": False}
+    assert html.div(attrs=attrs).to_html() == '<div aria-hidden="true"></div>'
