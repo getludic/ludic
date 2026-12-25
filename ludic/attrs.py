@@ -697,6 +697,10 @@ class AreaAttrs(GlobalAttrs, total=False):
     type: str
 
 
+class SlotAttrs(GlobalAttrs, total=False):
+    name: str
+
+
 class SourceAttrs(GlobalAttrs, total=False):
     height: int
     media: str

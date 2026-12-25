@@ -8,11 +8,13 @@ from mypy import api
 # A line with a mistake ends with a comment naming the expected error code.
 EXAMPLE = """\
 from ludic.attrs import Attrs, GlobalAttrs
+from ludic.catalog.forms import Option, SelectField
 from ludic.components import Component
 from ludic.elements import Element, ElementStrict
 from ludic.html import a, area, b, button, div, form, iframe, img, input, link, svg
 from ludic.html import (
-    fieldset, h2, legend, optgroup, option, output, select, span, textarea, title
+    fieldset, h1, h2, hgroup, legend, optgroup, option, output, p, select,
+    selectedcontent, slot, span, textarea, title
 )
 from ludic.types import AnyChildren, NoChildren
 
@@ -99,6 +101,18 @@ select(
     option(div(b("Slovakia"), " (SK)"), value="sk"),
     optgroup(legend(b("Others")), option("Other")),
 )
+SelectField(
+    Option("Plain", value="1"),
+    Option(span("Czechia"), " (CZ)", value="cz"),
+    Option(f"{b('Slovakia')} (SK)", value="sk"),
+    name="country",
+)
+hgroup(h1("Ludic"), p("Documentation"), id="top")
+slot(b("Untitled"), " page", name="title")
+select(button(selectedcontent(class_="flag")), option(b("One")))
+hgroup("x")  # arg-type
+selectedcontent("x")  # arg-type
+slot(name=1)  # arg-type
 title(b("x"))  # arg-type
 textarea(b("x"))  # arg-type
 

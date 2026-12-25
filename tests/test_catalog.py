@@ -29,7 +29,7 @@ from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.quotes import Quote
 from ludic.catalog.tables import Table, TableHead, TableRow
 from ludic.catalog.typography import Code, Link, Paragraph
-from ludic.html import b
+from ludic.html import b, span
 from ludic.styles import themes
 from ludic.types import Safe
 from ludic.utils import get_element_attrs_annotations
@@ -443,3 +443,16 @@ def test_html_page_attributes() -> None:
 
     page_cs = HtmlPage(Head(load_styles=False), Body("Hi"), lang="cs", dir="ltr")
     assert page_cs.to_html() == page.replace("<html>", '<html lang="cs" dir="ltr">')
+
+
+def test_option_with_elements() -> None:
+    assert SelectField(
+        Option(span("Czechia"), " (CZ)", value="cz"),
+        Option(b("Slovakia"), " & co", value="sk"),
+        name="country",
+    ).to_html() == (
+        '<div class="form-field"><select name="country" id="country">'
+        '<option value="cz"><span>Czechia</span> (CZ)</option>'
+        '<option value="sk"><b>Slovakia</b> &amp; co</option>'
+        "</select></div>"
+    )
