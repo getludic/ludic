@@ -172,6 +172,16 @@ def test_cells_are_below_their_headers() -> None:
     ]
 
 
+def test_rows_without_id_column() -> None:
+    rows: list[RowAttrs] = [{"name": "Pen", "id": "a", "count": 0}]
+    head, *body = create_rows(rows, spec=RowAttrs, include_id_column=False)
+    (row,) = body
+    assert head.children == ("Name", "Count", "Active", "Size")
+    assert row.children[0] == "Pen"
+    # The id is still a part of the field names
+    assert submitted_data(row.to_html()) == {"count:id:a": "0"}
+
+
 def test_parser_of_field_wins_over_parser_of_column() -> None:
     assert ColumnMeta(kind=FieldMeta(parser=int), parser=float).parse("1") == 1
     assert ColumnMeta(kind=FieldMeta(), parser=int).parse("1") == 1
