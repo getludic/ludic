@@ -125,6 +125,42 @@ A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.t
 - `Attrs` (and the per-element TypedDicts in `ludic.attrs`) describe **allowed** attributes. Unknown attributes are a type error.
 - For HTML attribute names that collide with Python keywords or contain dashes, use the Python-side alias: `class_` → `class`, `for_` → `for`, `hx_get` → `hx-get`, etc. The `style=` attribute accepts a dict; `classes=` accepts a list.
 
+### Children
+
+- Unpack lists: `ul(*(li(item) for item in items))`. A list passed as one child renders as its Python text.
+- `None` and `False` render as the text `None` and `False`. For an optional child, write `error or ""` or unpack `*([p(error)] if error else [])`.
+
+### Styles and attributes kept in a variable
+
+mypy infers a plain `dict` or `str` for them and reports every place that uses them. Annotate the definition instead:
+
+```python
+from typing import Unpack
+
+from ludic.attrs import InputAttrs, SelectAttrs
+from ludic.catalog.forms import InputField
+from ludic.html import option, select, td
+from ludic.styles.types import CSSProperties
+
+WRAP: CSSProperties = {"white-space": "pre-wrap"}
+cell = td("text", style=WRAP)
+
+extra: SelectAttrs = {"name": "status", "required": True}
+status = select(option("Open", value="open"), **extra)
+
+
+# Accepts and checks every attribute of an input, so `type` needs no annotation here
+def form_input(label: str, **attrs: Unpack[InputAttrs]) -> InputField:
+    return InputField(label=label, **attrs)
+
+
+email = form_input("E-mail", name="email", type="email")
+```
+
+### ARIA attributes
+
+Elements accept the WAI-ARIA 1.2 attributes as `aria_*`. Pass the states as strings, `aria_invalid="true"` or `aria_expanded="false"`, never as `True` or `False`: `True` renders the invalid `aria-invalid="aria-invalid"` and `False` leaves the attribute out. In Ludic 1.3 and older, mypy knows only some of them; pass the others as `attrs={"aria-invalid": "true"}`.
+
 ## Custom HTML elements (web components)
 
 To use a web component such as `<md-outlined-button>`, define an element for it. Subclass `Element` from `ludic.elements`, set `html_name` to the tag, and list the attributes in a TypedDict. Use an element, not a `Component`: it stands for one HTML tag and has no `render()`.
@@ -270,8 +306,8 @@ Before composing a layout out of `div`s, check `ludic.catalog`:
 
 - `catalog.pages` — `HtmlPage`, `Head`, `Body`: a whole HTML document with the collected CSS and, optionally, the htmx script (`Body(..., htmx_version="2.0.4")`). `Head(dark_theme=...)` and `ColorSchemeToggle` add a dark mode (see [Theming and styles](#theming-and-styles)).
 - `catalog.layouts` — `Stack`, `Box`, `Center`, `Cluster`, `Sidebar`, `WithSidebar`, `Switcher`, `Cover`, `Grid`, `Frame` (adapted from *Every Layout*).
-- `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict.
-- `catalog.tables` — `Table`, `TableHead`, `TableRow`.
+- `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict. The `id` of a field is its `name`; pass `id=` when the page has more fields with that name, and the label follows it. In `ChoiceField`, the ids are the values of the choices, or `{id}-{value}` with `id=`. Ludic 1.3 and older do not support `id=` here.
+- `catalog.tables` — `Table`, `TableHead`, `TableRow`. The rows wrap their children in `td` or `th`; pass a `td(...)` or `th(...)` to set its attributes. For rows made of `tr`, write the return type as `Table[TableHead, tr]`, because a plain `Table` means `Table[TableHead, TableRow]`.
 - `catalog.navigation` — `Navigation` with `NavItem` for a menu, `NavBar` for a sticky bar at the top of the page, and `TableOfContents(*page_elements)`, which links to the `H2` headings among the elements.
 - `catalog.tabs` — `Tabs` with `Tab(content, label="...")`, which switch without JavaScript.
 - `catalog.cards` — `Card`, a framed box for short content; put cards in a `Grid` for responsive columns, and pass `to="/url"` to make a card a link.

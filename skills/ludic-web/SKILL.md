@@ -75,6 +75,13 @@ Ludic calls the handler with keyword arguments, picked by the name and the type 
 
 `FormData`, `QueryParams` and `Headers` come from `ludic.web.datastructures`.
 
+For a query parameter, always annotate `str | None`:
+
+- The value is never converted, so it is a string even with `int | None`. Convert it in the handler, e.g. `int(page or 1)`, and handle invalid input.
+- A missing parameter is `None` even if the handler declares another default. An empty one (`?q=`) is `""`.
+- A parameter annotated with a plain `str` is not filled in, and the request fails if it has no default.
+- For repeated parameters (`?tag=a&tag=b`), use `params: QueryParams` and `params.getlist("tag")`.
+
 ### What a handler returns
 
 | Return value | Response |

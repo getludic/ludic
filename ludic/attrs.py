@@ -65,20 +65,72 @@ class HtmlAttrs(Attrs, total=False):
     title: str
     translate: Literal["yes", "no"]
 
-    # Accessibility (WAI-ARIA) attributes
+    # Accessibility (WAI-ARIA 1.2) attributes
+    # "false" often differs from a missing attribute, so these take strings, not bool.
+    # Leave the attribute out instead of using the value "undefined".
+    aria_activedescendant: Annotated[str, Alias("aria-activedescendant")]
+    aria_atomic: Annotated[Literal["true", "false"], Alias("aria-atomic")]
+    aria_autocomplete: Annotated[
+        Literal["none", "inline", "list", "both"], Alias("aria-autocomplete")
+    ]
+    aria_busy: Annotated[Literal["true", "false"], Alias("aria-busy")]
+    aria_checked: Annotated[Literal["true", "false", "mixed"], Alias("aria-checked")]
+    aria_colcount: Annotated[int, Alias("aria-colcount")]
+    aria_colindex: Annotated[int, Alias("aria-colindex")]
+    aria_colspan: Annotated[int, Alias("aria-colspan")]
     aria_controls: Annotated[str, Alias("aria-controls")]
     aria_current: Annotated[
         Literal["page", "step", "location", "date", "time", "true", "false"],
         Alias("aria-current"),
     ]
     aria_describedby: Annotated[str, Alias("aria-describedby")]
+    aria_details: Annotated[str, Alias("aria-details")]
+    aria_disabled: Annotated[Literal["true", "false"], Alias("aria-disabled")]
+    aria_errormessage: Annotated[str, Alias("aria-errormessage")]
     aria_expanded: Annotated[Literal["true", "false"], Alias("aria-expanded")]
+    aria_flowto: Annotated[str, Alias("aria-flowto")]
+    aria_haspopup: Annotated[
+        Literal["true", "false", "menu", "listbox", "tree", "grid", "dialog"],
+        Alias("aria-haspopup"),
+    ]
     aria_hidden: Annotated[Literal["true", "false"], Alias("aria-hidden")]
+    aria_invalid: Annotated[
+        Literal["true", "false", "grammar", "spelling"], Alias("aria-invalid")
+    ]
+    aria_keyshortcuts: Annotated[str, Alias("aria-keyshortcuts")]
     aria_label: Annotated[str, Alias("aria-label")]
     aria_labelledby: Annotated[str, Alias("aria-labelledby")]
+    aria_level: Annotated[int, Alias("aria-level")]
     aria_live: Annotated[Literal["off", "polite", "assertive"], Alias("aria-live")]
+    aria_modal: Annotated[Literal["true", "false"], Alias("aria-modal")]
+    aria_multiline: Annotated[Literal["true", "false"], Alias("aria-multiline")]
+    aria_multiselectable: Annotated[
+        Literal["true", "false"], Alias("aria-multiselectable")
+    ]
+    aria_orientation: Annotated[
+        Literal["horizontal", "vertical"], Alias("aria-orientation")
+    ]
+    aria_owns: Annotated[str, Alias("aria-owns")]
+    aria_placeholder: Annotated[str, Alias("aria-placeholder")]
+    aria_posinset: Annotated[int, Alias("aria-posinset")]
     aria_pressed: Annotated[Literal["true", "false", "mixed"], Alias("aria-pressed")]
+    aria_readonly: Annotated[Literal["true", "false"], Alias("aria-readonly")]
+    # Space-separated tokens, for example "additions text"
+    aria_relevant: Annotated[str, Alias("aria-relevant")]
+    aria_required: Annotated[Literal["true", "false"], Alias("aria-required")]
+    aria_roledescription: Annotated[str, Alias("aria-roledescription")]
+    aria_rowcount: Annotated[int, Alias("aria-rowcount")]
+    aria_rowindex: Annotated[int, Alias("aria-rowindex")]
+    aria_rowspan: Annotated[int, Alias("aria-rowspan")]
     aria_selected: Annotated[Literal["true", "false"], Alias("aria-selected")]
+    aria_setsize: Annotated[int, Alias("aria-setsize")]
+    aria_sort: Annotated[
+        Literal["none", "ascending", "descending", "other"], Alias("aria-sort")
+    ]
+    aria_valuemax: Annotated[float, Alias("aria-valuemax")]
+    aria_valuemin: Annotated[float, Alias("aria-valuemin")]
+    aria_valuenow: Annotated[float, Alias("aria-valuenow")]
+    aria_valuetext: Annotated[str, Alias("aria-valuetext")]
 
     # Special attributes
     classes: Annotated[list[str], Alias("class")]  # merged with class_
