@@ -13,6 +13,7 @@ from typing import override
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import InputField
 from ludic.catalog.layouts import Stack
+from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead
 from ludic.catalog.typography import Link
 from ludic.components import Component
@@ -115,6 +116,8 @@ WorkEmailField()  # type: ignore[call-arg]  # ty: ignore[missing-argument]
 TypedCard("x", heading=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 TypedCard("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
 TypedCard("x", headng="x", heading="x")  # type: ignore[call-arg]
+
+HtmlPage(Head(), Body(), lang=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
 # With a closed TypedDict, ty reports unknown attributes too
 ClosedCard("x", headng="x", heading="x")  # type: ignore[call-arg]  # ty: ignore[unknown-argument]

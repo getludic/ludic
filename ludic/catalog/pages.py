@@ -1,7 +1,7 @@
 import json
 from typing import Any, Unpack, override
 
-from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
+from ludic.attrs import Attrs, GlobalAttrs, HtmlTagAttrs
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
@@ -136,7 +136,17 @@ def _important(value: str) -> Any:
     return f"{value} !important"
 
 
-class HtmlPage(ComponentStrict[Head, Body, NoAttrs]):
+class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
+    """A whole HTML page.
+
+    The attributes are passed to the ``html`` element. Set ``lang`` to the language
+    of the page, so that screen readers pronounce it right. It has no default.
+
+    Example usage:
+
+        HtmlPage(Head(title="My App"), Body("Hello!"), lang="en")
+    """
+
     styles = style.use(
         lambda theme: {
             # global styling
@@ -296,7 +306,9 @@ class HtmlPage(ComponentStrict[Head, Body, NoAttrs]):
         }
     )
 
-    def __init__(self, *children: *tuple[Head, Body], **attrs: Unpack[NoAttrs]) -> None:
+    def __init__(
+        self, *children: *tuple[Head, Body], **attrs: Unpack[HtmlTagAttrs]
+    ) -> None:
         super().__init__(*children, **attrs)
 
     @override
@@ -304,6 +316,7 @@ class HtmlPage(ComponentStrict[Head, Body, NoAttrs]):
         return html(
             self.children[0].render(),
             self.children[1].render(),
+            **self.attrs,
         )
 
 

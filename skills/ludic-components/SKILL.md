@@ -268,7 +268,7 @@ This does not bring back the old `hx_disable`. The [htmx migration guide](https:
 
 Before composing a layout out of `div`s, check `ludic.catalog`:
 
-- `catalog.pages` — `HtmlPage`, `Head`, `Body`: a whole HTML document with the collected CSS and, optionally, the htmx script (`Body(..., htmx_version="2.0.4")`). `Head(dark_theme=...)` and `ColorSchemeToggle` add a dark mode (see [Theming and styles](#theming-and-styles)).
+- `catalog.pages` — `HtmlPage`, `Head`, `Body`: a whole HTML document with the collected CSS and, optionally, the htmx script (`Body(..., htmx_version="2.0.4")`). Set the language of the page with `HtmlPage(..., lang="en")`. `Head(dark_theme=...)` and `ColorSchemeToggle` add a dark mode (see [Theming and styles](#theming-and-styles)).
 - `catalog.layouts` — `Stack`, `Box`, `Center`, `Cluster`, `Sidebar`, `WithSidebar`, `Switcher`, `Cover`, `Grid`, `Frame` (adapted from *Every Layout*).
 - `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict.
 - `catalog.tables` — `Table`, `TableHead`, `TableRow`.

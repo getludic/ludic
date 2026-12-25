@@ -177,8 +177,11 @@ async def index() -> HtmlPage:
             Stack(h1("Items"), p("Click an item to edit it.")),
             htmx_version="2.0.4",
         ),
+        lang="en",
     )
 ```
+
+`HtmlPage` passes its attributes to the `html` element. Always set `lang` to the language of the page, because screen readers need it and there is no default.
 
 In a real app, write your own page component that returns `HtmlPage` and takes the content as children, so every handler shares the same layout.
 
