@@ -70,13 +70,10 @@ class Color(str):
         return type(self)(lighten_color(self, shift / 20))
 
     def readable(self) -> Self:
-        """Get lighter or darker variant of the given color depending on the luminance.
-
-        Args:
-            color (str): Color to find the readable opposite for.
+        """Pick white or black text that is readable on this color.
 
         Returns:
-            str: Readable opposite of the given color.
+            str: White or black, with the contrast of at least 4.5:1.
         """
         return type(self)(pick_readable_color_for(self))
 

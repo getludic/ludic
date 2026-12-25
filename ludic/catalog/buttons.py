@@ -35,7 +35,10 @@ class Button(ComponentStrict[PrimitiveChildren, ButtonAttrs]):
                 "background-color": theme.colors.light.darken(2),
             },
             (".btn:hover", ".btn:focus"): {
-                "filter": "brightness(85%)",
+                # Darken only the background, a filter would also dim the text
+                "background-image": (
+                    "linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%))"
+                ),
                 "text-decoration": "none",
             },
             ".btn:disabled": {
@@ -51,7 +54,7 @@ class Button(ComponentStrict[PrimitiveChildren, ButtonAttrs]):
             },
             (".invert .btn", ".active .btn"): {
                 "background-color": theme.colors.dark,
-                "color": theme.colors.light,
+                "color": theme.colors.white,
                 "border-color": theme.colors.dark,
             },
         }
