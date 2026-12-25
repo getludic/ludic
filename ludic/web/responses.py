@@ -159,7 +159,12 @@ async def extract_from_request(  # noqa
                     raise TypeError(
                         f"Request handler has an invalid signature: {annotation!r}"
                     )
-                handler_kwargs[name] = request.query_params.get(name)
+                # A path parameter wins. A missing query parameter is None unless the
+                # handler declares a default, which applies when nothing is passed.
+                if name not in handler_kwargs and (
+                    name in request.query_params or param.default is param.empty
+                ):
+                    handler_kwargs[name] = request.query_params.get(name)
             elif isinstance(annotation, type) and issubclass(annotation, FormData):
                 async with request.form() as form:
                     handler_kwargs[name] = form
