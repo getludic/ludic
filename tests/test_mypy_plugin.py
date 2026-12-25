@@ -70,6 +70,11 @@ div(div(hidden="until-found"), div(hidden="true"), hidden=bool("x"))
 div(div(popover="manual"), div(popover="hint"), popover=bool("x"))
 div(hx_disable=True, hx_preserve=True)
 
+input(aria_invalid="true", aria_errormessage="error", aria_autocomplete="list")
+div("x", role="slider", aria_valuemin=0, aria_valuemax=1, aria_valuenow=0.5)
+input(aria_invalid=True)  # arg-type
+div("x", aria_level="2")  # arg-type
+
 div(hidden="false")  # arg-type
 div(popover="popover")  # arg-type
 div(hx_disable=False)  # arg-type
