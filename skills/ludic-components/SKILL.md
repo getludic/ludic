@@ -424,4 +424,4 @@ To see what a component renders, call `.to_html()` on it, e.g. in a test.
 
 - The [Ludic docs](https://getludic.dev/docs/) cover the public API end-to-end.
 - The [catalog source on GitHub](https://github.com/getludic/ludic/tree/main/ludic/catalog) is the fastest read for idiomatic component patterns.
-- The [examples folder](https://github.com/getludic/ludic/tree/main/examples) shows real components used in htmx patterns (click-to-edit, infinite scroll, lazy loading, file upload, ...).
+- The [examples folder](https://github.com/getludic/ludic/tree/main/examples) shows real components used in htmx patterns (click-to-edit, infinite scroll, lazy loading, inline validation, ...).

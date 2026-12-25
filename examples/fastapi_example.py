@@ -67,7 +67,7 @@ async def index(request: Request) -> Page:
             source_url="https://htmx.org/examples/value-select/",
         ),
         H2("Demo"),
-        LazyLoader(load_url=request.url_for(cars)),
+        LazyLoader(load_url=request.url_for(cars).path),
     )
 
 
@@ -76,7 +76,7 @@ def cars(request: Request, db: Database = Depends(init_db)) -> Stack:
     return Stack(
         CarSelect(
             *db.find_all_cars_names(),
-            hx_get=request.url_for(models),
+            hx_get=request.url_for(models).path,
             hx_target="#models",
         ),
         CarModelsSelect(*db.find_first_car().models),

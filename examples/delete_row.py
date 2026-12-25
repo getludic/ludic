@@ -64,7 +64,7 @@ class PersonRow(Endpoint[PersonAttrs]):
             self.attrs["email"],
             "Active" if self.attrs["active"] else "Inactive",
             ButtonDanger(
-                "Delete", hx_delete=self.url_for(PersonRow), classes=["small"]
+                "Delete", hx_delete=self.url_for(PersonRow).path, classes=["small"]
             ),
         )
 

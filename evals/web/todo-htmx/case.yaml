@@ -48,7 +48,7 @@ graders:
     target: { source: file, path: app.py }
     match: not_contains
     pattern: |-
-      \bstr\(\s*[\w.]+\.url_for\(|\{\s*[\w.]+\.url_for\(|\bhx_\w+\s*=\s*[\w.]+\.url_for\((?:[^()]|\([^()]*\))*\)\s*[,)]
+      (?:\bstr\(|\{)\s*[\w.]+\.url_for\((?:[^()]|\([^()]*\))*\)(?!\s*\.path\b)|\bhx_\w+\s*=\s*[\w.]+\.url_for\((?:[^()]|\([^()]*\))*\)\s*[,)]
   - name: no-stringified-elements
     type: regex
     weight: 3
