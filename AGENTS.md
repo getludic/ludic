@@ -15,9 +15,9 @@ Python **3.14+** is mandatory for the 1.x stream (t-string support). The legacy 
 The project maintains two parallel streams on GitHub:
 
 - **1.x** — Python 3.14+, uses t-strings. Lives on the `main` branch.
-- **0.5.x** — Python 3.12+ (3.12/3.13), uses f-strings + `FormatContext`. Lives on the `0.5.x` branch.
+- **0.5.x** — Python 3.12+ (3.12/3.13), uses f-strings + `FormatContext`. Lives on the `v0.5` branch.
 
-When opening a PR against `main`, you usually also need to **backport the change to the `0.5.x` branch**. The backport must translate any `t"..."` templates back to the f-string style used in 0.5.x. Bug fixes and non–t-string-specific features should land in both streams; features that depend on Python 3.14 (t-strings, newer typing) are 1.x-only.
+When opening a PR against `main`, you usually also need to **backport the change to the `v0.5` branch**. The backport must translate any `t"..."` templates back to the f-string style used in 0.5.x. Bug fixes and non–t-string-specific features should land in both streams; features that depend on Python 3.14 (t-strings, newer typing) are 1.x-only.
 
 ## Common commands
 
