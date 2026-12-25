@@ -86,8 +86,12 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
         )
     elif isinstance(value, bool):
         if is_html and not key.startswith("hx"):
-            keyword = _TRUE_KEYWORDS.get(key, key)
-            formatted_value = html.escape(keyword, False) if value else ""
+            # ARIA attributes are not boolean, so True is the keyword "true".
+            if value and key.startswith(("aria-", "aria_")):
+                formatted_value = "true"
+            else:
+                keyword = _TRUE_KEYWORDS.get(key, key)
+                formatted_value = html.escape(keyword, False) if value else ""
         else:
             formatted_value = "true" if value else "false"
     else:

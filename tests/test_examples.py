@@ -10,6 +10,8 @@ import pytest
 from httpx import Response
 from starlette.testclient import TestClient
 
+from .forms import submitted_data
+
 EXAMPLES = sorted(
     path.stem
     for path in (Path(__file__).parent.parent / "examples").glob("*.py")
@@ -95,6 +97,42 @@ def test_click_to_edit() -> None:
         }
         assert client.put("/contacts/1", data=edit_data).status_code == 200
         assert db.contacts["1"].first_name == "Test"
+
+
+def test_click_to_edit_unchanged() -> None:
+    from examples.click_to_edit import app, db
+
+    db.contacts["1"].last_name = ""
+    before = db.contacts["1"].to_dict()
+    with ExampleClient(app) as client:
+        data = submitted_data(client.get("/contacts/1/form/").text)
+        assert data.keys() == {"first_name", "last_name", "email"}
+        assert client.put("/contacts/1", data=data).status_code == 200
+    assert db.contacts["1"].to_dict() == before
+
+
+def test_bulk_update_unchanged() -> None:
+    from examples.bulk_update import app, db
+
+    before = {id: person.to_dict() for id, person in db.people.items()}
+    assert {person["active"] for person in before.values()} == {True, False}
+    with ExampleClient(app) as client:
+        page = client.get("/people/").text
+        assert page.count('type="checkbox"') == len(before)
+        response = client.post("/people/", data=submitted_data(page))
+        assert "Activated 0, deactivated 0" in response.text
+    assert {id: person.to_dict() for id, person in db.people.items()} == before
+
+
+def test_edit_row_unchanged() -> None:
+    from examples.edit_row import app, db
+
+    before = db.people["1"].to_dict()
+    with ExampleClient(app) as client:
+        data = submitted_data(client.get("/people/1/form/").text)
+        assert data.keys() == {"name", "email"}
+        assert client.put("/people/1", data=data).status_code == 200
+    assert db.people["1"].to_dict() == before
 
 
 def test_click_to_load() -> None:
