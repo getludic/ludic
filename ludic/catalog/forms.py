@@ -72,17 +72,13 @@ class FieldMeta:
 
         match self.kind:
             case "input":
-                return InputField(value=value, type=self.type, **attrs)
+                # A boolean attribute would lose the value, so write it as a text.
+                text = str(value) if isinstance(value, bool) else value
+                return InputField(value=text, type=self.type, **attrs)
             case "checkbox":
-                return InputField(checked=value, type="checkbox", **attrs)
+                return InputField(checked=bool(value), type="checkbox", **attrs)
             case "select":
-                options: list[Option] = []
-
-                for option_attrs in attrs.pop("options", []):
-                    option_dict = dict(option_attrs)  # reused for the next field
-                    text = option_dict.pop("label", attr_to_camel(option_dict["value"]))
-                    options.append(Option(text, **option_dict))
-
+                options = _create_options(attrs.pop("options", []), value)
                 return SelectField(*options, **attrs)
             case "textarea":
                 # The text of a textarea is its child, there is no "value" attribute.
@@ -91,6 +87,9 @@ class FieldMeta:
     def parse(self, value: Any) -> PrimitiveChildren:
         if self.parser:
             return self.parser(value)
+        elif self.kind == "checkbox" and self.attrs:
+            # A ticked checkbox submits its own value, if it has one, instead of "on".
+            return value in ("on", dict(self.attrs).get("value"))
         else:
             return DEFAULT_FIELD_PARSERS.get(self.kind, str)(value)
 
@@ -339,6 +338,31 @@ class Form(Component[ComplexChildren, FormAttrs]):
         return form(*self.children, **self.attrs)
 
 
+def _create_options(options: list[OptionAttrs], value: Any) -> list[Option]:
+    """Create options and select the ones with the current value, if there are any."""
+    # The metadata are used for more fields, so the options must not be changed.
+    result: list[dict[str, Any]] = [dict(option) for option in options]
+    values = value if isinstance(value, list | tuple | set | frozenset) else [value]
+    current = {str(item) for item in values if item is not None}
+
+    if any(str(option.get("value")) in current for option in result):
+        for option in result:
+            option["selected"] = str(option.get("value")) in current
+
+    return [
+        Option(option.pop("label", attr_to_camel(option["value"])), **option)
+        for option in result
+    ]
+
+
+def _get_value(attrs: Any, name: str) -> Any:
+    """Get a value from a mapping or from an attribute of an object."""
+    if not isinstance(attrs, Mapping):
+        if hasattr(attrs, name) or not hasattr(attrs, "get"):
+            return getattr(attrs, name, None)
+    return attrs.get(name)
+
+
 def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]:
     """Create form fields from the given attributes.
 
@@ -357,7 +381,8 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
         form = Form(*fields)
 
     Args:
-        attrs (Any): The attributes to create form fields from.
+        attrs (Any): The mapping or object to create form fields from. Values which
+            are missing or None have no field, all others do, even when empty.
         spec (type[TAttrs]): The specification of the attributes.
 
     Returns:
@@ -368,8 +393,8 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
     fields: list[ComplexChildren] = []
 
     for name, metadata in metadata_list.items():
-        if value := (attrs.get(name) or getattr(attrs, name, None)):
-            field = metadata.format(name, value)
-            fields.append(field)
+        value = _get_value(attrs, name)
+        if value is not None:
+            fields.append(metadata.format(name, value))
 
     return tuple(fields)

@@ -158,6 +158,7 @@ class Item(Endpoint[ItemAttrs]):
 Notes:
 
 - `Parser[ItemForm]` reads the form data. `validate()` checks it against the `ItemForm` TypedDict and raises `ValidationError`, a `400 Bad Request`, when it does not match. Form values are strings; to convert one, annotate the key with a parser, e.g. `count: Annotated[int, int]`.
+- Browsers do not submit an unticked checkbox, so its key is missing. Declare it as `NotRequired[...]` and read it with `.get("active", False)`.
 - In Ludic 1.0.5, 0.5.21 and older releases, `Parser` ignores every key without `Annotated[...]`, so `validate()` fails on a plain `name: str`. On those versions, write `name: Annotated[str, str]`.
 - `self.url_for(Item)` fills the path parameters from the endpoint's own attributes, so `id` does not have to be passed. Take `.path` of the result: see [Generating URLs](#generating-urls--beware-host-header-poisoning).
 - `self.url_for` and `self.request` work only while the endpoint renders as part of a response, because they read the request from the render context.

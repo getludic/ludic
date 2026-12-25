@@ -159,7 +159,7 @@ email = form_input("E-mail", name="email", type="email")
 
 ### ARIA attributes
 
-Elements accept the WAI-ARIA 1.2 attributes as `aria_*`. Pass the states as strings, `aria_invalid="true"` or `aria_expanded="false"`, never as `True` or `False`: `True` renders the invalid `aria-invalid="aria-invalid"` and `False` leaves the attribute out. In Ludic 1.3 and older, mypy knows only some of them; pass the others as `attrs={"aria-invalid": "true"}`.
+Elements accept the WAI-ARIA 1.2 attributes as `aria_*`. Pass the states as strings, `aria_invalid="true"` or `aria_expanded="false"`, never as `True` or `False`, because `False` leaves the attribute out. In Ludic 1.3 and older, mypy knows only some of them; pass the others as `attrs={"aria-invalid": "true"}`.
 
 ## Custom HTML elements (web components)
 
@@ -306,7 +306,7 @@ Before composing a layout out of `div`s, check `ludic.catalog`:
 
 - `catalog.pages` — `HtmlPage`, `Head`, `Body`: a whole HTML document with the collected CSS and, optionally, the htmx script (`Body(..., htmx_version="2.0.4")`). `Head(dark_theme=...)` and `ColorSchemeToggle` add a dark mode (see [Theming and styles](#theming-and-styles)).
 - `catalog.layouts` — `Stack`, `Box`, `Center`, `Cluster`, `Sidebar`, `WithSidebar`, `Switcher`, `Cover`, `Grid`, `Frame` (adapted from *Every Layout*).
-- `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict. The `id` of a field is its `name`; pass `id=` when the page has more fields with that name, and the label follows it. In `ChoiceField`, the ids are the values of the choices, or `{id}-{value}` with `id=`. Ludic 1.3 and older do not support `id=` here.
+- `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict. `create_fields(values, spec=...)` leaves out the fields whose value is missing or `None`; pass `""` for an empty field. The `id` of a field is its `name`; pass `id=` when the page has more fields with that name, and the label follows it. In `ChoiceField`, the ids are the values of the choices, or `{id}-{value}` with `id=`. Ludic 1.3 and older do not support `id=` here.
 - `catalog.tables` — `Table`, `TableHead`, `TableRow`. The rows wrap their children in `td` or `th`; pass a `td(...)` or `th(...)` to set its attributes. For rows made of `tr`, write the return type as `Table[TableHead, tr]`, because a plain `Table` means `Table[TableHead, TableRow]`.
 - `catalog.navigation` — `Navigation` with `NavItem` for a menu, `NavBar` for a sticky bar at the top of the page, and `TableOfContents(*page_elements)`, which links to the `H2` headings among the elements.
 - `catalog.tabs` — `Tabs` with `Tab(content, label="...")`, which switch without JavaScript.
