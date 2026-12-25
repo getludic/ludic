@@ -114,12 +114,12 @@ class PersonForm(Endpoint[PersonAttrs]):
             Cluster(
                 ButtonSecondary(
                     "Cancel",
-                    hx_get=self.url_for(PersonRow),
+                    hx_get=self.url_for(PersonRow).path,
                     classes=["small"],
                 ),
                 ButtonSuccess(
                     "Save",
-                    hx_put=self.url_for(PersonRow),
+                    hx_put=self.url_for(PersonRow).path,
                     hx_include="closest tr",
                     classes=["small"],
                 ),

@@ -20,7 +20,7 @@ async def index(request: Request) -> Page:
             source_url="https://htmx.org/examples/lazy-load/",
         ),
         H2("Demo"),
-        LazyLoader(load_url=request.url_for(load_svg, seconds=3)),
+        LazyLoader(load_url=request.url_for(load_svg, seconds=3).path),
     )
 
 

@@ -59,6 +59,7 @@ class ContactsSlice(Endpoint[ContactsSliceAttrs]):
 
     @override
     def render(self) -> Blank[TableRow]:
+        next_page = self.attrs["page"] + 1
         *init, last = (
             (contact["id"], contact["name"], contact["email"])
             for contact in self.attrs["contacts"]
@@ -67,9 +68,7 @@ class ContactsSlice(Endpoint[ContactsSliceAttrs]):
             *(TableRow(*rows) for rows in init),
             TableRow(
                 *last,
-                hx_get=self.url_for(ContactsSlice).include_query_params(
-                    page=self.attrs["page"] + 1
-                ),
+                hx_get=f"{self.url_for(ContactsSlice).path}?page={next_page}",
                 hx_trigger="revealed",
                 hx_swap="afterend",
             ),
