@@ -100,6 +100,19 @@ def test_html_table() -> None:
     )  # fmt: skip
 
 
+def test_output_legend_and_option_with_elements() -> None:
+    assert html.output("5", for_="a b").to_html() == '<output for="a b">5</output>'
+    assert html.output(t"{html.b(5)} < 6").to_html() == (
+        "<output><b>5</b> &lt; 6</output>"
+    )
+    assert html.legend(html.h2("Contact")).to_html() == (
+        "<legend><h2>Contact</h2></legend>"
+    )
+    assert html.option(html.span("Czechia"), " (CZ)", value="cz").to_html() == (
+        '<option value="cz"><span>Czechia</span> (CZ)</option>'
+    )
+
+
 def test_button_get() -> None:
     dom = html.div(
         html.div(html.label("First Name"), ": Joe"),

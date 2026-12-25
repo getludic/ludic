@@ -34,14 +34,21 @@ from ludic.html import (
     br,
     button,
     div,
+    fieldset,
     form,
+    h2,
     head,
     html,
     iframe,
     img,
     input,
+    legend,
     li,
+    optgroup,
+    option,
+    output,
     p,
+    select,
     span,
     style,
     svg,
@@ -369,6 +376,19 @@ box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
 menu = Navigation(NavItem("Home", to="/", active=True))
 search_form = Form(InputField(name="q", label="Search", type="text"), method="post")
 field = input(name="q", type="text", required=True)
+phrasing = form(
+    output("5", for_="a b", name="sum"),
+    output(b("5"), " apples"),
+    output(t"{b('5')} apples"),
+    fieldset(legend(h2("Contact"))),
+    fieldset(legend("Name ", span("(required)")), legend(t"Name {b('*')}")),
+    select(
+        option("Plain", value="1"),
+        option(img(src="/cz.svg", alt=""), span("Czechia"), value="cz"),
+        option(div(t"{b('Slovakia')} (SK)"), value="sk"),
+        optgroup(legend(b("Others")), option("Other")),
+    ),
+)
 table = Table(TableHead("Name", "Age"), TableRow("John", 42), TableRow("Jane", 23))
 tr_table: Table[TableHead, tr] = Table(TableHead("Name"), *[tr(td("John"))])
 typed_table = Table[TableHead, TableRow](TableHead("Name"), TableRow("John"))

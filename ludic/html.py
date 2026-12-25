@@ -250,28 +250,24 @@ class input(Element[NoChildren, InputAttrs]):
         super().__init__(*children, **attrs)
 
 
-class output(Element[NoChildren, OutputAttrs]):
+class output(Element[AnyChildren, OutputAttrs]):
     html_name = "output"
 
-    def __init__(self, *children: NoChildren, **attrs: Unpack[OutputAttrs]) -> None:
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[OutputAttrs]) -> None:
         super().__init__(*children, **attrs)
 
 
-class legend(Element[PrimitiveChildren, GlobalAttrs]):
+class legend(Element[AnyChildren, GlobalAttrs]):
     html_name = "legend"
 
-    def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrs]
-    ) -> None:
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
         super().__init__(*children, **attrs)
 
 
-class option(Element[PrimitiveChildren, OptionAttrs]):
+class option(Element[AnyChildren, OptionAttrs]):
     html_name = "option"
 
-    def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[OptionAttrs]
-    ) -> None:
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[OptionAttrs]) -> None:
         super().__init__(*children, **attrs)
 
 
