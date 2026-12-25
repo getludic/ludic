@@ -17,7 +17,23 @@ from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead
 from ludic.catalog.typography import Link
 from ludic.components import Component
-from ludic.html import a, b, body, br, div, form, head, html, iframe, img, input, p, ul
+from ludic.html import (
+    a,
+    b,
+    body,
+    br,
+    div,
+    form,
+    head,
+    html,
+    iframe,
+    img,
+    input,
+    p,
+    textarea,
+    title,
+    ul,
+)
 from ludic.types import AnyChildren
 from ludic.web import Endpoint
 
@@ -71,6 +87,8 @@ div("x", href="/")  # type: ignore[call-arg]
 
 # Children of elements
 br("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+title(b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+textarea(b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 html(body())  # type: ignore[call-arg, arg-type]  # ty: ignore[missing-argument]
 html(head(), body(), p())  # type: ignore[call-arg, arg-type]  # ty: ignore[too-many-positional-arguments]
