@@ -78,7 +78,8 @@ class FieldMeta:
             case "select":
                 options: list[Option] = []
 
-                for option_dict in attrs.pop("options", []):
+                for option_attrs in attrs.pop("options", []):
+                    option_dict = dict(option_attrs)  # reused for the next field
                     text = option_dict.pop("label", attr_to_camel(option_dict["value"]))
                     options.append(Option(text, **option_dict))
 
@@ -167,6 +168,13 @@ class FormField(Component[TChildren, TAttrs]):
         }
     )
 
+    def _attrs_with_id(self, cls: type[BaseElement]) -> dict[str, Any]:
+        """Get the attributes of the element, its default ``id`` is the field name."""
+        attrs = self.attrs_for(cls)
+        if "name" in attrs and not attrs.get("id"):
+            attrs["id"] = attrs["name"]
+        return attrs
+
     def create_label(self, text: PrimitiveChildren, for_: str = "") -> label:
         if for_:
             return label(text, for_=for_)
@@ -182,9 +190,7 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
 
     @override
     def render(self) -> div:
-        attrs = self.attrs_for(input)
-        if "name" in self.attrs:
-            attrs["id"] = self.attrs["name"]
+        attrs = self._attrs_with_id(input)
 
         elements: list[ComplexChildren] = []
         if text := self.attrs.get("label"):
@@ -215,9 +221,7 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
 
     @override
     def render(self) -> div:
-        attrs = self.attrs_for(select)
-        if "name" in self.attrs:
-            attrs["id"] = self.attrs["name"]
+        attrs = self._attrs_with_id(select)
 
         elements: list[ComplexChildren] = []
         if text := self.attrs.get("label"):
@@ -238,7 +242,11 @@ class ChoiceFieldAttrs(FieldAttrs, InputAttrs):
 
 
 class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
-    """Represents the HTML ``input`` element with an optional ``label`` element."""
+    """Represents a group of HTML ``input`` elements with an optional label.
+
+    The ``id`` of each input is the value of its choice. With the ``id`` attribute,
+    the whole field gets that ``id`` and the inputs get ``{id}-{value}``.
+    """
 
     styles = style.use(
         lambda theme: {
@@ -273,6 +281,7 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
     def render(self) -> div:
         attrs = self.attrs_for(input)
         attrs.setdefault("type", "radio")
+        field_id = attrs.pop("id", None)
 
         elements: list[ComplexChildren] = []
 
@@ -280,20 +289,21 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
             elements.append(Paragraph(text, classes=["form-label"]))
 
         for value, text in self.attrs["choices"]:
+            choice_id = f"{field_id}-{value}" if field_id else value
             elements.append(
                 div(
                     input(
-                        id=value,
+                        id=choice_id,
                         value=value,
                         checked=bool(value and value == self.attrs.get("selected")),
                         **attrs,
                     ),
-                    label(text, for_=value),
+                    label(text, for_=choice_id),
                     classes=["choice-field"],
                 )
             )
 
-        return div(*elements)
+        return div(*elements, id=field_id) if field_id else div(*elements)
 
 
 class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
@@ -306,9 +316,7 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
 
     @override
     def render(self) -> div:
-        attrs = self.attrs_for(textarea)
-        if "name" in self.attrs:
-            attrs["id"] = self.attrs["name"]
+        attrs = self._attrs_with_id(textarea)
 
         elements: list[ComplexChildren] = []
         if text := self.attrs.get("label"):

@@ -1,9 +1,18 @@
+from typing import Annotated, Any
+
+import pytest
+
+from ludic.attrs import Attrs
+from ludic.base import BaseElement
 from ludic.catalog.forms import (
     ChoiceField,
     FieldMeta,
     Form,
     InputField,
+    Option,
+    SelectField,
     TextAreaField,
+    create_fields,
 )
 from ludic.catalog.headers import H1, H2, H3, H4, Anchor
 from ludic.catalog.items import Key, Pairs, Value
@@ -23,6 +32,7 @@ from ludic.catalog.typography import Code, Link, Paragraph
 from ludic.html import b
 from ludic.styles import themes
 from ludic.types import Safe
+from ludic.utils import get_element_attrs_annotations
 
 
 def test_link() -> None:
@@ -270,6 +280,91 @@ def test_choice_field() -> None:
             '</div>'
         '</div>'
     )  # fmt: skip
+
+
+def test_choice_field_id() -> None:
+    assert ChoiceField(
+        choices=[("yes", "Yes"), ("no", "No")], name="agree", id="new-agree"
+    ).to_html() == (
+        '<div id="new-agree" class="form-field">'
+            '<div class="choice-field">'
+                '<input id="new-agree-yes" value="yes" name="agree" type="radio">'
+                '<label for="new-agree-yes">Yes</label>'
+            '</div>'
+            '<div class="choice-field">'
+                '<input id="new-agree-no" value="no" name="agree" type="radio">'
+                '<label for="new-agree-no">No</label>'
+            '</div>'
+        '</div>'
+    )  # fmt: skip
+
+
+def test_field_id() -> None:
+    assert InputField(name="email", id="new-email", label="Email").to_html() == (
+        '<div class="form-field">'
+        '<label for="new-email">Email</label><input name="email" id="new-email">'
+        "</div>"
+    )
+    assert SelectField(
+        Option("One", value="1"), name="number", id="new-number", label="Number"
+    ).to_html() == (
+        '<div class="form-field">'
+        '<label for="new-number">Number</label>'
+        '<select name="number" id="new-number"><option value="1">One</option></select>'
+        "</div>"
+    )
+    assert TextAreaField("x", name="note", id="new-note", label="Note").to_html() == (
+        '<div class="form-field">'
+        '<label for="new-note">Note</label>'
+        '<textarea name="note" id="new-note">x</textarea>'
+        "</div>"
+    )
+    # An empty id is the same as none
+    assert 'id="email"' in InputField(name="email", id="").to_html()
+    assert 'id="email"' in InputField(id="email").to_html()
+
+
+def test_created_field_id() -> None:
+    class CustomerAttrs(Attrs):
+        name: Annotated[str, FieldMeta(attrs={"id": "new-name"})]
+        email: Annotated[str, FieldMeta()]
+
+    name, email = create_fields({"name": "Joe", "email": "j@x.cz"}, spec=CustomerAttrs)
+    assert '<label for="new-name">' in name.to_html()
+    assert 'id="new-name" name="name"' in name.to_html()
+    assert 'name="email" id="email"' in email.to_html()
+
+
+def test_select_field_meta_can_be_used_repeatedly() -> None:
+    meta = FieldMeta(
+        kind="select", attrs={"options": [{"value": "cz", "label": "Czechia"}]}
+    )
+    for key in ("country:id:1", "country:id:2"):
+        assert ">Czechia</option>" in meta.format(key, "cz").to_html()
+
+
+@pytest.mark.parametrize(
+    ("cls", "attrs"),
+    [
+        (InputField, {}),
+        (SelectField, {}),
+        (TextAreaField, {}),
+        (ChoiceField, {"choices": [("yes", "Yes")]}),
+        (Title, {}),
+    ],
+)
+def test_accepted_attributes_are_rendered(
+    cls: type[BaseElement], attrs: dict[str, Any]
+) -> None:
+    # The choices set these, passing them raises an error
+    ignored = {"choices", "selected", "checked", "value"} if attrs else set()
+    for name in get_element_attrs_annotations(cls).keys() - ignored:
+        value: Any = "sentinel"
+        if name == "classes":
+            value = ["sentinel"]
+        elif name in ("style", "dataset", "attrs"):
+            value = {"x": "sentinel"}
+        assert "sentinel" in cls(**attrs, **{name: value}).to_html(), name
 
 
 def test_items() -> None:

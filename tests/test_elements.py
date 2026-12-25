@@ -511,6 +511,12 @@ def test_aria_attributes() -> None:
         '<span aria-hidden="true">☾</span>'
         "</button>"
     )
+    assert html.input(aria_invalid="false", aria_required="true").to_html() == (
+        '<input aria-invalid="false" aria-required="true">'
+    )
+    assert html.div(aria_valuemin=0, aria_valuenow=0.5, aria_level=2).to_html() == (
+        '<div aria-valuemin="0" aria-valuenow="0.5" aria-level="2"></div>'
+    )
 
 
 def test_link_preload() -> None:

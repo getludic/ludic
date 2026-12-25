@@ -45,10 +45,13 @@ from ludic.html import (
     span,
     style,
     svg,
+    td,
     title,
+    tr,
     ul,
 )
 from ludic.html import link as head_link
+from ludic.styles.types import CSSProperties
 from ludic.types import AnyChildren, NoChildren, TAttrs, TChildrenArgs
 from ludic.web import Endpoint, LudicApp, Request
 
@@ -341,12 +344,23 @@ htmx_oob = div(div(hx_swap_oob="beforeend:#rows"), hx_swap_oob=True)
 hidden = div("x", div(hidden="until-found"), div(hidden="true"), hidden=bool("x"))
 popover = div("x", div(popover="manual"), div(popover="hint"), popover=bool("x"))
 htmx_flags = div("x", div(hx_disable="this"), hx_disable=True, hx_preserve=True)
+aria = div(
+    input(aria_invalid="true", aria_errormessage="error", aria_required="true"),
+    input(aria_invalid="spelling", aria_autocomplete="list", aria_activedescendant="a"),
+    button("Menu", aria_haspopup="menu", aria_expanded="false", aria_controls="menu"),
+    div("x", role="slider", aria_valuemin=0, aria_valuemax=1, aria_valuenow=0.5),
+    div("x", role="heading", aria_level=2, aria_relevant="additions text"),
+    InputField(name="email", aria_invalid="true"),
+)
+wrap: CSSProperties = {"white-space": "pre-wrap"}
+wrapped = div("x", style=wrap)
 extra = div("x", attrs={"@click": "open = true"}, style={"color": "red"})
 box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
 menu = Navigation(NavItem("Home", to="/", active=True))
 search_form = Form(InputField(name="q", label="Search", type="text"), method="post")
 field = input(name="q", type="text", required=True)
 table = Table(TableHead("Name", "Age"), TableRow("John", 42), TableRow("Jane", 23))
+tr_table: Table[TableHead, tr] = Table(TableHead("Name"), *[tr(td("John"))])
 typed_table = Table[TableHead, TableRow](TableHead("Name"), TableRow("John"))
 employee = Employee(id=1, name="Jane")
 link_card = LinkCard("Text", heading="Hi", to="/")
