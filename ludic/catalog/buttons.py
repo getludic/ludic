@@ -72,7 +72,7 @@ class Button(ComponentStrict[PrimitiveChildren, ButtonAttrs]):
 
     @override
     def render(self) -> button:
-        return button(self.children[0], **self.attrs)
+        return button(*self.children, **self.attrs)
 
 
 class ButtonPrimary(Button):

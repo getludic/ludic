@@ -11,6 +11,7 @@ except ImportError:
 
 from ludic.attrs import Attrs, GlobalAttrs, HyperlinkAttrs
 from ludic.components import Component, ComponentStrict
+from ludic.format import format_attr_value
 from ludic.html import a, button, code, div, p, pre, span, style
 from ludic.types import (
     AnyChildren,
@@ -60,10 +61,10 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
             case False:
                 pass
             case "auto":
-                if str(attrs["href"]).startswith("http"):
+                if format_attr_value("href", attrs["href"]).startswith("http"):
                     attrs["target"] = "_blank"
 
-        return a(self.children[0], **attrs)
+        return a(*self.children, **attrs)
 
 
 class Paragraph(Component[AnyChildren, GlobalAttrs]):

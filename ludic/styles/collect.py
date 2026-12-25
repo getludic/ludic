@@ -1,7 +1,9 @@
 from collections.abc import Mapping, MutableMapping
+from string.templatelib import Template
 from typing import Any
 
 from ludic.base import BaseElement
+from ludic.format import format_css_template
 
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
@@ -28,6 +30,8 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
             content.append(node)
         else:
             for key, value in node.items():
+                if isinstance(value, Template):
+                    value = format_css_template(value)
                 if isinstance(value, str | int | float):
                     content.append(f"{key}: {value};")
                 elif isinstance(value, Mapping):

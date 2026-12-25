@@ -1,7 +1,9 @@
+from string.templatelib import Template
 from typing import Any
 
 from django.http import HttpResponse
 
+from ludic.elements import Blank
 from ludic.types import AnyChildren
 
 
@@ -21,4 +23,6 @@ class LudicResponse(HttpResponse):
     """
 
     def __init__(self, content: AnyChildren = "", *args: Any, **kwargs: Any) -> None:
+        if isinstance(content, Template):
+            content = Blank(content)
         super().__init__(str(content), *args, **kwargs)

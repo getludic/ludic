@@ -1,4 +1,5 @@
 from collections.abc import Callable, Iterator, Mapping
+from string.templatelib import Template
 from typing import Generic, Self, Unpack
 
 from .attrs import (
@@ -57,6 +58,7 @@ from .attrs import (
 )
 from .base import BaseElement
 from .elements import Element, ElementStrict
+from .format import format_css_template
 from .styles import (
     format_styles,
     from_components,
@@ -539,10 +541,12 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
 
     def __init__(
         self,
-        styles: GlobalStyles | Callable[[TTheme], GlobalStyles] | str,
+        styles: GlobalStyles | Callable[[TTheme], GlobalStyles] | str | Template,
         theme: TTheme | None = None,
         **attrs: Unpack[StyleAttrs],
     ) -> None:
+        if isinstance(styles, Template):
+            styles = format_css_template(styles)
         super().__init__(styles, **attrs)
 
         if theme:

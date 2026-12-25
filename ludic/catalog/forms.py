@@ -15,6 +15,7 @@ from ludic.attrs import (
 from ludic.base import BaseElement
 from ludic.catalog.typography import Paragraph
 from ludic.components import Component
+from ludic.format import format_attr_value
 from ludic.html import div, form, input, label, option, select, style, textarea
 from ludic.types import (
     ComplexChildren,
@@ -288,7 +289,9 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
             elements.append(Paragraph(text, classes=["form-label"]))
 
         for value, text in self.attrs["choices"]:
-            choice_id = f"{field_id}-{value}" if field_id else value
+            choice_id = (
+                f"{format_attr_value('id', field_id)}-{value}" if field_id else value
+            )
             elements.append(
                 div(
                     input(
