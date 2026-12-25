@@ -11,6 +11,9 @@ from ludic.attrs import Attrs, GlobalAttrs
 from ludic.components import Component
 from ludic.elements import Element, ElementStrict
 from ludic.html import a, area, b, button, div, form, iframe, img, input, link, svg
+from ludic.html import (
+    fieldset, h2, legend, optgroup, option, output, select, span, textarea, title
+)
 from ludic.types import AnyChildren, NoChildren
 
 class ButtonAttrs(GlobalAttrs, total=False):
@@ -83,6 +86,21 @@ div(hx_preserve=False)  # arg-type
 div("x", style={"accent-color": "red", "inset-inline": 0, "row-gap": "1rem"})
 div("x", style={"accent-colour": "red"})  # typeddict-unknown-key
 div("x", style={"appearance": "nope"})  # typeddict-item
+
+# Children of elements
+output("5", for_="a b", name="sum")
+output(b("5"), " apples")
+output(f"{b('5')} apples")
+fieldset(legend(h2("Contact")))
+fieldset(legend("Name ", span("(required)")))
+select(
+    option("Plain", value="1"),
+    option(img(src="/cz.svg", alt=""), span("Czechia"), value="cz"),
+    option(div(b("Slovakia"), " (SK)"), value="sk"),
+    optgroup(legend(b("Others")), option("Other")),
+)
+title(b("x"))  # arg-type
+textarea(b("x"))  # arg-type
 
 def local() -> None:
     class Local(Component[AnyChildren, ViewerAttrs]):
