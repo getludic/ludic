@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Callable, Iterator
 from typing import Generic, Self, Unpack
 
@@ -45,6 +46,7 @@ from .attrs import (
     QAttrs,
     ScriptAttrs,
     SelectAttrs,
+    SlotAttrs,
     SourceAttrs,
     StyleAttrs,
     SvgAttrs,
@@ -268,6 +270,18 @@ class option(Element[AnyChildren, OptionAttrs]):
     html_name = "option"
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[OptionAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
+
+class selectedcontent(Element[NoChildren, GlobalAttrs]):
+    """A copy of the selected option, filled in by the browser.
+
+    It belongs into the ``button`` which is the first child of a ``select``.
+    """
+
+    html_name = "selectedcontent"
+
+    def __init__(self, *children: NoChildren, **attrs: Unpack[GlobalAttrs]) -> None:
         super().__init__(*children, **attrs)
 
 
@@ -813,10 +827,27 @@ class figure(Element[AnyChildren, GlobalAttrs]):
         super().__init__(*children, **attrs)
 
 
+class hgroup(Element[ComplexChildren, GlobalAttrs]):
+    html_name = "hgroup"
+
+    def __init__(
+        self, *children: ComplexChildren, **attrs: Unpack[GlobalAttrs]
+    ) -> None:
+        super().__init__(*children, **attrs)
+
+
 class hrgroup(Element[AnyChildren, GlobalAttrs]):
+    """Deprecated: a misspelled ``hgroup``, HTML has no such element."""
+
     html_name = "hrgroup"
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        warnings.warn(
+            "The hrgroup element does not exist in HTML and is deprecated, "
+            "use hgroup instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         super().__init__(*children, **attrs)
 
 
@@ -931,6 +962,13 @@ class search(Element[AnyChildren, GlobalAttrs]):
     html_name = "search"
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+        super().__init__(*children, **attrs)
+
+
+class slot(Element[AnyChildren, SlotAttrs]):
+    html_name = "slot"
+
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[SlotAttrs]) -> None:
         super().__init__(*children, **attrs)
 
 
