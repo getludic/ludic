@@ -11,7 +11,7 @@ class Title(Component[AnyChildren, GlobalAttrs]):
 
     @override
     def render(self) -> div:
-        return div(*self.children)
+        return div(*self.children, **self.attrs)
 
 
 class Message(Component[AnyChildren, GlobalAttrs]):

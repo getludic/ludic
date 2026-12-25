@@ -483,3 +483,27 @@ def test_link_preload() -> None:
         '<link rel="preload" href="/fonts/inter.woff2" as="font" '
         'type="font/woff2" crossorigin="crossorigin">'
     )
+
+
+def test_aria_attributes() -> None:
+    assert html.nav(
+        html.a("Docs", href="/docs", aria_current="page"),
+        aria_label="Main",
+    ).to_html() == (
+        '<nav aria-label="Main"><a href="/docs" aria-current="page">Docs</a></nav>'
+    )
+    assert html.button(
+        html.span("☾", aria_hidden="true"),
+        aria_label="Switch theme",
+        aria_pressed="false",
+    ).to_html() == (
+        '<button aria-label="Switch theme" aria-pressed="false">'
+        '<span aria-hidden="true">☾</span>'
+        "</button>"
+    )
+    assert html.input(aria_invalid="false", aria_required="true").to_html() == (
+        '<input aria-invalid="false" aria-required="true">'
+    )
+    assert html.div(aria_valuemin=0, aria_valuenow=0.5, aria_level=2).to_html() == (
+        '<div aria-valuemin="0" aria-valuenow="0.5" aria-level="2"></div>'
+    )
