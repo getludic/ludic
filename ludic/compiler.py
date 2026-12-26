@@ -31,7 +31,7 @@ from .types import Safe
 
 # Constants with this prefix are replaced by objects in the compiled code.
 _MARKER: Final = "ludic.compiler:"
-# Values of these types cannot change before they are rendered.
+# These values cannot change before they are rendered and f-strings write them as str().
 _SIMPLE_TYPES: Final = frozenset({str, int, float, bool, type(None)})
 _NOT_CONSTANT: Final = object()
 
@@ -210,7 +210,9 @@ class _Writer:
                 self.add_tag(child)
             elif isinstance(child, _Slot):
                 name = child.name
-                test = f"(type({name}) is str or type({name}) is int)"
+                # The most common types go first, looking in the set is slower.
+                types = f"type({name}) is str or type({name}) is int"
+                test = f"({types} or type({name}) in simple)"
                 escaped = f"escape({name}) if type({name}) is str else {name}"
                 self.add_value(name, test, escaped)
             else:
