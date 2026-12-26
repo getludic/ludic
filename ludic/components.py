@@ -2,7 +2,7 @@ from abc import ABCMeta, abstractmethod
 from collections.abc import MutableMapping, Sequence
 from typing import Any, ClassVar, Final, Unpack, override
 
-from .attrs import GlobalAttrs
+from .attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from .base import WRITERS, BaseElement, Context, write_element
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
@@ -174,7 +174,9 @@ class ComponentStrict(ElementStrict[*TChildrenArgs, TAttrs], BaseComponent):
 class Block(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a div."""
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -185,7 +187,9 @@ class Block(Component[AnyChildren, GlobalAttrs]):
 class Inline(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a span."""
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override

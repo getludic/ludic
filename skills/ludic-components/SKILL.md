@@ -74,6 +74,18 @@ p(t"{greeting}, it is {'late'!r}").to_html()
 
 The result of a conversion or a format spec is always escaped text, even for an element or a `Safe` value. Do not write `{element!s}`, it shows the tags as text. Elements and nested t-strings have no format specs, so `{b('x'):>10}` raises a `TypeError`; format the value inside instead: `{b(t"{value:>10}")}`.
 
+Attributes with free text accept t-strings too (Ludic 1.5 and newer; in older versions they render, but type checkers report them). Each value is escaped, and `None` becomes the text `None` like in an f-string:
+
+```python
+from ludic.html import a
+
+person_id = 7
+a("Profile", href=t"/people/{person_id}", id=t"person-{person_id}").to_html()
+# → '<a href="/people/7" id="person-7">Profile</a>'
+```
+
+These still need a `str`, for example an f-string: values in `style` and in the list `classes` (`class_=t"..."` works) and attributes with a fixed set of values, such as `type`. Prefer f-strings for attributes in functions with `@compiled`: a t-string gives the same HTML, but its element renders at the normal speed.
+
 ### 2. The trusted/untrusted content boundary
 
 Everything is HTML-escaped by default. To opt out, wrap the content in `Safe`:
@@ -133,6 +145,8 @@ A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.t
 - The generic parameters on `Component[...]` / `ComponentStrict[...]` synthesize `__init__`, so call sites get checked against `TChildren` and `TAttrs`. This also works through your own base classes, generic or not: with `class BaseCard(Component[AnyChildren, TAttrs])`, the attributes of `class LinkCard(BaseCard[LinkCardAttrs])` are checked. An `__init__` you write yourself, also in a base class, is used instead.
 - `Attrs` (and the per-element TypedDicts in `ludic.attrs`) describe **allowed** attributes. Unknown attributes are a type error.
 - For HTML attribute names that collide with Python keywords or contain dashes, use the Python-side alias: `class_` → `class`, `for_` → `for`, `hx_get` → `hx-get`, etc. The `style=` attribute accepts a dict; `classes=` accepts a list.
+
+- The texts in your own `Attrs` and in `GlobalAttrs` are `str`, so `render()` can use them as such, and type checkers report a t-string passed to them. If a component only passes its attributes on, accept t-strings with the generic form: `class Box(Component[AnyChildren, GlobalAttrsOf[AttrText]])`, both from `ludic.attrs`. Every TypedDict with texts there has one. For your own attribute, write `heading: AttrText`.
 
 ### Children
 

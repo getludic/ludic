@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from typing import Unpack, override
 
-from ludic.attrs import GlobalAttrs
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from ludic.components import Component
 from ludic.html import dd, dl, dt
 from ludic.types import PrimitiveChildren
@@ -13,7 +13,7 @@ class Key(Component[PrimitiveChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``dt`` element."""
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrs]
+        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -26,7 +26,7 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``dd`` element."""
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrs]
+        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -35,10 +35,14 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
         return dd(*self.children, **self.attrs)
 
 
-class PairsAttrs(GlobalAttrs, total=False):
+class PairsAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
     """Attributes of the component ``Pairs``."""
 
     items: Iterable[tuple[str, PrimitiveChildren]]
+
+
+class PairsAttrs(PairsAttrsOf[str], total=False):
+    """Attributes of the component ``Pairs``."""
 
 
 class Pairs(Component[Key | Value, PairsAttrs]):
@@ -66,7 +70,9 @@ class Pairs(Component[Key | Value, PairsAttrs]):
         )
     """
 
-    def __init__(self, *children: Key | Value, **attrs: Unpack[PairsAttrs]) -> None:
+    def __init__(
+        self, *children: Key | Value, **attrs: Unpack[PairsAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override

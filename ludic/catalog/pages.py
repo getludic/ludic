@@ -2,7 +2,14 @@ import json
 from typing import Any, Unpack, override
 from urllib.parse import urlencode
 
-from ludic.attrs import Attrs, GlobalAttrs, HtmlTagAttrs
+from ludic.attrs import (
+    Attrs,
+    AttrText,
+    GlobalAttrs,
+    GlobalAttrsOf,
+    HtmlTagAttrs,
+    HtmlTagAttrsOf,
+)
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
@@ -54,15 +61,19 @@ _SUN_ICON = Safe(
 )
 
 
-class HtmlHeadAttrs(Attrs, total=False):
-    title: str
-    favicon: str
-    charset: str
+class HtmlHeadAttrsOf[T: AttrText](Attrs, total=False):
+    title: T
+    favicon: T
+    charset: T
     load_styles: bool
-    styles_url: str
+    styles_url: str  # changed as a text, so it cannot be a t-string
     htmx_config: dict[str, Any]
     theme: Theme
     dark_theme: Theme
+
+
+class HtmlHeadAttrs(HtmlHeadAttrsOf[str], total=False):
+    pass
 
 
 class _StylesAttrs(Attrs, total=False):
@@ -128,7 +139,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     moment, until the browser downloads the linked dark styles.
     """
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlHeadAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[HtmlHeadAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -366,7 +379,7 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     )
 
     def __init__(
-        self, *children: *tuple[Head, Body], **attrs: Unpack[HtmlTagAttrs]
+        self, *children: *tuple[Head, Body], **attrs: Unpack[HtmlTagAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -420,7 +433,9 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
         }
     )
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override

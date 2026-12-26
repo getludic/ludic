@@ -9,7 +9,7 @@ try:
 except ImportError:
     pygments_loaded = False
 
-from ludic.attrs import Attrs, GlobalAttrs, HyperlinkAttrs
+from ludic.attrs import Attrs, AttrText, GlobalAttrs, GlobalAttrsOf, HyperlinkAttrs
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
 from ludic.html import a, button, code, div, p, pre, span, style
@@ -22,10 +22,14 @@ from ludic.types import (
 from .utils import add_line_numbers, remove_whitespaces
 
 
-class LinkAttrs(Attrs):
-    to: str
+class LinkAttrsOf[T: AttrText](Attrs):
+    to: T
     external: NotRequired[bool]
     classes: NotRequired[list[str]]
+
+
+class LinkAttrs(LinkAttrsOf[str]):
+    pass
 
 
 class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
@@ -45,7 +49,9 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
     """
 
     def __init__(
-        self, *children: *tuple[PrimitiveChildren], **attrs: Unpack[LinkAttrs]
+        self,
+        *children: *tuple[PrimitiveChildren],
+        **attrs: Unpack[LinkAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -77,7 +83,9 @@ class Paragraph(Component[AnyChildren, GlobalAttrs]):
         Paragraph(f"Hello, {b("World")}!")
     """
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -106,7 +114,9 @@ class Code(Component[str, GlobalAttrs]):
         }
     )
 
-    def __init__(self, *children: str, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: str, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -124,12 +134,16 @@ _COPY_CODE = (
 )
 
 
-class CodeBlockAttrs(GlobalAttrs, total=False):
+class CodeBlockAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
     language: str
     line_numbers: bool
     remove_whitespaces: bool
     copy_button: bool
-    label: str
+    label: T
+
+
+class CodeBlockAttrs(CodeBlockAttrsOf[str], total=False):
+    pass
 
 
 class CodeBlock(Component[str, CodeBlockAttrs]):
@@ -219,7 +233,9 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
         }
     )
 
-    def __init__(self, *children: str, **attrs: Unpack[CodeBlockAttrs]) -> None:
+    def __init__(
+        self, *children: str, **attrs: Unpack[CodeBlockAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     def _get_line_number_span(self, line: str) -> str:

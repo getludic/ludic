@@ -83,7 +83,7 @@ input(
 )
 
 # The rest of the call is still checked
-div(id=1, **strings)  # "int"; expected "str" && "**dict[str, str]"; declare it as "GlobalAttrs"
+div(id=1, **strings)  # "int"; expected "str | Template" && "**dict[str, str]"; declare it as "GlobalAttrs"
 div(style={"color": "red"}, **strings, **integers)  # "**dict[str, str]"; declare it as "GlobalAttrs" && "**dict[str, int]"; declare it as "GlobalAttrs"
 # The type of the theme is a type variable, so mypy reports it itself
 style({}, **strings)  # "**dict[str, str]"; expected "Theme | None" && "**dict[str, str]"; declare it as "StyleAttrs"

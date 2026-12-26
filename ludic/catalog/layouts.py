@@ -1,6 +1,6 @@
 from typing import Unpack, override
 
-from ludic.attrs import GlobalAttrs
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from ludic.components import Block, ComponentStrict, Inline
 from ludic.html import div, style
 from ludic.types import AnyChildren
@@ -219,7 +219,9 @@ class WithSidebar(ComponentStrict[AnyChildren, AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: *tuple[AnyChildren, AnyChildren], **attrs: Unpack[GlobalAttrs]
+        self,
+        *children: *tuple[AnyChildren, AnyChildren],
+        **attrs: Unpack[GlobalAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 

@@ -1,0 +1,96 @@
+"""Attributes that accept t-strings must render them like the same plain text."""
+
+import inspect
+from typing import Any, TypeVar, Unpack, get_args, get_origin, get_type_hints
+
+import pytest
+
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.base import BaseElement
+from ludic.catalog.headers import H1
+from ludic.catalog.navigation import NavHeader
+from ludic.catalog.pages import Body, Head
+from ludic.catalog.tables import TableHead
+from ludic.checks import _get_known
+from ludic.components import Component
+from ludic.html import body, div, head
+from ludic.types import AnyChildren
+from ludic.utils import get_element_attrs_annotations
+
+from .test_signatures import typed_elements
+
+VALUE = "7 '\"<&>"
+CHILDREN: dict[str, tuple[Any, ...]] = {
+    "html": (head(), body()),
+    "HtmlPage": (Head(), Body()),
+    "NavSection": (NavHeader("x"),),
+    "Table": (TableHead("x"),),
+    "TableOfContents": (H1("x"),),
+    "WithIcon": ("x", "y"),
+    "Switcher": (),
+    "Tabs": (),
+    "ChoiceField": (),
+}
+REQUIRED: dict[str, Any] = {
+    "to": "/",
+    "target": "x",
+    "label": "x",
+    "load_url": "/",
+    "choices": [("a", "A")],
+}
+
+
+def _get_attrs(cls: type[BaseElement]) -> tuple[Any, dict[str, Any]]:
+    annotation = inspect.signature(cls.__init__).parameters["attrs"].annotation
+    assert get_origin(annotation) is Unpack
+    (spec,) = get_args(annotation)
+    return spec, get_type_hints(get_origin(spec) or spec)
+
+
+def _accepts_tstring(hint: Any) -> bool:
+    return isinstance(hint, TypeVar) or any(
+        isinstance(arg, TypeVar) for arg in get_args(hint)
+    )
+
+
+CLASSES = {cls.__qualname__: cls for cls, _, _ in typed_elements()}
+
+
+@pytest.mark.filterwarnings("ignore:The hrgroup element:DeprecationWarning")
+@pytest.mark.parametrize("name", CLASSES)
+def test_tstring_renders_like_text(name: str) -> None:
+    cls: Any = CLASSES[name]
+    spec, hints = _get_attrs(cls)
+    children = CHILDREN.get(name, () if cls.void_element else ("x",))
+    if name in ("Sidebar", "WithSidebar"):
+        children = ("x", "y")
+    required = {
+        key: REQUIRED[key] for key in (get_origin(spec) or spec).__required_keys__
+    }
+
+    tested = 0
+    for key, hint in hints.items():
+        if not _accepts_tstring(hint) or (name, key) == ("ChoiceField", "value"):
+            continue  # The value of a choice comes from ``choices``
+        text, template = VALUE, t"{7} {VALUE.removeprefix('7 ')}"
+        values: tuple[Any, Any] = (text, template)
+        if key in ("dataset", "attrs"):
+            values = ({"x": text}, {"x": template})
+        expected, result = (
+            cls(*children, **(required | {key: value})).to_html() for value in values
+        )
+        assert result == expected, key
+        assert "Template(" not in result, key
+        tested += 1
+    assert tested or not hints or name == "Body"
+
+
+def test_component_that_accepts_tstrings() -> None:
+    class Box(Component[AnyChildren, GlobalAttrsOf[AttrText]]):
+        def render(self) -> div:
+            return div(*self.children, **self.attrs_for(div))
+
+    assert Box("x", id=t"box-{1}").to_html() == '<div id="box-1">x</div>'
+    known = get_element_attrs_annotations(Box).keys()
+    assert known == get_type_hints(GlobalAttrs).keys()
+    assert _get_known(Box) == known

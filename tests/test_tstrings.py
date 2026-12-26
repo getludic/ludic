@@ -121,7 +121,7 @@ def test_formatted_values_are_escaped(value: Any) -> None:
         for dom in (p(template), Blank(template), Paragraph(template), List(template)):
             assert "<script" not in dom.to_html()
             assert ESCAPED in dom.to_html()
-        assert ESCAPED in a("x", title=template).to_html()  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        assert ESCAPED in a("x", title=template).to_html()
 
 
 def test_formatted_elements_are_text() -> None:
@@ -210,6 +210,23 @@ def test_attributes() -> None:
         f'data-x="<&&lt;&amp;&quot;{ESCAPED}&lt;b&gt;x&lt;/b&gt;">x</a>'
     )
     assert a("x", **attrs).aliased_attrs["href"] == "/users/007?a=1&b='x'"
+
+
+def test_attributes_like_in_f_strings() -> None:
+    value = '"a" <b> & c'
+    dom = a("x", href=t"/{value}", title=t"{value!r}{1.5:.2f}{None}{t'{value}'}")
+    assert dom.to_html() == (
+        '<a href="/&quot;a&quot; &lt;b&gt; &amp; c" '
+        "title=\"'&quot;a&quot; &lt;b&gt; &amp; c'1.50None"
+        '&quot;a&quot; &lt;b&gt; &amp; c">x</a>'
+    )
+
+
+def test_attributes_are_compared_by_text() -> None:
+    assert div(id=t"row-{1}") == div(id=t"row-{1}")
+    assert div(id=t"row-{1}") == div(id="row-1")
+    assert div(id=t"row-{1}") != div(id=t"row-{2}")
+    assert div(id=t"row-{1}") != div(id=t"row-{1}", title="x")
 
 
 def test_style_element() -> None:

@@ -48,7 +48,9 @@ def get_element_attrs_annotations(
         dict[str, Any]: The attributes' annotations of the element.
     """
     if (args := get_element_generic_args(obj_or_type)) is not None:
-        return get_type_hints(args[-1], include_extras=include_extras)
+        # Generic attributes such as ``GlobalAttrsOf[AttrText]`` have them on the class.
+        spec = get_origin(args[-1]) or args[-1]
+        return get_type_hints(spec, include_extras=include_extras)
     return {}
 
 

@@ -1,6 +1,6 @@
 from typing import NotRequired, Unpack, override
 
-from ludic.attrs import GlobalAttrs
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
@@ -12,10 +12,14 @@ from .headers import H2, H3, H4
 from .utils import text_to_kebab
 
 
-class NavItemAttrs(GlobalAttrs):
-    to: str
+class NavItemAttrsOf[T: AttrText](GlobalAttrsOf[T]):
+    to: T
     active: NotRequired[bool]
     active_subsection: NotRequired[bool]
+
+
+class NavItemAttrs(NavItemAttrsOf[str]):
+    pass
 
 
 class NavHeader(ComponentStrict[str, GlobalAttrs]):
@@ -34,7 +38,9 @@ class NavHeader(ComponentStrict[str, GlobalAttrs]):
         }
     )
 
-    def __init__(self, *children: *tuple[str], **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: *tuple[str], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -63,7 +69,7 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
     )
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[NavItemAttrs]
+        self, *children: PrimitiveChildren, **attrs: Unpack[NavItemAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -98,7 +104,7 @@ class NavSection(ComponentStrict[NavHeader, *tuple[NavItem, ...], GlobalAttrs]):
     def __init__(
         self,
         *children: *tuple[NavHeader, *tuple[NavItem, ...]],
-        **attrs: Unpack[GlobalAttrs],
+        **attrs: Unpack[GlobalAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -148,7 +154,7 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: NavItem | NavSection, **attrs: Unpack[GlobalAttrs]
+        self, *children: NavItem | NavSection, **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -160,9 +166,13 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
         )
 
 
-class TableOfContentsAttrs(GlobalAttrs, total=False):
-    label: str
+class TableOfContentsAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
+    label: T
     max_level: int
+
+
+class TableOfContentsAttrs(TableOfContentsAttrsOf[str], total=False):
+    pass
 
 
 class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
@@ -216,7 +226,7 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
     )
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[TableOfContentsAttrs]
+        self, *children: AnyChildren, **attrs: Unpack[TableOfContentsAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -308,7 +318,9 @@ class NavBar(Component[AnyChildren, GlobalAttrs]):
         }
     )
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
