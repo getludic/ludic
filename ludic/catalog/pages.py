@@ -6,7 +6,8 @@ from ludic.attrs import Attrs, GlobalAttrs, HtmlTagAttrs
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
-from ludic.styles.collect import get_loaded_version
+from ludic.styles.collect import from_loaded
+from ludic.styles.linked import get_styles_path
 from ludic.styles.themes import Theme, get_default_theme
 from ludic.types import AnyChildren, JavaScript, Safe
 
@@ -96,9 +97,12 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
         Head(title="My App", theme=LightTheme(), dark_theme=DarkTheme())
 
-    With ``styles_url``, the head links to the styles instead of containing them,
-    so the browser downloads them once and not with every page. The app has to
-    serve them on that URL:
+    In a page returned from a handler of :class:`ludic.web.LudicApp`, the head links
+    to the styles instead of containing them, so the browser downloads them once and
+    not with every page. ``styles_url=""`` keeps them in the page.
+
+    Other apps, e.g. in FastAPI or Django, can set ``styles_url`` and serve the styles
+    on that URL:
 
         THEMES = {"light": LightTheme(), "dark": DarkTheme()}
 
@@ -119,8 +123,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     a mounted app or behind a proxy with a path prefix, use
     ``styles_url=request.url_for("styles").path``.
 
-    A visitor who switched to the dark theme while the system is in light mode can
-    see the light one for a moment, until the browser downloads the dark styles.
+    In a browser without support for ``blocking="render"``, a visitor who switched to
+    the dark theme while the system is in light mode can see the light one for a
+    moment, until the browser downloads the linked dark styles.
     """
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlHeadAttrs]) -> None:
@@ -155,13 +160,19 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     def _styles(
         self, theme: Theme | None, **attrs: Unpack[_StylesAttrs]
     ) -> style[Theme] | link:
-        if not (url := self.attrs.get("styles_url")):
-            return style.load(cache=True, theme=theme, **attrs)
+        if url := self.attrs.get("styles_url"):
+            theme = theme or get_default_theme()
+            version = from_loaded(cache=True, theme=theme).version
+            query = urlencode({"theme": theme.name, "v": version})
+            url = f"{url}{'&' if '?' in url else '?'}{query}"
+        elif url is None:
+            url = get_styles_path(theme)
 
-        theme = theme or get_default_theme()
-        query = urlencode({"theme": theme.name, "v": get_loaded_version(theme)})
-        separator = "&" if "?" in url else "?"
-        return link(rel="stylesheet", href=f"{url}{separator}{query}", **attrs)
+        if not url:
+            return style.load(cache=True, theme=theme, **attrs)
+        # When the script switches to the dark styles, the browser waits for them
+        # instead of showing the light ones first.
+        return link(rel="stylesheet", href=url, blocking="render", **attrs)
 
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):

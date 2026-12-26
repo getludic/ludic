@@ -5,18 +5,23 @@ from contextlib import asynccontextmanager
 from functools import wraps
 from typing import Any, Literal, cast
 
-from starlette._utils import is_async_callable
+from starlette._utils import get_route_path, is_async_callable
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute
-from starlette.types import Lifespan
+from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from ludic.attrs import Attrs
 from ludic.base import BaseElement
 from ludic.checks import check_attributes
+from ludic.styles.linked import (
+    app_serves_styles,
+    find_styles,
+    remember_startup_styles,
+)
 
 from .datastructures import URLPath
 from .endpoints import Endpoint
@@ -45,6 +50,33 @@ def _build_lifespan(
     return lifespan
 
 
+class _StylesMiddleware:
+    """Serves the styles that the pages link to, see :mod:`ludic.styles.linked`."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] not in ("GET", "HEAD")
+            or (styles := find_styles(get_route_path(scope))) is None
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        # Not public, because the middleware of the user can add a cookie.
+        cache = "private, max-age=31536000, immutable"
+        response = Response(
+            styles.css,
+            media_type="text/css",
+            headers={"Cache-Control": cache if styles.is_exact else "no-store"},
+        )
+        if scope["method"] == "HEAD":
+            response.body = b""
+        await response(scope, receive, send)
+
+
 class LudicApp(Starlette):
     """Starlette application with Ludic adoption.
 
@@ -61,6 +93,16 @@ class LudicApp(Starlette):
         @app.get("/")
         async def homepage(request: Request) -> button:
             return button(...)
+
+    The pages returned from handlers link to the styles of the loaded components,
+    which the app serves on a path starting with ``/_ludic/styles/``. The path must be
+    available to everyone who can see a page, also through a middleware that checks
+    the login. With ``link_styles=False``, every page contains the styles instead.
+
+    A page still contains the styles when another process of the app might not have
+    them: with a theme created with arguments, unless it was the default one when the
+    app started, and with components imported after the start. It is the same for an
+    app mounted in FastAPI or Starlette. In nested apps, the outer one serves them.
     """
 
     router: Router
@@ -74,8 +116,10 @@ class LudicApp(Starlette):
         on_startup: Sequence[Callable[[], Any]] | None = None,
         on_shutdown: Sequence[Callable[[], Any]] | None = None,
         lifespan: Lifespan[AppType] | None = None,
+        link_styles: bool = True,
     ) -> None:
         super().__init__(debug, middleware=middleware)
+        self.link_styles = link_styles
         if debug:
             check_attributes()
 
@@ -97,6 +141,28 @@ class LudicApp(Starlette):
             lifespan = _build_lifespan(on_startup or (), on_shutdown or ())
 
         self.router = Router(routes, lifespan=lifespan)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        is_mounted = "app" in scope
+        if not is_mounted:
+            remember_startup_styles()
+
+        if scope["type"] != "http" or (is_mounted and self.link_styles):
+            await super().__call__(scope, receive, send)
+            return
+
+        root_path = scope.get("root_path", "") if self.link_styles else None
+        with app_serves_styles(root_path):
+            await super().__call__(scope, receive, send)
+
+    def build_middleware_stack(self) -> ASGIApp:
+        """Build the middleware stack with the styles behind the user's middleware."""
+        user_middleware = self.user_middleware
+        self.user_middleware = [*user_middleware, Middleware(_StylesMiddleware)]
+        try:
+            return super().build_middleware_stack()
+        finally:
+            self.user_middleware = user_middleware
 
     def get[TCallable: Callable[..., Any]](
         self, path: str, **kwargs: Any

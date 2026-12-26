@@ -19,6 +19,7 @@ from starlette.responses import (
 from starlette.websockets import WebSocket
 
 from ludic.base import BaseElement
+from ludic.styles.linked import rendering_response
 from ludic.web import datastructures as ds
 from ludic.web.parsers import BaseParser
 
@@ -184,4 +185,5 @@ class LudicResponse(HTMLResponse):
     """Response class for Ludic components."""
 
     def render(self, content: BaseElement) -> bytes:
-        return content.to_html().encode("utf-8")
+        with rendering_response():
+            return content.to_html().encode("utf-8")

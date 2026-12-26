@@ -336,10 +336,12 @@ Before composing a layout out of `div`s, check `ludic.catalog`:
 `HtmlPage(Head(title="Items"), Body(...), lang="en")` renders the whole document:
 
 - **The doctype.** `HtmlPage` and the plain `html` element start with `<!doctype html>`. Do not add it.
-- **The styles of all imported components**, used on the page or not, in a `<style>` element: about 6,600 characters with `catalog.pages` alone, 19,000 with the whole catalog. `Head(load_styles=False)` leaves them out. Use it when the page has its own stylesheet; catalog components, also the layouts, have no styles then.
+- **The styles of all imported components**, used on the page or not. A page returned from a handler of `LudicApp` links to them and the app serves them; elsewhere they are in a `<style>` element. `Head(load_styles=False)` leaves them out. Use it when the page has its own stylesheet; catalog components, also the layouts, have no styles then.
 - **The htmx script**, only with `Body(..., htmx_version="2.0.4")`.
 
-To check the content without the styles, render the component inside the page with `.to_html()`, or take the end of a response: `response.text.partition("<body>")[2]`.
+In `LudicApp`, a middleware that checks the login must let `/_ludic/styles/` through, or the login page has no styles. `LudicApp(link_styles=False)` keeps the styles in every page.
+
+To check the content without the styles, render the component inside the page with `.to_html()`.
 
 ### CSS utilities
 
@@ -388,30 +390,9 @@ page = HtmlPage(
 
 Every theme needs its own `name`, because the styles are cached per name. Put colors in `styles` rather than in inline `style={...}` attributes, because inline styles do not switch with the theme.
 
-To link to the styles instead of repeating them in every page, set `styles_url` and serve them there. It works the same in FastAPI and Django:
+In FastAPI and Django, `Head(styles_url="/styles.css")` links to the styles instead of repeating them in every page. Serve them there as the docstring of `Head` shows.
 
-```python
-from ludic.catalog.pages import Head
-from ludic.styles import format_styles, from_loaded
-from ludic.web import LudicApp
-from ludic.web.responses import Response
-
-app = LudicApp()
-
-
-@app.get("/styles.css")
-def styles() -> Response:
-    css = format_styles(from_loaded())
-    headers = {"Cache-Control": "max-age=3600"}
-    return Response(css, media_type="text/css", headers=headers)
-
-
-Head(title="My App", styles_url="/styles.css")
-```
-
-`Head` adds a hash of the styles to the URL. With `theme` or `dark_theme`, choose the theme by the query parameter `theme`, as the docstring of `Head` shows.
-
-To restyle catalog components, change the theme instead of writing CSS for them. Make your theme the default with `set_default_theme` when the app starts. `Head(theme=...)` alone changes only the collected CSS; the styles that components compute in `render()`, such as the highlighting in `CodeBlock`, come from the default theme.
+To restyle catalog components, change the theme instead of writing CSS for them. Make your theme the default with `set_default_theme` when the module of the app is imported. `Head(theme=...)` alone changes only the collected CSS; the styles that components compute in `render()`, such as the highlighting in `CodeBlock`, come from the default theme.
 
 ```python
 from dataclasses import dataclass, field

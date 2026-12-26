@@ -3,7 +3,7 @@ import threading
 from collections.abc import Mapping, MutableMapping
 from functools import cached_property
 from string.templatelib import Template
-from typing import Any
+from typing import Any, Literal, overload
 
 from ludic.base import BaseElement
 from ludic.format import format_css_template
@@ -11,10 +11,8 @@ from ludic.format import format_css_template
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
 
-GLOBAL_STYLES_CACHE: MutableMapping[str, GlobalStyles] = {}
-
-# The number of loaded components and the version of their styles per theme name.
-_VERSIONS_CACHE: MutableMapping[str, tuple[int, str]] = {}
+# The number of loaded components and their styles per theme name.
+GLOBAL_STYLES_CACHE: MutableMapping[str, tuple[int, CachedStyles]] = {}
 
 # The styles read the theme from their context, which all threads share.
 _THEME_LOCK = threading.RLock()
@@ -70,6 +68,11 @@ class CachedStyles(dict[str | tuple[str, ...], Any]):
     @cached_property
     def css(self) -> str:
         return format_styles(self)
+
+    @cached_property
+    def version(self) -> str:
+        """A hash of the styles."""
+        return hashlib.sha256(self.css.encode()).hexdigest()[:16]
 
 
 def from_components(
@@ -130,45 +133,35 @@ def _merge(current: Any, new: Mapping[Any, Any]) -> dict[Any, Any]:
     return merged
 
 
+def get_loaded_components() -> list[type[BaseElement]]:
+    """Get all components imported so far."""
+    from ludic.components import COMPONENT_REGISTRY
+
+    return [cls for classes in list(COMPONENT_REGISTRY.values()) for cls in classes]
+
+
+@overload
+def from_loaded(cache: Literal[True], theme: Theme | None = None) -> CachedStyles: ...
+@overload
+def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles: ...
 def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles:
     """Global styles collector from loaded components.
 
     Args:
-        cache (bool): Whether to cache the result Default is False. The cached styles
-            are shared and formatted only once, so do not change them.
+        cache (bool): Whether to cache the result until more components are loaded.
+            Default is False. The cached styles are shared and formatted only once,
+            so do not change them.
 
     Returns:
         GlobalStyles: Collected styles from loaded components.
     """
-    from ludic.components import COMPONENT_REGISTRY
-
-    global GLOBAL_STYLES_CACHE
     theme = theme or get_default_theme()
+    loaded = get_loaded_components()
+    if not cache:
+        return from_components(*loaded, theme=theme)
 
-    if cache and GLOBAL_STYLES_CACHE.get(theme.name):
-        return GLOBAL_STYLES_CACHE[theme.name]
-
-    loaded = (
-        element for elements in COMPONENT_REGISTRY.values() for element in elements
-    )
-    result = from_components(*loaded, theme=theme)
-    if cache:
-        result = GLOBAL_STYLES_CACHE[theme.name] = CachedStyles(result)
-    return result
-
-
-def get_loaded_version(theme: Theme) -> str:
-    """Get a hash of the styles of all loaded components with the given theme.
-
-    It is computed again when more components are loaded.
-    """
-    from ludic.components import COMPONENT_REGISTRY
-
-    loaded = sum(map(len, COMPONENT_REGISTRY.values()))
-    if (cached := _VERSIONS_CACHE.get(theme.name)) and cached[0] == loaded:
-        return cached[1]
-
-    css = format_styles(from_loaded(theme=theme))
-    version = hashlib.sha256(css.encode()).hexdigest()[:16]
-    _VERSIONS_CACHE[theme.name] = (loaded, version)
-    return version
+    cached = GLOBAL_STYLES_CACHE.get(theme.name)
+    if cached is None or cached[0] != len(loaded):
+        styles = CachedStyles(from_components(*loaded, theme=theme))
+        cached = GLOBAL_STYLES_CACHE[theme.name] = (len(loaded), styles)
+    return cached[1]

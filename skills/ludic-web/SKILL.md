@@ -169,7 +169,7 @@ Notes:
 
 ## Whole pages
 
-The catalog's `HtmlPage`, `Head` and `Body` build a complete document. `Head` adds the CSS collected from the components, and `Body(..., htmx_version=...)` adds the htmx script:
+The catalog's `HtmlPage`, `Head` and `Body` build a complete document. `Head` links to the CSS collected from the components, which `LudicApp` serves, and `Body(..., htmx_version=...)` adds the htmx script:
 
 ```python
 from ludic.catalog.layouts import Stack
@@ -192,7 +192,7 @@ async def index() -> HtmlPage:
     )
 ```
 
-`HtmlPage` adds the doctype itself and passes its attributes to the `html` element. Always set `lang` to the language of the page, because screen readers need it and there is no default. The page contains the styles of all imported components; to leave them out or to look at just the content, see "What a page contains" in the `ludic-components` skill.
+`HtmlPage` adds the doctype itself and passes its attributes to the `html` element. Always set `lang` to the language of the page, because screen readers need it and there is no default. To leave out the styles or to look at just the content, see "What a page contains" in the `ludic-components` skill.
 
 In a real app, write your own page component that returns `HtmlPage` and takes the content as children, so every handler shares the same layout.
 
