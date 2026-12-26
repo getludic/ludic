@@ -3,7 +3,7 @@ from collections.abc import MutableMapping, Sequence
 from typing import Any, ClassVar, Final, Unpack, override
 
 from .attrs import GlobalAttrs
-from .base import BaseElement
+from .base import WRITERS, BaseElement, Context, write_element
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
 from .html import div, span
@@ -38,6 +38,7 @@ def _add_render_path(exc: Exception, path: Sequence[str]) -> None:
 class BaseComponent(BaseElement, metaclass=ABCMeta):
     classes: ClassVar[Sequence[str]] = []
     styles: ClassVar[GlobalStyles] = {}
+    _is_component = True
 
     @property
     def theme(self) -> Theme:
@@ -53,8 +54,7 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
 
     def _add_classes(self, classes: list[str], element: BaseElement) -> None:
         if classes:
-            element.attrs.setdefault("classes", [])  # type: ignore
-            element.attrs["classes"].extend(classes)
+            element.attrs.setdefault("classes", []).extend(classes)  # type: ignore
 
     def attrs_for(self, cls: type[BaseElement]) -> dict[str, Any]:
         """Get the attributes of this component that are defined in the given element.
@@ -73,27 +73,40 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         }
 
     def to_html(self) -> str:
-        dom: BaseElement | BaseComponent = self
-        classes: list[str] = []
-        path: list[str] = []
-
-        try:
-            while isinstance(dom, BaseComponent):
-                path.append(type(dom).__name__)
-                classes += dom.classes
-                context = dom.context
-                dom = dom.render()
-                dom.context.update(context)
-
-            self._add_classes(classes, dom)
-            return dom.to_html()
-        except Exception as exc:
-            _add_render_path(exc, path)
-            raise
+        out: list[str] = []
+        _write_component(self, out, None)
+        return "".join(out)
 
     @abstractmethod
     def render(self) -> BaseElement:
         """Render the component as an instance of :class:`BaseElement`."""
+
+
+def _write_component(
+    component: BaseComponent, out: list[str], context: Context
+) -> None:
+    dom: Any = component
+    classes: list[str] = []
+    path: list[str] = []
+
+    try:
+        # The same as isinstance, which is slow for abstract classes.
+        while getattr(dom, "_is_component", False):
+            if context:
+                dom.context.update(context)
+            path.append(type(dom).__name__)
+            classes += dom.classes
+            context = dom._own_context
+            dom = dom.render()
+
+        component._add_classes(classes, dom)
+        write_element(dom, out, context)
+    except Exception as exc:
+        _add_render_path(exc, path)
+        raise
+
+
+WRITERS[BaseComponent.to_html] = _write_component
 
 
 class Component(Element[TChildren, TAttrs], BaseComponent):
@@ -162,7 +175,7 @@ class Block(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a div."""
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -173,7 +186,7 @@ class Inline(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a span."""
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> span:

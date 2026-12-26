@@ -10,7 +10,7 @@ class Title(Component[AnyChildren, GlobalAttrs]):
     classes = ["title"]
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -43,7 +43,7 @@ class Message(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:

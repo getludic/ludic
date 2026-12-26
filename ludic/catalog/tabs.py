@@ -24,7 +24,7 @@ class Tab(Component[AnyChildren, TabAttrs]):
     classes = ["tab-panel"]
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[TabAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -107,7 +107,7 @@ class Tabs(Component[Tab, TabsAttrs]):
     )
 
     def __init__(self, *children: Tab, **attrs: Unpack[TabsAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:

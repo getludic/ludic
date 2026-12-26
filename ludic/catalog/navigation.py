@@ -35,7 +35,7 @@ class NavHeader(ComponentStrict[str, GlobalAttrs]):
     )
 
     def __init__(self, *children: *tuple[str], **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> h2:
@@ -65,7 +65,7 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
     def __init__(
         self, *children: PrimitiveChildren, **attrs: Unpack[NavItemAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> li:
@@ -100,7 +100,7 @@ class NavSection(ComponentStrict[NavHeader, *tuple[NavItem, ...], GlobalAttrs]):
         *children: *tuple[NavHeader, *tuple[NavItem, ...]],
         **attrs: Unpack[GlobalAttrs],
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> li:
@@ -150,7 +150,7 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
     def __init__(
         self, *children: NavItem | NavSection, **attrs: Unpack[GlobalAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> nav:
@@ -218,7 +218,7 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
     def __init__(
         self, *children: AnyChildren, **attrs: Unpack[TableOfContentsAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> nav:
@@ -309,7 +309,7 @@ class NavBar(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> header:

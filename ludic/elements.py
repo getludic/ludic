@@ -1,7 +1,7 @@
 from typing import Any, ClassVar, Generic
 
 from .attrs import NoAttrs
-from .base import BaseElement
+from .base import WRITERS, BaseElement, write_children
 from .types import TAttrs, TChildren, TChildrenArgs
 
 
@@ -28,7 +28,7 @@ class Element(Generic[TChildren, TAttrs], BaseElement):
         # an ``__init__`` with the attributes for each subclass.
         **attrs: Any,
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
 
 class ElementStrict(Generic[*TChildrenArgs, TAttrs], BaseElement):
@@ -53,7 +53,7 @@ class ElementStrict(Generic[*TChildrenArgs, TAttrs], BaseElement):
         # an ``__init__`` with the attributes for each subclass.
         **attrs: Any,
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
 
 class Blank(Element[TChildren, NoAttrs]):
@@ -64,7 +64,10 @@ class Blank(Element[TChildren, NoAttrs]):
     """
 
     def __init__(self, *children: TChildren) -> None:
-        super().__init__(*children)
+        self._init_element(children, {})
 
     def to_html(self) -> str:
         return self._format_children()
+
+
+WRITERS[Blank.to_html] = write_children

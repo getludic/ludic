@@ -15,7 +15,7 @@ class Key(Component[PrimitiveChildren, GlobalAttrs]):
     def __init__(
         self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> dt:
@@ -28,7 +28,7 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
     def __init__(
         self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> dd:
@@ -67,7 +67,7 @@ class Pairs(Component[Key | Value, PairsAttrs]):
     """
 
     def __init__(self, *children: Key | Value, **attrs: Unpack[PairsAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> dl:

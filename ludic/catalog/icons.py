@@ -16,7 +16,7 @@ class Icon(Component[NoChildren, ImgAttrs]):
     }
 
     def __init__(self, *children: NoChildren, **attrs: Unpack[ImgAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> img:
@@ -40,7 +40,7 @@ class WithIcon(ComponentStrict[Icon, AnyChildren, GlobalAttrs]):
     def __init__(
         self, *children: *tuple[Icon, AnyChildren], **attrs: Unpack[GlobalAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> span:

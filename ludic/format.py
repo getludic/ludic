@@ -1,12 +1,11 @@
 import html
 import inspect
-import itertools
 import re
 from collections.abc import Mapping
 from functools import lru_cache
 from string.templatelib import Template as Template
 from string.templatelib import convert
-from typing import Any, Final, Literal, get_type_hints
+from typing import Any, Final, Literal
 
 # Characters that end an attribute name or are not allowed in one.
 _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'<>/=]")
@@ -36,27 +35,53 @@ _EMPTY_VALUE_INPUT_TYPES: Final = frozenset({"checkbox", "radio", "reset", "subm
 
 
 @lru_cache
-def _load_attrs_aliases() -> Mapping[str, str]:
+def _load_attrs_names() -> Mapping[str, str]:
+    """Get the names in HTML of all attributes declared in :mod:`ludic.attrs`.
+
+    Other attributes are not cached, because their names can come from user data.
+    """
     from ludic import attrs
 
-    result = {}
-    for name, cls in inspect.getmembers(attrs, inspect.isclass):
-        if not name.endswith("Attrs"):
+    names: dict[str, str] = {}
+    for class_name, cls in inspect.getmembers(attrs, inspect.isclass):
+        if not class_name.endswith("Attrs"):
             continue
+        for key, annotation in cls.__annotations__.items():
+            names.setdefault(key, _to_attr_name(key))
+            for metadata in getattr(annotation, "__metadata__", ()):
+                if isinstance(metadata, attrs.Alias):
+                    names[key] = str(metadata)
 
-        hints = get_type_hints(cls, include_extras=True)
-        for key, value in hints.items():
-            if metadata := getattr(value, "__metadata__", None):
-                for meta in metadata:
-                    if isinstance(meta, attrs.Alias):
-                        result[key] = str(meta)
+    # These two are not written as attributes, see ``format_attrs``.
+    del names["dataset"], names["attrs"]
+    for name in names.values():
+        check_attr_name(name)
+    return names
 
-    return result
+
+def _to_attr_name(key: str) -> str:
+    """Convert the name of an attribute which has no alias."""
+    return key.strip("_").replace("_", "-")
+
+
+def escape(text: str) -> str:
+    """Escape text like ``html.escape(text, quote=False)``.
+
+    Most texts have nothing to escape, and looking for a character is faster than
+    replacing it.
+    """
+    if "&" in text:  # Must be done first
+        text = text.replace("&", "&amp;")
+    if "<" in text:
+        text = text.replace("<", "&lt;")
+    if ">" in text:
+        text = text.replace(">", "&gt;")
+    return text
 
 
 def _format_attr_text(value: Any, is_html: bool) -> str:
     if type(value) is str:  # The most common type, so it goes first
-        return html.escape(value, False) if is_html else value
+        return escape(value) if is_html else value
     if isinstance(value, Template):
         return "".join(
             _format_attr_text(part, is_html) for part in process_template(value)
@@ -81,7 +106,9 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     Returns:
         str: The formatted HTML attribute.
     """
-    if value is None:
+    if type(value) is str:  # The most common type, so it goes first
+        formatted_value = escape(value) if is_html else value
+    elif value is None:
         formatted_value = ""
     elif isinstance(value, dict):
         formatted_value = ";".join(
@@ -91,7 +118,13 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
         )
     elif isinstance(value, list):
         formatted_value = " ".join(
-            _format_attr_text(item, is_html) for item in value if item is not None
+            [
+                (escape(item) if is_html else item)
+                if type(item) is str
+                else _format_attr_text(item, is_html)
+                for item in value
+                if item is not None
+            ]
         )
     elif isinstance(value, bool):
         if is_html and not key.startswith("hx"):
@@ -175,6 +208,35 @@ def extract_raw_attrs(attrs: Mapping[str, Any]) -> Mapping[str, Any]:
     return extracted_attrs
 
 
+def _add_attr(
+    result: dict[str, str],
+    name: str,
+    value: Any,
+    is_html: bool,
+    html_name: str | None,
+    check_name: bool = False,
+) -> None:
+    """Format an attribute and add it to the result, if it should be rendered.
+
+    ``check_name`` can be False only for the names of declared attributes.
+    """
+    # The value of a boolean attribute is its name as it appears in the HTML,
+    # except for the ones in _TRUE_KEYWORDS.
+    formatted_value = format_attr_value(name, value, is_html=is_html)
+    if not formatted_value and (
+        value is None
+        or value is False
+        or name not in _EMPTY_GLOBAL_ATTRS
+        and (html_name, name) not in _EMPTY_ELEMENT_ATTRS
+    ):
+        return
+    if check_name:
+        check_attr_name(name)
+    if current := result.get(name):
+        formatted_value = f"{current} {formatted_value}" if formatted_value else current
+    result[name] = formatted_value
+
+
 def format_attrs(
     attrs: Mapping[str, Any], is_html: bool = False, html_name: str | None = None
 ) -> dict[str, Any]:
@@ -200,42 +262,76 @@ def format_attrs(
     Returns:
         Mapping[str, Any]: The formatted attributes.
     """
-    aliases = _load_attrs_aliases()
+    names = _load_attrs_names()
     result: dict[str, str] = {}
-    dataset_attrs = extract_dataset_attrs(attrs)
-    raw_attrs = extract_raw_attrs(attrs)
+    dataset_attrs = extract_dataset_attrs(attrs) if "dataset" in attrs else {}
+    raw_attrs = extract_raw_attrs(attrs) if "attrs" in attrs else {}
 
-    def add(name: str, value: Any, formatted_value: str) -> None:
-        if not formatted_value and (
-            value is None
-            or value is False
-            or name not in _EMPTY_GLOBAL_ATTRS
-            and (html_name, name) not in _EMPTY_ELEMENT_ATTRS
-        ):
-            return
-        check_attr_name(name)
-        result[name] = " ".join(filter(None, (result.get(name), formatted_value)))
-
-    for key, value in itertools.chain(attrs.items(), dataset_attrs.items()):
-        if key in ("dataset", "attrs"):
-            continue
-        if key in aliases:
-            alias = aliases[key]
+    for key, value in attrs.items():
+        name = names.get(key)
+        if name is None:
+            if key not in ("dataset", "attrs"):
+                name = _to_attr_name(key)
+                _add_attr(result, name, value, is_html, html_name, check_name=True)
+        elif value and type(value) is str and name not in result:
+            # Most attributes are declared and have a text, so nothing else is needed.
+            result[name] = escape(value) if is_html else value
         else:
-            alias = key.strip("_").replace("_", "-")
-        # The value of a boolean attribute is its name as it appears in the HTML,
-        # except for the ones in _TRUE_KEYWORDS.
-        add(alias, value, format_attr_value(alias, value, is_html=is_html))
-
+            _add_attr(result, name, value, is_html, html_name)
+    for key, value in dataset_attrs.items():
+        name = names.get(key) or _to_attr_name(key)
+        _add_attr(result, name, value, is_html, html_name, check_name=True)
     # Add raw attributes without underscore-to-dash conversion
     for key, value in raw_attrs.items():
-        add(key, value, format_attr_value(key, value, is_html=is_html))
+        _add_attr(result, key, value, is_html, html_name, check_name=True)
 
     if html_name == "input" and result.get("value") == "":
         if result.get("type", "").lower() not in _EMPTY_VALUE_INPUT_TYPES:
             del result["value"]
 
     return result
+
+
+def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
+    """Format the attributes as they are written in a tag.
+
+    Values are always double-quoted, so a double quote is the only character that could
+    end the value early. Escaping it here covers every value type, including the ones
+    marked as safe.
+
+    Args:
+        attrs (Mapping[str, Any]): The attributes to format.
+        html_name (str | None): The name of the element the attributes belong to.
+    """
+    if "dataset" not in attrs and "attrs" not in attrs:
+        names = _load_attrs_names()
+        result: dict[str, str] = {}
+
+        for key, value in attrs.items():
+            name = names.get(key)
+            if name is None or name in result:
+                break
+            if type(value) is str:
+                text = escape(value)
+            elif value is None or value is False and not name.startswith("hx"):
+                continue
+            else:
+                text = format_attr_value(name, value, is_html=True)
+            if not text:
+                break
+            if '"' in text:
+                text = text.replace('"', "&quot;")
+            result[name] = f'{name}="{text}"'
+        else:
+            return " ".join(result.values())
+
+    # Attributes which are not declared, are given twice or are empty need more care.
+    return " ".join(
+        [
+            f'{name}="{text.replace('"', "&quot;")}"'
+            for name, text in format_attrs(attrs, True, html_name).items()
+        ]
+    )
 
 
 def format_element(child: Any) -> str:
@@ -249,7 +345,7 @@ def format_element(child: Any) -> str:
         child (AnyChild): The HTML element or text to format.
     """
     if type(child) is str:  # The most common type, so it goes first
-        return html.escape(child, False)
+        return escape(child)
     elif hasattr(child, "to_html"):
         return child.to_html()  # type: ignore[no-any-return]
     elif hasattr(child, "__html__"):
@@ -328,25 +424,17 @@ def process_template(
         tuple[Any, ...]: A tuple of children elements and strings.
     """
     parts: list[Any] = []
-    # There is always one more string than interpolations.
-    for text, interpolation in zip(
-        template.strings, template.interpolations, strict=False
-    ):
-        if text:  # Only add non-empty strings
-            parts.append(text)
-        value = interpolation.value
-        if interpolation.conversion or interpolation.format_spec:
-            parts.append(
-                format_interpolation(
-                    value, interpolation.conversion, interpolation.format_spec
-                )
-            )
-        elif isinstance(value, Template):
+    for part in template:  # Empty strings are left out
+        if isinstance(part, str):
+            parts.append(part)
+            continue
+        value = part.value
+        if part.conversion or part.format_spec:
+            parts.append(format_interpolation(value, part.conversion, part.format_spec))
+        elif type(value) is Template:
             parts.extend(process_template(value))
         else:
             parts.append(value)
-    if text := template.strings[-1]:
-        parts.append(text)
 
     if wrap_in is not None:
         return (wrap_in(*parts),)
