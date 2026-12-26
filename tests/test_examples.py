@@ -60,6 +60,24 @@ def test_urls_do_not_depend_on_the_host_header(name: str) -> None:
                     queue.append(target)
 
 
+def test_browser_dialogs() -> None:
+    from examples.browser_dialogs import app
+
+    with ExampleClient(app) as client:
+        page = client.get("/")
+        assert 'hx-post="/greet/"' in page.text
+        assert "hx-prompt=" in page.text
+        assert "hx-confirm=" in page.text
+        assert 'hx-target="#greeting"' in page.text
+        assert 'hx-swap="innerHTML"' in page.text
+        assert 'id="greeting"' in page.text
+
+        response = client.post("/greet/", headers={"HX-Prompt": " Ada <L> "})
+        assert response.status_code == 200
+        assert response.text == "<p>Hello, <strong>Ada &lt;L&gt;</strong>!</p>"
+        assert "<strong>guest</strong>" in client.post("/greet/").text
+
+
 def test_bulk_update() -> None:
     from examples.bulk_update import app, db
 
