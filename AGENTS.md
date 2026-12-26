@@ -89,7 +89,7 @@ The library is organized around a single rendering pipeline; understanding these
 
 ### Styling (`ludic/styles/`)
 
-`Theme`, `get_default_theme`, style collection (`collect.py`), and Pygments-based syntax highlighting (`highlight.py`). Components read the theme via `self.theme`, which falls back to the default when no theme is set in the context dict propagated down the tree by `_format_children`.
+`Theme`, `get_default_theme`, style collection (`collect.py`), and Pygments-based syntax highlighting (`highlight.py`). `linked.py` decides whether a page of `LudicApp` links to the styles: only if every process with the same code can make them by itself, so read its docstring before changing it. Components read the theme via `self.theme`, which falls back to the default when no theme is set in the context dict propagated down the tree by `_format_children`.
 
 ### Component catalog (`ludic/catalog/`)
 
