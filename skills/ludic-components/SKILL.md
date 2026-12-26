@@ -341,6 +341,32 @@ Before composing a layout out of `div`s, check `ludic.catalog`:
 
 To check the content without the styles, render the component inside the page with `.to_html()`, or take the end of a response: `response.text.partition("<body>")[2]`.
 
+### CSS utilities
+
+The styles of `HtmlPage` and `Head` include global utility classes that override the spacing, alignment and borders of catalog components. Pass them in `classes=[...]` on any element or component. Each rule uses `!important`, so it wins over the component's own CSS and the theme. The utilities need the page styles: with `Head(load_styles=False)` they have no effect.
+
+| Classes | CSS they set |
+|---|---|
+| `text-align-center`, `text-align-right`, `text-align-left` | `text-align` |
+| `justify-center`, `justify-end`, `justify-start` | `justify-content` |
+| `justify-space-between`, `justify-space-around`, `justify-space-evenly` | `justify-content: space-between`, `space-around`, `space-evenly` |
+| `align-center`, `align-end`, `align-start` | `align-items` |
+| `no-padding`, `no-inline-padding`, `no-block-padding` | `padding`, `padding-inline`, `padding-block` set to `0` |
+| `no-margin`, `no-inline-margin`, `no-block-margin` | `margin`, `margin-inline`, `margin-block` set to `0` |
+| `no-border` | `border: none` and `border-radius: 0` |
+| `no-border-radius` | `border-radius: 0` |
+
+The names above are the actual classes in `ludic/catalog/pages.py`; there are no `justify-content-center` or `no-padding-inline` aliases.
+
+Some layouts also have modifier classes, passed the same way:
+
+- `Stack`: `recursive` (spacing also between nested elements), `tiny`, `small`, `large` (spacing between children).
+- `Box`: `small`, `large` (padding), `transparent` (no border or background), `invert` (dark background with light text; also restyles buttons inside it).
+- `Cluster`: `centered`, `flex-end` (horizontal alignment), `small`, `large` (gap).
+- `Button` and `ButtonLink`: `small`, `large` (size).
+
+`invert` is a `Box` modifier rather than a global utility, for example `Box("Content", classes=["invert"])`.
+
 ## Theming and styles
 
 `Component` subclasses can declare `classes`, added to the root element, and `styles`, collected into the styles of the page.
