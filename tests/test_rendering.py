@@ -11,7 +11,7 @@ import pytest
 from ludic.attrs import GlobalAttrs
 from ludic.base import BaseElement
 from ludic.components import Blank, Block, Component
-from ludic.format import _load_attrs_names, escape
+from ludic.format import _load_attrs_names, escape, format_element
 from ludic.html import b, div, img, input, p, span
 from ludic.styles.themes import DarkTheme
 from ludic.types import AnyChildren, Safe
@@ -197,3 +197,30 @@ def test_component_has_to_render_an_element() -> None:
     with pytest.raises(AttributeError, match="str") as info:
         div(Text()).to_html()
     assert info.value.__notes__ == ["While rendering: Text"]
+
+
+def test_own_to_html_inherits_the_context() -> None:
+    class ThemeTitle(div):
+        @override
+        def to_html(self) -> str:
+            return div(title=self.context["theme"].name).to_html()
+
+    class Page(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            return ThemeTitle()
+
+    expected = '<div title="dark"></div>'
+    assert DarkTheme().use(Page()).to_html() == expected
+    assert DarkTheme().use(Blank(ThemeTitle())).to_html() == expected
+
+    page = Page()
+    page.context = {"theme": DarkTheme()}
+    assert page.to_html() == expected
+
+
+def test_format_element() -> None:
+    assert format_element(HOSTILE) == IN_TEXT
+    assert format_element(HostileStr(HOSTILE)) == IN_TEXT
+    assert format_element(Safe("<b>")) == "<b>"
+    assert format_element(b(HOSTILE)) == f"<b>{IN_TEXT}</b>"
