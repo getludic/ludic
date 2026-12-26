@@ -22,6 +22,9 @@ from ludic.html import (
     b,
     body,
     br,
+    button,
+    details,
+    dialog,
     div,
     form,
     head,
@@ -66,6 +69,10 @@ div("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", hx_swap=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", style={"colr": "red"})  # type: ignore[typeddict-unknown-key]  # ty: ignore[invalid-argument-type, unknown-typed-dict-constructor-key]
 div("x", popover="popover")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+button("x", commandfor=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+button("x", command=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+dialog("x", closedby="invalid")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+details("x", name=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 # These apply whenever they are present, even as "false"
 div("x", hidden="false")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", hx_preserve=False)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
@@ -88,6 +95,7 @@ div("x", aria_level="2")  # type: ignore[arg-type]  # ty: ignore[invalid-argumen
 # ty accepts unknown attributes on purpose, because the TypedDicts are not closed. The
 # typing spec allows that: https://github.com/astral-sh/ty/issues/4212
 div("x", href="/")  # type: ignore[call-arg]
+input(type="button", commandfor="dlg")  # type: ignore[call-arg]
 
 # Children of elements
 br("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
@@ -122,6 +130,7 @@ Link("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
 Link("x", to=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Link("x", to="/", href="/")  # type: ignore[call-arg]
 ButtonPrimary("x", type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+ButtonPrimary("x", commandfor=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 InputField(label=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Stack("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Table(TableHead("x"), head_attrs={"id": 1})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]

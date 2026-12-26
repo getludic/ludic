@@ -546,6 +546,31 @@ def test_popover_attribute() -> None:
     assert html.div(popover="hint").to_html() == '<div popover="hint"></div>'
 
 
+def test_invoker_command_and_interactive_attributes() -> None:
+    assert html.button(
+        "Open",
+        type="button",
+        commandfor="settings",
+        command="show-modal",
+    ).to_html() == (
+        '<button type="button" commandfor="settings" command="show-modal">Open</button>'
+    )
+    assert html.button(
+        "Refresh",
+        type="button",
+        commandfor="panel",
+        command="--refresh",
+    ).to_html() == (
+        '<button type="button" commandfor="panel" command="--refresh">Refresh</button>'
+    )
+    assert html.dialog("Body", id="settings", closedby="any").to_html() == (
+        '<dialog id="settings" closedby="any">Body</dialog>'
+    )
+    assert html.details(html.summary("Q"), "A", name="faq").to_html() == (
+        '<details name="faq"><summary>Q</summary>A</details>'
+    )
+
+
 def test_aria_attributes() -> None:
     assert html.nav(
         html.a("Docs", href="/docs", aria_current="page"),

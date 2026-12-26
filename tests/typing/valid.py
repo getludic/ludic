@@ -40,6 +40,8 @@ from ludic.html import (
     body,
     br,
     button,
+    details,
+    dialog,
     div,
     fieldset,
     form,
@@ -62,6 +64,7 @@ from ludic.html import (
     slot,
     span,
     style,
+    summary,
     svg,
     td,
     textarea,
@@ -363,6 +366,17 @@ htmx_boost = div(div(hx_boost="swap:outerSync target:#main"), hx_boost=bool("x")
 htmx_oob = div(div(hx_swap_oob="beforeend:#rows"), hx_swap_oob=True)
 hidden = div("x", div(hidden="until-found"), div(hidden="true"), hidden=bool("x"))
 popover = div("x", div(popover="manual"), div(popover="hint"), popover=bool("x"))
+interactive = div(
+    button("Open", type="button", commandfor="dlg", command="show-modal"),
+    button("Close", type="button", commandfor="dlg", command="request-close"),
+    button("Menu", type="button", commandfor="menu", command="toggle-popover"),
+    button("Custom", type="button", commandfor="dlg", command="--refresh"),
+    ButtonPrimary("Open", type="button", commandfor="dlg", command="show-modal"),
+    dialog("Body", id="dlg", closedby="any"),
+    dialog("Body", closedby="closerequest"),
+    dialog("Body", closedby="none"),
+    details(summary("Q"), "A", name="faq"),
+)
 htmx_flags = div("x", div(hx_disable="this"), hx_disable=True, hx_preserve=True)
 aria = div(
     input(aria_invalid="true", aria_errormessage="error", aria_required="true"),

@@ -539,6 +539,18 @@ class HyperlinkAttrs(GlobalAttrs, total=False):
 
 class ButtonAttrs(GlobalAttrs, total=False):
     autofocus: bool
+    command: (
+        Literal[
+            "show-modal",
+            "close",
+            "request-close",
+            "show-popover",
+            "hide-popover",
+            "toggle-popover",
+        ]
+        | str
+    )  # built-in keywords or custom "--*" commands
+    commandfor: str
     disabled: bool
     form: str
     formaction: str
@@ -754,10 +766,12 @@ class DataAttrs(GlobalAttrs, total=False):
 
 
 class DetailsAttrs(GlobalAttrs, total=False):
+    name: str
     open: bool
 
 
 class DialogAttrs(GlobalAttrs, total=False):
+    closedby: Literal["any", "closerequest", "none"]
     open: bool
 
 
