@@ -7,6 +7,8 @@ from mypy import api
 
 # A line with a mistake ends with a comment naming the expected error code.
 EXAMPLE = """\
+from typing import Any
+
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.catalog.forms import Option, SelectField
 from ludic.components import Component
@@ -115,6 +117,18 @@ selectedcontent("x")  # arg-type
 slot(name=1)  # arg-type
 title(b("x"))  # arg-type
 textarea(b("x"))  # arg-type
+
+# A mapping unpacked into an element is reported once, not for every attribute
+strings: dict[str, str] = {}
+anything: dict[str, Any] = {}
+global_attrs: GlobalAttrs = {}
+input(**anything)
+input(**{})
+input(name="x", **global_attrs)
+div(style={"color": "red"}, attrs={"x": "y"}, **anything)
+Viewer(**strings)
+input(name="x", **strings)  # arg-type
+Pair("a", b("b"), **strings)  # arg-type
 
 def local() -> None:
     class Local(Component[AnyChildren, ViewerAttrs]):
