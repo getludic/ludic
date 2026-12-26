@@ -100,3 +100,26 @@ def test_exceptions() -> None:
             error.exconly()
             == f"ludic.web.exceptions.{Error.__name__}: {status_code}: test message"
         )
+
+
+def test_status_without_its_own_exception() -> None:
+    app = LudicApp()
+
+    @app.post("/text")
+    async def text() -> p:
+        raise ClientError("Name already taken", status_code=409)
+
+    @app.post("/html")
+    async def html() -> tuple[p, int]:
+        return p("Name already taken"), 409
+
+    with TestClient(app) as client:
+        response = client.post("/text")
+        assert response.status_code == 409
+        assert response.headers["content-type"].startswith("text/plain")
+        assert response.text == "Name already taken"
+
+        response = client.post("/html")
+        assert response.status_code == 409
+        assert response.headers["content-type"].startswith("text/html")
+        assert response.text == "<p>Name already taken</p>"
