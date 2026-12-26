@@ -421,6 +421,7 @@ country_field = SelectField(
     name="country",
 )
 table = Table(TableHead("Name", "Age"), TableRow("John", 42), TableRow("Jane", 23))
+linked_styles = Head(title="Hi", styles_url="/styles.css")
 tr_table: Table[TableHead, tr] = Table(TableHead("Name"), *[tr(td("John"))])
 typed_table = Table[TableHead, TableRow](TableHead("Name"), TableRow("John"))
 employee = Employee(id=1, name="Jane")
