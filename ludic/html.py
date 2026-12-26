@@ -66,6 +66,7 @@ from .styles import (
     from_components,
     from_loaded,
 )
+from .styles.collect import CachedStyles
 from .styles.types import TTheme
 from .types import (
     AnyChildren,
@@ -650,8 +651,10 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
 
         if isinstance(self.children[0], str):
             css_styles = self.children[0]
+        elif isinstance(styles := self.styles, CachedStyles):
+            css_styles = styles.css
         else:
-            css_styles = format_styles(self.styles)
+            css_styles = format_styles(styles)
 
         return (
             f"<{self.html_name}{attributes}>\n"

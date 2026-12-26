@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, NotRequired, Unpack, get_type_hints, override
+from typing import Any, Literal, NotRequired, Unpack, override
 
 from ludic.attrs import (
     Attrs,
@@ -25,7 +25,7 @@ from ludic.types import (
     TAttrs,
     TChildren,
 )
-from ludic.utils import get_annotations_metadata_of_type
+from ludic.utils import get_spec_metadata
 
 from .utils import attr_to_camel
 
@@ -390,10 +390,9 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
     Returns:
         ComplexChild: list of form fields.
     """
-    annotations = get_type_hints(spec, include_extras=True)
-    metadata_list = get_annotations_metadata_of_type(annotations, FieldMeta)
     fields: list[ComplexChildren] = []
 
+    metadata_list = get_spec_metadata(spec, FieldMeta)  # type: ignore[arg-type]
     for name, metadata in metadata_list.items():
         value = _get_value(attrs, name)
         if value is not None:

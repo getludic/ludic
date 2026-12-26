@@ -1,5 +1,6 @@
-from collections.abc import Hashable
+from collections.abc import Hashable, Mapping
 from functools import lru_cache
+from types import MappingProxyType
 from typing import (
     Annotated,
     Any,
@@ -49,6 +50,21 @@ def get_element_attrs_annotations(
     if (args := get_element_generic_args(obj_or_type)) is not None:
         return get_type_hints(args[-1], include_extras=include_extras)
     return {}
+
+
+@lru_cache
+def get_spec_metadata[T](spec: type[Any], expected_type: type[T]) -> Mapping[str, T]:
+    """Get the metadata of the given type from the annotations of a class.
+
+    Resolving the annotations is slow and the result depends only on the class.
+
+    Args:
+        spec (type[Any]): The class with the annotations.
+        expected_type (type[T]): The type of the metadata.
+    """
+    annotations = get_type_hints(spec, include_extras=True)
+    metadata = get_annotations_metadata_of_type(annotations, expected_type)
+    return MappingProxyType(metadata)
 
 
 def get_annotations_metadata_of_type[T](

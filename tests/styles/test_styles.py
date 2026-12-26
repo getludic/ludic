@@ -1,9 +1,12 @@
 from typing import Any
 
+import pytest
+
 from ludic.attrs import Attrs
 from ludic.components import COMPONENT_REGISTRY, Component
 from ludic.html import style
-from ludic.styles import format_styles, from_components
+from ludic.styles import format_styles, from_components, from_loaded
+from ludic.styles.themes import DarkTheme, LightTheme, Theme
 from ludic.types import AnyChildren
 
 from . import FooTheme
@@ -185,3 +188,15 @@ def test_collecting_skips_styles_that_are_not_a_mapping() -> None:
         assert from_components(invalid, B) == {"a.test": {"color": "blue"}}
     finally:
         del COMPONENT_REGISTRY["Invalid"]
+
+
+@pytest.mark.parametrize("theme", [LightTheme(), DarkTheme()])
+def test_cached_styles_are_the_same(
+    theme: Theme, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", {})
+    expected = style.load(theme=theme).to_html()
+
+    assert style.load(theme=theme, cache=True).to_html() == expected
+    assert style.load(theme=theme, cache=True).to_html() == expected
+    assert from_loaded(theme=theme, cache=True) == from_loaded(theme=theme)

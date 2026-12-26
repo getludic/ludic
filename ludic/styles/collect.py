@@ -1,6 +1,7 @@
 import hashlib
 import threading
 from collections.abc import Mapping, MutableMapping
+from functools import cached_property
 from string.templatelib import Template
 from typing import Any
 
@@ -58,6 +59,17 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
             result.append(f"{' '.join(parents)} {{ {' '.join(content)} }}")
 
     return separator.join(result)
+
+
+class CachedStyles(dict[str | tuple[str, ...], Any]):
+    """Styles kept by ``from_loaded(cache=True)``, which are formatted only once.
+
+    Pages share them, so they must not be changed.
+    """
+
+    @cached_property
+    def css(self) -> str:
+        return format_styles(self)
 
 
 def from_components(
@@ -122,7 +134,8 @@ def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles
     """Global styles collector from loaded components.
 
     Args:
-        cache (bool): Whether to cache the result Default is False.
+        cache (bool): Whether to cache the result Default is False. The cached styles
+            are shared and formatted only once, so do not change them.
 
     Returns:
         GlobalStyles: Collected styles from loaded components.
@@ -140,7 +153,7 @@ def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles
     )
     result = from_components(*loaded, theme=theme)
     if cache:
-        GLOBAL_STYLES_CACHE[theme.name] = result
+        result = GLOBAL_STYLES_CACHE[theme.name] = CachedStyles(result)
     return result
 
 

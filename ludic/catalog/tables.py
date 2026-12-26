@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar, Unpack, cast, get_type_hints, override
+from typing import Any, Literal, TypeVar, Unpack, cast, override
 
 from ludic.attrs import GlobalAttrs
 from ludic.base import BaseElement
@@ -14,7 +14,7 @@ from ludic.types import (
     PrimitiveChildren,
     TAttrs,
 )
-from ludic.utils import get_annotations_metadata_of_type
+from ludic.utils import get_spec_metadata
 
 from .forms import FieldMeta
 from .utils import attr_to_camel
@@ -227,12 +227,11 @@ def create_rows(
     Returns:
         tuple[TableHead, *tuple[TableRow, ...]]: list of table rows including header.
     """
-    annotations = get_type_hints(spec, include_extras=True)
-    matadata = get_annotations_metadata_of_type(annotations, ColumnMeta)
+    metadata = get_spec_metadata(spec, ColumnMeta)  # type: ignore[arg-type]
 
     id_col_name: str = "_index"
     headers = []
-    for key, col_meta in matadata.items():
+    for key, col_meta in metadata.items():
         if col_meta.identifier:
             id_col_name = key
         if not col_meta.identifier or include_id_column:
@@ -245,7 +244,7 @@ def create_rows(
         has_values = False
 
         # The cells follow the order of the headers, not the order of the row.
-        for key, meta in matadata.items():
+        for key, meta in metadata.items():
             if meta.identifier and not include_id_column:
                 continue
             if key in attrs:
