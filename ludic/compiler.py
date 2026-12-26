@@ -25,6 +25,7 @@ from typing import Any, Final
 
 from . import html as elements
 from .base import WRITERS, BaseElement, Context, _write_base_element
+from .checks import check_call
 from .elements import Blank
 from .format import Template, escape, format_html_attrs, process_template
 from .types import Safe
@@ -351,6 +352,7 @@ def _get_nested(code: CodeType) -> Iterator[CodeType]:
 class _Compiler(ast.NodeTransformer):
     def __init__(self, function: FunctionType) -> None:
         self.globals = function.__globals__
+        self.file = function.__code__.co_filename
         self.locals: set[str] = set()
         for code in (function.__code__, *_get_nested(function.__code__)):
             self.locals.update(code.co_varnames, code.co_cellvars, code.co_freevars)
@@ -410,6 +412,8 @@ class _Compiler(ast.NodeTransformer):
         An element formats the t-strings in its children after all its arguments are
         evaluated and before the next element is.
         """
+        keys = [keyword.arg for keyword in node.keywords if keyword.arg]
+        check_call(cls, keys, self.file, node.lineno, self.globals)
         slots = call.count - len(call.classes)
         args: _Arguments = []
         name = ast.unparse(node.func)

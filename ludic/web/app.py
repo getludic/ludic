@@ -16,6 +16,7 @@ from starlette.websockets import WebSocket
 
 from ludic.attrs import Attrs
 from ludic.base import BaseElement
+from ludic.checks import check_attributes
 
 from .datastructures import URLPath
 from .endpoints import Endpoint
@@ -75,6 +76,8 @@ class LudicApp(Starlette):
         lifespan: Lifespan[AppType] | None = None,
     ) -> None:
         super().__init__(debug, middleware=middleware)
+        if debug:
+            check_attributes()
 
         for key, value in (exception_handlers or {}).items():
             self.add_exception_handler(key, value)

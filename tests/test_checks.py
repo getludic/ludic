@@ -1,0 +1,337 @@
+"""Tests of the warnings about unknown attributes."""
+
+import subprocess
+import sys
+import warnings
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, NotRequired, TypeVar, Unpack, override
+
+import pytest
+from typing_extensions import TypedDict
+
+import ludic.html as h
+from ludic import Attrs, Block, Component, ComponentStrict, GlobalAttrs, compiled
+from ludic.base import BaseElement
+from ludic.catalog.buttons import ButtonPrimary
+from ludic.checks import UnknownAttributeWarning, _get_known, check_attributes
+from ludic.elements import Element
+from ludic.types import AnyChildren, TAttrs
+from ludic.web import LudicApp
+
+
+class BadgeAttrs(Attrs):
+    state: str
+    since: NotRequired[str]
+
+
+class Badge(Component[AnyChildren, BadgeAttrs]):
+    @override
+    def render(self) -> h.span:
+        return h.span(self.attrs["state"], title=self.attrs.get("since", ""))
+
+
+class CardAttrs(GlobalAttrs, total=False):
+    tone: str
+
+
+class Card(Component[AnyChildren, CardAttrs]):
+    @override
+    def render(self) -> h.div:
+        return h.div(*self.children, **self.attrs)  # type: ignore[misc]
+
+
+class HandWritten(Component[AnyChildren, BadgeAttrs]):
+    def __init__(self, *children: AnyChildren, **attrs: Unpack[CardAttrs]) -> None:
+        super().__init__(*children, state="late", internal=1, **attrs)
+
+    @override
+    def render(self) -> h.span:
+        return h.span(self.attrs["state"])
+
+
+class Nested(Component[AnyChildren, BadgeAttrs]):
+    def __init__(self) -> None:
+        super().__init__(mistakes.div(clas="x"), state="late")
+
+    @override
+    def render(self) -> h.p:
+        return h.p(*self.children)
+
+
+class Base(Component[AnyChildren, TAttrs]):
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+class Indirect(Base[BadgeAttrs]):
+    pass
+
+
+T = TypeVar("T", bound=AnyChildren)
+
+
+class Swapped(Component[T, TAttrs]):
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+class Two(Swapped[str, BadgeAttrs]):
+    pass
+
+
+class First[A: Attrs, B: AnyChildren](Component[B, A]):
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+class FirstBadge(First[BadgeAttrs, str]):
+    pass
+
+
+class Strict(ComponentStrict[str, int, BadgeAttrs]):
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+@pytest.fixture(autouse=True)
+def checks() -> Iterator[None]:
+    was_enabled = BaseElement._init_element.__name__ == "_init_checked"
+    check_attributes()
+    yield
+    check_attributes(was_enabled)
+
+
+def get_messages(function: Callable[[], object]) -> list[str]:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("default")
+        function()
+    assert all(item.category is UnknownAttributeWarning for item in caught)
+    assert all(item.filename == __file__ for item in caught)
+    return [str(item.message) for item in caught]
+
+
+def test_place_of_the_mistake() -> None:
+    line = sys._getframe().f_lineno + 2
+    with pytest.warns(UnknownAttributeWarning) as caught:
+        Badge(state="late", sicne="now")  # type: ignore[call-arg]
+    assert (caught[0].filename, caught[0].lineno) == (__file__, line)
+    assert str(caught[0].message) == (
+        "Badge got an unknown attribute 'sicne'. Did you mean 'since'?"
+    )
+
+
+mistakes: Any = h  # Type checkers would report the mistakes
+this: Any = sys.modules[__name__]
+any_badge: Any = Badge
+any_card: Any = Card
+
+
+@pytest.mark.parametrize(
+    ("create", "name", "match"),
+    [
+        (lambda: mistakes.div(clas="x"), "clas", "class_"),
+        (lambda: mistakes.div(cls="x"), "cls", "class_"),
+        (lambda: mistakes.div(clases=["x"]), "clases", "classes"),
+        (lambda: mistakes.button(hx_pst="/"), "hx_pst", "hx_post"),
+        (lambda: mistakes.a(herf="/"), "herf", "href"),
+        (lambda: any_badge(state="x", colour="y"), "colour", None),
+        (lambda: any_badge(state="x", id="y"), "id", None),
+        (lambda: any_card(tnoe="x"), "tnoe", "tone"),
+        (lambda: any_card(colour="x"), "colour", None),
+        (lambda: any_card(tones="x", **{}), "tones", "tone"),
+        (lambda: this.Indirect(state="x", sinc="y"), "sinc", "since"),
+        (lambda: this.Two(state="x", sinc="y"), "sinc", "since"),
+        (lambda: this.FirstBadge(state="x", sinc="y"), "sinc", "since"),
+        (lambda: this.Strict("a", 1, state="x", sinc="y"), "sinc", "since"),
+        (lambda: this.HandWritten(tine="x"), "tine", "tone"),
+        (lambda: Nested(), "clas", "class_"),
+        (lambda: mistakes.p(t"Hi {mistakes.b('x', titel='y')}"), "titel", "title"),
+    ],
+)
+def test_mistakes(create: Callable[[], object], name: str, match: str | None) -> None:
+    (message,) = get_messages(create)
+    assert f"got an unknown attribute {name!r}." in message
+    assert message.endswith(f" Did you mean {match!r}?" if match else ".")
+
+
+class ViewerAttrs(Attrs):
+    url: str
+
+
+class Viewer(Element[AnyChildren, ViewerAttrs]):
+    html_name = "model-viewer"
+
+
+class Untyped(Component[Any, Any]):
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+class AnyInit(Component[AnyChildren, BadgeAttrs]):
+    def __init__(self, *children: Any, **attrs: Any) -> None:
+        super().__init__(*children, **attrs)
+
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+class Annotated(Component[AnyChildren, BadgeAttrs]):
+    attrs: Any
+
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+typed_dict: Any = TypedDict
+OpenAttrs: Any = typed_dict("OpenAttrs", {"state": str}, extra_items=str)
+
+
+class ChildOfOpenAttrs(OpenAttrs):
+    pass
+
+
+class Open(Component[AnyChildren, ChildOfOpenAttrs]):  # ty: ignore[invalid-type-arguments]
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+class Unresolved(Component[AnyChildren, BadgeAttrs]):
+    def __init__(self, **attrs: Unpack[Missing]) -> None:  # type: ignore # noqa: F821
+        super().__init__(**attrs)
+
+    @override
+    def render(self) -> h.b:
+        return h.b()
+
+
+DATA: dict[str, Any] = {"state": "x", "active": True}
+
+
+class Outer(Component[AnyChildren, BadgeAttrs]):
+    @override
+    def render(self) -> BaseElement:
+        assert self.attrs.get("sicne")
+        return h.div(any_badge(**self.attrs), any_card(**self.attrs))
+
+
+@pytest.mark.parametrize(
+    "create",
+    [
+        lambda: mistakes.div(data_x=1, aria_foo="x", hx_on_click="x", x_on="y", _="z"),
+        lambda: mistakes.div(attrs={"clas": "x"}, dataset={"clas": "x"}),
+        lambda: mistakes.a(h="x", hr="y"),
+        lambda: mistakes.div(foo="x", itemprop="y", hx_vars="z", onclick="w"),
+        lambda: mistakes.label(**{"for": "x", "class": "y", "hx-get": "/"}),
+        lambda: mistakes.svg(viewBox="0 0 1 1"),
+        lambda: any_card(href="/", hx_status="x", onplay="y", itemprop="z", _="w"),
+        lambda: this.Viewer(url="/", ulr="/"),
+        lambda: this.Untyped(foo=1),
+        lambda: this.AnyInit(state="x", sicne="y"),
+        lambda: this.Annotated(state="x", sicne="y"),
+        lambda: this.Open(state="x", sicne="y"),
+        lambda: this.Unresolved(state="x", sicne="y"),
+        lambda: Badge(**DATA),
+        lambda: ButtonPrimary("x", hx_get="/").to_html(),
+    ],
+)
+def test_what_can_be_right(create: Callable[[], object]) -> None:
+    assert get_messages(create) == []
+
+
+def test_attributes_passed_on_are_reported_once() -> None:
+    def render() -> str:
+        outer: Any = Outer
+        return str(outer(state="x", sicne="y").to_html())
+
+    (message,) = get_messages(render)
+    assert message.startswith("Outer got")
+
+
+def test_every_element_and_catalog_component_is_known() -> None:
+    for name in dir(h):
+        cls = getattr(h, name)
+        if isinstance(cls, type) and issubclass(cls, BaseElement) and cls.html_name:
+            assert _get_known(cls) is not None, name
+    assert "class_" in (_get_known(Block) or ())
+    assert "class_" in (_get_known(ButtonPrimary) or ())
+
+
+def test_loop_and_threads() -> None:
+    def create(index: int) -> object:
+        return mistakes.div(clas=index)
+
+    def run() -> None:
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(create, range(1000)))
+
+    assert len(get_messages(run)) == 1
+
+
+def test_error() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UnknownAttributeWarning)
+        for _ in range(2):
+            with pytest.raises(UnknownAttributeWarning, match="'clas'"):
+                mistakes.div(clas="x")
+
+
+def test_compiled() -> None:
+    def row(name: str) -> h.tr:
+        return h.tr(
+            h.td(name),
+            h.td("x", clas="y"),  # type: ignore[call-arg]
+        )
+
+    line = row.__code__.co_firstlineno + 3
+    # The mistake waits until the checks are turned on.
+    check_attributes(False)
+    assert get_messages(lambda: compiled(row)("a").to_html()) == []
+    with pytest.warns(UnknownAttributeWarning, match="td .* 'class_'") as caught:
+        check_attributes()
+    assert [(item.filename, item.lineno) for item in caught] == [(__file__, line)]
+    assert get_messages(lambda: [row(str(i)).to_html() for i in range(9)]) == []
+
+
+def test_compiled_when_the_checks_are_on() -> None:
+    def row(name: str) -> h.tr:
+        return h.tr(h.td(name, clas="y"), h.td("x"))  # type: ignore[call-arg]
+
+    assert len(get_messages(lambda: compiled(row))) == 1
+
+
+def test_html_is_the_same_and_off_changes_nothing() -> None:
+    def render() -> str:
+        return str(mistakes.div(any_card("x", clas="y"), clas="z").to_html())
+
+    with pytest.warns(UnknownAttributeWarning):
+        expected = render()
+    check_attributes(False)
+    assert BaseElement._init_element.__module__ == "ludic.base"
+    assert get_messages(lambda: render() == expected or pytest.fail()) == []
+
+
+def test_ludic_app() -> None:
+    check_attributes(False)
+    LudicApp()
+    assert get_messages(lambda: mistakes.div(clas="x")) == []
+    LudicApp(debug=True)
+    assert len(get_messages(lambda: mistakes.div(clas="x"))) == 1
+
+
+@pytest.mark.parametrize("options", [[], ["-X", "dev"]])
+def test_development_mode(options: list[str]) -> None:
+    code = "from ludic.html import div; print(div(clas='x').to_html())"
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, *options, "-c", code], capture_output=True, text=True
+    )
+    assert result.stdout == '<div clas="x"></div>\n'
+    assert ("UnknownAttributeWarning" in result.stderr) is bool(options)
