@@ -1,0 +1,29 @@
+import pytest
+
+from benchmarks.__main__ import CASES as CASE_NAMES
+from benchmarks.__main__ import normalize
+from benchmarks.check_output import random_outputs
+from benchmarks.ludic_cases import CASES
+
+
+def test_case_names() -> None:
+    assert tuple(CASES) == CASE_NAMES
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_cases_render_the_same_page_every_time(name: str) -> None:
+    html = CASES[name]().to_html()
+    assert html == CASES[name]().to_html()
+    assert len(normalize(html)) > 10
+
+
+def test_normalize_ignores_only_the_syntax() -> None:
+    expected = normalize('<p class="a" id="b">x &amp; y</p> <input required>')
+    assert normalize('<p id=b class=a>x & y</p>\n<input required=""/>') == expected
+    assert normalize('<p id="b" class="a">x y</p><input required>') != expected
+    assert normalize('<p id="b">x &amp; y</p><input required>') != expected
+
+
+@pytest.mark.filterwarnings("ignore:The hrgroup element")
+def test_random_trees_are_reproducible() -> None:
+    assert list(random_outputs(50)) == list(random_outputs(50))

@@ -107,6 +107,10 @@ Thin Starlette wrapper: `LudicApp`, `routing`, `endpoints` (the attributes of an
 
 Each file is a runnable htmx pattern (click-to-edit, infinite scroll, lazy loading, FastAPI integration, ...). `tests/test_examples.py` imports and exercises these, so breaking an example breaks CI.
 
+### Benchmarks (`benchmarks/`)
+
+`python -m benchmarks` compares rendering with other libraries or, with `--baseline`, with another version of Ludic. After every change of the rendering, run `python -m benchmarks.check_output <checkout of main>`, which checks that both versions render the same HTML. See `benchmarks/README.md`.
+
 ## Conventions worth knowing
 
 - Ruff config in `pyproject.toml` selects bandit (`S`), bugbear (`B`), pyupgrade (`UP`), pydocstyle D2, and complexity (`C901`); target is `py314`. `ludic` is treated as first-party and `examples` as third-party for isort.
