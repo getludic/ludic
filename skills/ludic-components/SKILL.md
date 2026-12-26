@@ -509,6 +509,8 @@ Greeting("Welcome to Ludic.", name="Ada").to_html()
 
 ## Check your work
 
+While you run the code, use `LudicApp(debug=True)` or `python -X dev` (not in Ludic 1.4 and older): a misspelled or renamed attribute gives an `UnknownAttributeWarning` with its file and line. It finds less than mypy.
+
 Run mypy with the Ludic plugin after writing or changing components, and fix what it reports before you finish:
 
 ```toml

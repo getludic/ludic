@@ -126,7 +126,8 @@ testpaths = "tests"
 norecursedirs = ".git docs .pytest_cache .mypy_cache .ruff_cache"
 filterwarnings = [
     "ignore:The \\'app\\' shortcut is now deprecated. Use the explicit style \\'transport=WSGITransport\\(app=\\.\\.\\.\\)\\' instead\\.",
-    "ignore: You need to install typeguard"
+    "ignore: You need to install typeguard",
+    "error:.* got an unknown attribute:UserWarning",
 ]
 
 [tool.coverage.run]

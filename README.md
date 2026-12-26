@@ -148,6 +148,14 @@ plugins = ["ludic.mypy_plugin"]
 
 pyright and ty work without configuration but report less. See [what each type checker reports](https://getludic.dev/docs/#type-checking) and how to make them check more.
 
+During development, Ludic also warns when your code runs with an attribute that an element or a component does not have:
+
+```
+app.py:12: UnknownAttributeWarning: Badge got an unknown attribute 'sicne'. Did you mean 'since'?
+```
+
+`LudicApp(debug=True)` turns it on. Without it, for example in FastAPI, Django and tests, use the development mode of Python, `python -X dev` or `PYTHONDEVMODE=1`, or call `ludic.checks.check_attributes()`. In production it is off and costs nothing. It is not a replacement for mypy: `div(foo="x")` can be valid, so in HTML elements it finds only names with one wrong letter, and it does not check data unpacked with `**`. To make your tests fail, add `"error::ludic.checks.UnknownAttributeWarning"` to `filterwarnings` of pytest.
+
 ## Use It With Your Framework
 
 **[Starlette](https://getludic.dev/docs/web-framework)**: `LudicApp` from the example above is a thin wrapper around Starlette. It adds typed form parsing and class-based endpoints.

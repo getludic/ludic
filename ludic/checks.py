@@ -1,0 +1,215 @@
+"""Warnings about unknown attributes during development, see ``check_attributes``.
+
+It replaces the method that every element calls when it is created, so it costs nothing
+when it is off.
+"""
+
+import sys
+import warnings
+from annotationlib import Format, get_annotations
+from collections.abc import Iterable, Iterator, Mapping
+from functools import cache
+from inspect import getfullargspec
+from types import FrameType, get_original_bases
+from typing import Any, Final, TypeVar, Unpack, get_args, get_origin, get_type_hints
+
+from typing_extensions import is_typeddict
+
+from .base import BaseElement
+from .elements import Element, ElementStrict
+from .format import _load_attrs_names, _to_attr_name
+
+_init_element: Final = BaseElement._init_element
+_ROOTS: Final = (BaseElement, Element, ElementStrict)
+_CLASS_NAMES: Final = ("cls", "classname", "class-name")  # In other libraries
+_FREE_PREFIXES: Final = ("data-", "aria-", "hx-on", "x-")
+_LIBRARY_PREFIXES: Final = tuple("hx- loading- on path- sse- up- v- ws-".split())
+# Valid names of HTML, SVG and htmx that are not in ``ludic.attrs``.
+_VALID_NAMES: Final = frozenset(
+    "about attributionsrc autocapitalize autocorrect datatype dur elementtiming "
+    "exportparts headingoffset headingreset hx-vars inlist interestfor is itemid "
+    "itemprop itemref itemscope itemtype nonce part prefix remove-me resource rev "
+    "typeof virtualkeyboardpolicy vocab writingsuggestions".split()
+)
+# Mistakes in the functions that were compiled before the checks were turned on.
+_pending: Final[list[tuple[list[str], str, int, dict[str, Any]]]] = []
+
+
+class UnknownAttributeWarning(UserWarning):
+    """An element or a component got an attribute that it does not have."""
+
+
+def _get_specs(cls: Any, args: tuple[Any, ...] = ()) -> Iterator[Any]:
+    """Get the types of attributes that the class gives to its generic bases."""
+    params: tuple[Any, ...] = getattr(cls, "__parameters__", ())
+    for base in get_original_bases(cls):
+        origin = get_origin(base) or base
+        if origin is BaseElement or not issubclass(origin, BaseElement):
+            continue
+        base_args = get_args(base)
+        is_root = origin in _ROOTS
+        for spec in base_args[-1:] if is_root else _get_specs(origin, base_args):
+            if isinstance(spec, TypeVar) and args:
+                # Only the last one has a known position next to a TypeVarTuple.
+                if spec is params[-1]:
+                    spec = args[-1]
+                elif len(args) == len(params):
+                    spec = args[params.index(spec)]
+            yield spec
+
+
+def _get_own_specs(cls: type) -> Iterator[Any]:
+    """Get the types of attributes in annotations and in ``__init__``."""
+    for base in cls.__mro__:
+        if base in _ROOTS or not issubclass(base, BaseElement):
+            continue
+        annotations = get_annotations(base, format=Format.FORWARDREF)
+        if "attrs" in annotations:
+            yield annotations["attrs"]
+        init = vars(base).get("__init__")
+        if init and (name := getfullargspec(init).varkw):
+            hint = get_type_hints(init).get(name)
+            yield get_args(hint)[0] if get_origin(hint) is Unpack else None
+
+
+def _is_closed(spec: Any) -> bool:
+    """Check if it is a ``TypedDict`` that does not take any other keys."""
+    extra = repr(getattr(spec, "__extra_items__", None))
+    bases = get_original_bases(spec) if is_typeddict(spec) else [None]
+    return extra.endswith(("None", "NoExtraItems")) and all(
+        _is_closed(base) for base in bases if base is None or is_typeddict(base)
+    )
+
+
+@cache
+def _get_known(cls: type[BaseElement]) -> frozenset[str] | None:
+    """Get the names of the attributes or None if they are not known for sure."""
+    if "-" in (cls.html_name or ""):
+        return None  # Custom elements can have any attributes
+    try:
+        specs = [*_get_specs(cls), *_get_own_specs(cls)]
+        specs = [get_origin(spec) or spec for spec in specs]
+        if not specs or not all(is_typeddict(s) and _is_closed(s) for s in specs):
+            return None
+    except Exception:  # For example a name imported only for type checking
+        return None
+    return frozenset(
+        key
+        for spec in specs
+        for key in {*spec.__required_keys__, *spec.__optional_keys__}
+    )
+
+
+def _get_html_name(key: str) -> str:
+    return (_load_attrs_names().get(key) or _to_attr_name(key)).lower()
+
+
+def _is_typo(name: str, other: str) -> bool:
+    """Check if one letter is missing, added, changed or swapped with the next one."""
+    if max(len(name), len(other)) < 3 or min(len(name), len(other)) < 2:
+        return False
+    while name and other and name[0] == other[0]:
+        name, other = name[1:], other[1:]
+    while name and other and name[-1] == other[-1]:
+        name, other = name[:-1], other[:-1]
+    return max(len(name), len(other)) == 1 or (len(name) == 2 and name == other[::-1])
+
+
+@cache
+def _get_message(cls: type[BaseElement], key: str) -> str | None:
+    """Get the message about an attribute or None if it can be right."""
+    known = _get_known(cls)
+    if known is None or key in known or key in ("attrs", "dataset"):
+        return None
+    name = _get_html_name(key)
+    names = {_get_html_name(item): item for item in sorted(known, reverse=True)}
+    if not name or name in {*names, *_VALID_NAMES} or name.startswith(_FREE_PREFIXES):
+        return None
+
+    similar = [item for item in sorted(known) if _is_typo(key, item)]
+    similar += [names[item] for item in sorted(names) if _is_typo(name, item)]
+    match = next(iter(similar), None)
+    if name in _CLASS_NAMES and "class_" in known:
+        match = "class_"
+    if not match:
+        # HTML has more attributes, and components often pass them on to an element.
+        if (
+            not cls._is_component
+            or "class_" in known
+            and (
+                name in _load_attrs_names().values()
+                or name.startswith(_LIBRARY_PREFIXES)
+            )
+        ):
+            return None
+        from difflib import get_close_matches  # Slow to import and rarely needed
+
+        match = next(iter(get_close_matches(key, known, 1, 0.7)), None)
+    hint = f" Did you mean {match!r}?" if match else ""
+    return f"{cls.__name__} got an unknown attribute {key!r}.{hint}"
+
+
+def _get_messages(cls: type[BaseElement], keys: Iterable[str]) -> list[str]:
+    return [message for key in keys if (message := _get_message(cls, key))]
+
+
+def _warn(messages: list[str], file: str, line: int, scope: dict[str, Any]) -> None:
+    # Python uses the registry to show the same warning only once for each line.
+    registry = scope.setdefault("__warningregistry__", {})
+    name = scope.get("__name__")
+    for text in messages:
+        warnings.warn_explicit(
+            text, UnknownAttributeWarning, file, line, name, registry
+        )
+
+
+def check_call(
+    cls: type[BaseElement], keys: Iterable[str], file: str, line: int, scope: Any
+) -> None:
+    """Check a call in the source of a compiled function, which does not run it."""
+    if messages := _get_messages(cls, keys):
+        if BaseElement._init_element is _init_element:
+            _pending.append((messages, file, line, scope))
+        else:
+            _warn(messages, file, line, scope)
+
+
+def _init_checked(
+    self: BaseElement, children: tuple[Any, ...], attrs: Mapping[str, Any]
+) -> None:
+    known = _get_known(type(self))
+    if known is not None and not attrs.keys() <= known:
+        _check(self, attrs, sys._getframe(1))
+    _init_element(self, children, attrs)
+
+
+def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> None:
+    while frame and frame.f_code.co_name == "__init__":
+        if frame.f_locals.get(frame.f_code.co_varnames[0]) is not self:
+            break
+        frame = frame.f_back
+    # Ludic only passes on attributes, which were checked when it got them.
+    if not frame or frame.f_globals.get("__name__", "").startswith("ludic."):
+        return
+    code, owner = frame.f_code, frame.f_locals.get("self")
+    # The attributes are not there yet if the owner is just being created.
+    passed_on = getattr(owner, "attrs", ()) if isinstance(owner, BaseElement) else ()
+    # Data unpacked with ** can have more keys than needed, so only the names written
+    # in the function count. Python keeps the names of keywords in a tuple.
+    written = {*code.co_consts}.union(*(c for c in code.co_consts if type(c) is tuple))
+    keys = [key for key in attrs if key in written and key not in passed_on]
+    if messages := _get_messages(type(self), keys):
+        _warn(messages, code.co_filename, frame.f_lineno, frame.f_globals)
+
+
+def check_attributes(enabled: bool = True) -> None:
+    """Warn about unknown attributes of elements and components during development.
+
+    ``LudicApp(debug=True)`` and the development mode of Python (``python -X dev`` or
+    ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the same
+    elsewhere, for example in the settings of Django if ``DEBUG`` is on.
+    """
+    method = _init_checked if enabled else _init_element
+    BaseElement._init_element = method  # type: ignore[method-assign]
+    while enabled and _pending:
+        _warn(*_pending.pop(0))
