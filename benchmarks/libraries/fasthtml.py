@@ -193,6 +193,7 @@ CASES: dict[str, Case] = {
     "fragment": (fragment, render),
     "form": (form, render),
     "table": (table, render),
+    "cards": (catalog, render),
     "catalog": (catalog, render),
     "text": (text, render),
     "page": (page, render),

@@ -18,10 +18,14 @@ from ludic.html import (
     b,
     body,
     button,
+    dd,
     div,
+    dl,
+    dt,
     em,
     form,
     h1,
+    h3,
     head,
     html,
     input,
@@ -29,6 +33,7 @@ from ludic.html import (
     option,
     p,
     select,
+    span,
     table,
     tbody,
     td,
@@ -133,6 +138,49 @@ def table_1000() -> BaseElement:
     )
 
 
+def cards() -> BaseElement:
+    """The same page as ``catalog`` with elements instead of components."""
+    return div(
+        h1("Projects"),
+        div(
+            *(
+                div(
+                    h3(card["title"]),
+                    p(card["text"], a("Read more", href=card["url"])),
+                    div(
+                        div(
+                            div(
+                                dl(
+                                    dt("Owner"),
+                                    dd(card["owner"]),
+                                    dt("Open Tasks"),
+                                    dd(card["tasks"]),
+                                ),
+                                span(
+                                    button(
+                                        "Join",
+                                        hx_post=card["url"],
+                                        class_="btn primary",
+                                    ),
+                                    a("Detail", href=card["url"], class_="btn"),
+                                    class_="cluster",
+                                ),
+                                class_="stack",
+                            ),
+                            class_="box",
+                        ),
+                        class_="box",
+                    ),
+                    class_="card",
+                )
+                for card in CARDS
+            ),
+            class_="grid",
+        ),
+        class_="stack",
+    )
+
+
 def catalog() -> BaseElement:
     return Stack(
         H1("Projects"),
@@ -189,6 +237,7 @@ CASES: dict[str, Callable[[], BaseElement]] = {
     "fragment": fragment,
     "form": form_page,
     "table": table_1000,
+    "cards": cards,
     "catalog": catalog,
     "text": text,
     "page": styled_page,

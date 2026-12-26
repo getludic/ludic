@@ -456,6 +456,29 @@ What the fields change:
 
 The [Themes page](https://getludic.dev/docs/themes.md) describes every setting.
 
+## Compiling functions that render many times
+
+`compiled` (not in Ludic 1.4 and older) makes functions built from `ludic.html` elements faster, for example a table with 1,000 rows from 6.0 to 1.1 ms. The HTML stays the same. Use it for module-level functions that render many times, such as table rows. Components, including the catalog, do not get faster inside, and `render()` of a component with `classes` gets slower.
+
+```python
+from ludic import compiled
+from ludic.html import b, button, table, td, tr
+
+
+@compiled
+def PersonRow(id: int, name: str) -> tr:
+    return tr(
+        td(b("Name: "), name),
+        td(button("Delete", hx_delete=f"/people/{id}")),
+        id=f"person-{id}",
+    )
+
+
+table(*(PersonRow(id, name) for id, name in [(1, "Ada"), (2, "<Bob>")]))
+```
+
+A warning tells when nothing was compiled and why. `PersonRow.__skipped__` lists the elements that were left out, for example because of `**attrs`.
+
 ## A complete worked example
 
 ```python

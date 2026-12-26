@@ -16,6 +16,7 @@ from ludic.catalog.layouts import Stack
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead
 from ludic.catalog.typography import Link
+from ludic.compiler import compiled
 from ludic.components import Component
 from ludic.html import (
     a,
@@ -37,8 +38,10 @@ from ludic.html import (
     script,
     selectedcontent,
     slot,
+    td,
     textarea,
     title,
+    tr,
     ul,
 )
 from ludic.types import AnyChildren
@@ -192,3 +195,22 @@ def local() -> None:
 
 def heading_level(card: Card) -> str:
     return card.attrs["level"]  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
+
+
+# Compiled functions
+@compiled
+def PersonRow(id: int, *, name: str) -> tr:
+    return tr(td(name, id))
+
+
+PersonRow("1", name="Joe")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+PersonRow(1, name=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+PersonRow(1, nam="Joe")  # type: ignore[call-arg]  # ty: ignore[missing-argument, unknown-argument]
+PersonRow(1)  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+print(PersonRow(1, name="Joe").nope)  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+img(PersonRow(1, name="Joe"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+
+@compiled  # type: ignore[type-var]  # ty: ignore[invalid-argument-type]
+def text(name: str) -> str:
+    return name

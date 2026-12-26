@@ -8,6 +8,7 @@ import statistics
 import subprocess
 import sys
 import tracemalloc
+import warnings
 from collections.abc import Callable, Iterable
 from html.parser import HTMLParser
 from importlib import import_module
@@ -17,7 +18,7 @@ from typing import Any
 
 ROOT = Path(__file__).parent.parent
 LIBRARIES = ("handwritten", "jinja2", "minijinja", "simple_html", "htpy", "fasthtml")
-CASES = ("fragment", "form", "table", "catalog", "text", "page")
+CASES = ("fragment", "form", "table", "cards", "catalog", "text", "page")
 PHASES = ("build", "render", "total")
 MIN_SAMPLE_NS = 1_000_000
 
@@ -67,10 +68,28 @@ def _to_html(element: Any) -> str:
     return html
 
 
+def compile_cases(cases: dict[str, Any]) -> dict[str, float]:
+    """Compile the functions in place and get the time in milliseconds for each."""
+    compiled = import_module("ludic").compiled
+    # The first attribute loads the names of all attributes, also without the decorator.
+    import_module("ludic.html").div(id="a").to_html()
+    times = {}
+    with warnings.catch_warnings():
+        # Pages made only of the components in the catalog cannot be compiled.
+        warnings.simplefilter("ignore")
+        for name, build in cases.items():
+            start = perf_counter_ns()
+            compiled(build)
+            times[name] = (perf_counter_ns() - start) / 1_000_000
+    return times
+
+
 def load_cases(variant: str) -> dict[str, Any]:
     """Get the cases of Ludic or another library as pairs (build, render)."""
-    if variant in ("ludic", "baseline"):
+    if variant in ("ludic", "compiled", "baseline"):
         elements = import_module("benchmarks.ludic_cases").CASES
+        if variant == "compiled":
+            compile_cases(elements)
         return {name: (build, _to_html) for name, build in elements.items()}
     if variant in ("jinja2", "minijinja"):
         templates = import_module("benchmarks.libraries.templates")
@@ -170,7 +189,7 @@ def check_same_content(results: dict[str, Any]) -> None:
         nodes = normalize(expected["html"])
         for variant, cases in results.items():
             html = cases[name]["html"]
-            if variant == "baseline":
+            if variant in ("compiled", "baseline"):
                 same = html == expected["html"]
             else:
                 same = normalize(html) == nodes
@@ -229,7 +248,8 @@ def main() -> None:
         run_worker(args.worker, args.cases, int(args.budget * 1_000_000))
         return
 
-    variants = ["ludic", *(["baseline"] if args.baseline else []), *args.libraries]
+    baseline = ["baseline"] if args.baseline else []
+    variants = ["ludic", "compiled", *baseline, *args.libraries]
     samples: dict[str, Samples] = {}
     memory: dict[str, Any] = {}
     for _ in range(args.rounds):
@@ -250,6 +270,10 @@ def main() -> None:
                 memory.setdefault(variant, {})[name] = case["memory"]
 
     print_report(samples, memory)
+    elements = import_module("benchmarks.ludic_cases").CASES
+    times = compile_cases({name: elements[name] for name in args.cases})
+    print("\nThe decorator takes when the program starts:")
+    print(", ".join(f"{name} {time:.1f} ms" for name, time in times.items()))
     if missing := [variant for variant in variants if variant not in samples]:
         print(f"\nNot installed: {', '.join(missing)}")
 

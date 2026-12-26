@@ -75,6 +75,7 @@ the article</a> for more.</p>
 <a href="/login">Sign in</a></div></body></html>
 """,
 }
+TEMPLATES["cards.html"] = TEMPLATES["catalog.html"]
 
 
 def _get_cases(get_render: Callable[[str], Callable[[Any], str]]) -> dict[str, Case]:
@@ -88,6 +89,7 @@ def _get_cases(get_render: Callable[[str], Callable[[Any], str]]) -> dict[str, C
         "fragment": lambda: {"person": PEOPLE[9]},
         "form": lambda: {"fields": FIELDS, "countries": COUNTRIES, "note": NOTE},
         "table": lambda: {"people": PEOPLE},
+        "cards": lambda: {"cards": CARDS},
         "catalog": lambda: {"cards": CARDS},
         "text": lambda: {"paragraphs": PARAGRAPHS, "lorem": LOREM},
         "page": lambda: page,
