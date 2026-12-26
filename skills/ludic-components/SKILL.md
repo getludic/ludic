@@ -141,7 +141,7 @@ A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.t
 
 ### Attributes and styles from a helper or a variable
 
-Give attributes that you unpack with `**` a type from `ludic.attrs`, also as the return type of a function. With `dict[str, str]`, type checkers compare the value with every attribute of the element, so one `**` gives dozens of errors. With `dict[str, Any]`, they check nothing.
+Give attributes that you unpack with `**` a type from `ludic.attrs`, also as the return type of a function. A `dict[str, str]` is an error, because its values do not fit all attributes. ty and Ludic 1.4 or older report it dozens of times. A `dict[str, Any]` is not checked.
 
 ```python
 from typing import Unpack
