@@ -221,7 +221,7 @@ class WithSidebar(ComponentStrict[AnyChildren, AnyChildren, GlobalAttrs]):
     def __init__(
         self, *children: *tuple[AnyChildren, AnyChildren], **attrs: Unpack[GlobalAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:

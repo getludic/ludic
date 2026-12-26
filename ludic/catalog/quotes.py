@@ -49,7 +49,7 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
     )
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[QuoteAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:

@@ -1,36 +1,158 @@
 from abc import ABCMeta
-from collections.abc import Iterator, Mapping, Sequence
-from typing import Any, ClassVar
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from typing import Any, ClassVar, Final
 
-from .format import Template, format_attrs, format_element, process_template
+from .format import (
+    Template,
+    escape,
+    format_attrs,
+    format_element,
+    format_html_attrs,
+    process_template,
+)
+
+type Context = Mapping[str, Any] | None
+type Writer = Callable[[Any, list[str], Context], None]
+
+WRITERS: Final[dict[Any, Writer]] = {}
+"""Functions that write an element to a list of strings, by its method ``to_html``.
+
+Joining one list at the end is faster than joining the HTML of every element again in
+each of its parents. The key is the method and not the class, so an element with its own
+``to_html`` has no writer and the method is called.
+"""
+
+
+def write_element(element: BaseElement, out: list[str], context: Context) -> None:
+    """Write the HTML of an element, which inherits the context, to the list."""
+    if writer := WRITERS.get(type(element).to_html):
+        writer(element, out, context)
+    else:
+        if context:
+            element.context.update(context)
+        out.append(element.to_html())
+
+
+def write_children(element: BaseElement, out: list[str], context: Context) -> None:
+    """Write the HTML of the children of an element to the list.
+
+    Args:
+        element: The element to write the children of.
+        out: The list to write to.
+        context: The context of the parent, which the element inherits.
+    """
+    if context:
+        element.context.update(context)
+    context = element._own_context
+
+    for child in element.children:
+        cls = type(child)
+        if cls is str:  # The most common type, so it goes first
+            out.append(escape(child))
+        elif writer := WRITERS.get(getattr(cls, "to_html", None)):
+            writer(child, out, context)
+        elif cls is int:
+            out.append(str(child))
+        else:
+            if context and isinstance(child, BaseElement):
+                child.context.update(context)
+            out.append(format_element(child))
+
+
+def _write_base_element(element: BaseElement, out: list[str], context: Context) -> None:
+    if element.html_header:
+        out.append(f"{element.html_header}\n")
+
+    name = element.html_name
+    children = element.children
+    text: str | None = None
+    if not children:
+        text = ""
+    elif len(children) == 1 and type(children[0]) is str:
+        # Nothing in the element can use the context, so it is not inherited.
+        text = escape(children[0])
+
+    # The children go before the attributes, because rendering them can change those:
+    # a list of classes can be shared with a component inside. The start tag is filled
+    # in later.
+    start = len(out)
+    if text is None:
+        out.append("")
+        write_children(element, out, context)
+
+    if element.attrs:
+        tag = f"<{name} {element._format_attributes(is_html=True)}>"
+    else:
+        tag = f"<{name}>"
+
+    if element.void_element:
+        out[start:] = [tag]
+    elif text is None:
+        out[start] = tag
+        out.append(f"</{name}>")
+    else:
+        out.append(f"{tag}{text}</{name}>")
 
 
 class BaseElement(metaclass=ABCMeta):
     html_header: ClassVar[str | None] = None
     html_name: ClassVar[str | None] = None
     void_element: ClassVar[bool] = False
+    _is_component: ClassVar[bool] = False
 
     # Support for wrapping processed template strings in a specific element
     template_wrap_in: ClassVar[type[BaseElement] | None] = None
 
     children: Sequence[Any]
     attrs: Mapping[str, Any]
-    context: dict[str, Any]
+
+    # Most elements never need the context, so it is created when it is first used.
+    _own_context: dict[str, Any] | None = None
 
     def __init__(self, *children: Any, **attrs: Any) -> None:
-        self.context = {}
-        # Process t-string templates in children
+        self._init_element(children, attrs)
+
+    def _init_element(
+        self, children: tuple[Any, ...], attrs: Mapping[str, Any]
+    ) -> None:
+        """Initialize the element without unpacking the arguments again.
+
+        Every ``__init__`` that only passes ``*children`` and ``**attrs`` to the next
+        one copies them. The elements in Ludic call this method instead, because it
+        takes less than half of the time.
+        """
+        self.attrs = attrs
+        for child in children:
+            if type(child) is Template:
+                self.children = self._process_templates(children)
+                break
+        else:
+            self.children = children
+
+    def _process_templates(self, children: tuple[Any, ...]) -> tuple[Any, ...]:
+        """Replace the t-strings in the children with their parts."""
         processed_children: list[Any] = []
         for child in children:
-            if isinstance(child, Template):
-                # Process t-string template
+            if type(child) is Template:
                 processed_children.extend(
                     process_template(child, wrap_in=self.template_wrap_in)
                 )
             else:
                 processed_children.append(child)
-        self.children = tuple(processed_children)
-        self.attrs = attrs
+        return tuple(processed_children)
+
+    @property
+    def context(self) -> dict[str, Any]:
+        """Data passed down to all nested elements when they are rendered."""
+        context = self._own_context
+        if context is None:
+            # Threads can share an element, so this has to be atomic.
+            context = self.__dict__.setdefault("_own_context", {})
+        return context
+
+    @context.setter
+    def context(self, value: dict[str, Any]) -> None:
+        self._own_context = value
 
     def __str__(self) -> str:
         return self.to_html()
@@ -67,23 +189,17 @@ class BaseElement(metaclass=ABCMeta):
         )
 
     def _format_attributes(self, is_html: bool = False) -> str:
-        attrs: dict[str, Any] = format_attrs(
-            self.attrs, is_html=is_html, html_name=self.html_name
-        )
-        # Values are always double-quoted, so a double quote is the only character
-        # that could end the value early. Escaping it here covers every value type,
-        # including the ones marked as safe.
+        if is_html:
+            return format_html_attrs(self.attrs, self.html_name)
+        attrs = format_attrs(self.attrs, html_name=self.html_name)
         return " ".join(
-            f'{key}="{value.replace('"', "&quot;")}"' for key, value in attrs.items()
+            [f'{key}="{value.replace('"', "&quot;")}"' for key, value in attrs.items()]
         )
 
     def _format_children(self) -> str:
-        formatted = ""
-        for child in self.children:
-            if self.context and isinstance(child, BaseElement):
-                child.context.update(self.context)
-            formatted += format_element(child)
-        return formatted
+        out: list[str] = []
+        write_children(self, out, None)
+        return "".join(out)
 
     @property
     def aliased_attrs(self) -> dict[str, Any]:
@@ -142,17 +258,9 @@ class BaseElement(metaclass=ABCMeta):
 
     def to_html(self) -> str:
         """Convert an element tree to an HTML string."""
-        element_tag = f"{self.html_header}\n" if self.html_header else ""
-        children_str = self._format_children() if self.children else ""
+        out: list[str] = []
+        _write_base_element(self, out, None)
+        return "".join(out)
 
-        element_tag += f"<{self.html_name}"
-        if self.has_attributes():
-            attributes_str = self._format_attributes(is_html=True)
-            element_tag += f" {attributes_str}"
 
-        if not self.void_element:
-            element_tag += f">{children_str}</{self.html_name}>"
-        else:
-            element_tag += ">"
-
-        return element_tag
+WRITERS[BaseElement.to_html] = _write_base_element

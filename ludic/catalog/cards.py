@@ -62,7 +62,7 @@ class Card(Component[AnyChildren, CardAttrs]):
     )
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[CardAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div | a:

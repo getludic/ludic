@@ -68,7 +68,7 @@ class Button(ComponentStrict[PrimitiveChildren, ButtonAttrs]):
     def __init__(
         self, *children: *tuple[PrimitiveChildren], **attrs: Unpack[ButtonAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> button:

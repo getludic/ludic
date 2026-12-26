@@ -76,7 +76,7 @@ The library is organized around a single rendering pipeline; understanding these
 
 ### Core rendering layer (`ludic/`)
 
-- `base.py` — `BaseElement`, the metaclass-driven root of every node. Its `__init__` walks `*children`, detects t-string `Template` instances, and expands them via `process_template` from `format.py`. `to_html()` / `_format_attributes` / `_format_children` produce the final HTML string.
+- `base.py` — `BaseElement`, the metaclass-driven root of every node. Its `__init__` walks `*children`, detects t-string `Template` instances, and expands them via `process_template` from `format.py`. `to_html()` produces the final HTML string: the functions in `WRITERS` write the whole tree to one list, which is joined once. They are found by the method `to_html` of the class, so a class with its own `to_html` is always respected. An `__init__` that only passes its arguments on calls `_init_element(children, attrs)` instead of `super().__init__`, which would copy them.
 - `format.py` — t-string processing (conversions and format specs give plain escaped text, nested t-strings are flattened), attribute formatting (key aliasing, style dicts, class lists), HTML escaping, and the trusted/untrusted content boundary. Most security-relevant logic lives here.
 - `elements.py` — generic `Element` / `ElementStrict` / `Blank` wrappers used to build the typed HTML element classes.
 - `html.py` — concrete HTML element classes (`div`, `a`, `html`, `head`, `body`, ...). Element-specific child/attribute typing is declared here and enforced by mypy via the plugin.

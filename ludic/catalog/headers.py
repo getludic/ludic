@@ -32,7 +32,7 @@ class Anchor(Component[str, AnchorAttrs]):
     )
 
     def __init__(self, *children: str, **attrs: Unpack[AnchorAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> a:
@@ -83,7 +83,7 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
         *children: *tuple[h1 | h2 | h3 | h4 | str | Template],
         **attrs: Unpack[WithAnchorAttrs],
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -112,7 +112,7 @@ class H1(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> h1 | WithAnchor:
@@ -132,7 +132,7 @@ class H2(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> h2 | WithAnchor:
@@ -152,7 +152,7 @@ class H3(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> h3 | WithAnchor:
@@ -172,7 +172,7 @@ class H4(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self, *children: *tuple[str | Template], **attrs: Unpack[WithAnchorAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> h4 | WithAnchor:

@@ -15,7 +15,7 @@ class Item(Component[AnyChildren, GlobalAttrs]):
     """
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> li:
@@ -37,7 +37,7 @@ class List(Component[AnyChildren, GlobalAttrs]):
     template_wrap_in = Item
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> ul:
@@ -62,7 +62,7 @@ class NumberedList(Component[AnyChildren, OlAttrs]):
     template_wrap_in = Item
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[OlAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> ol:

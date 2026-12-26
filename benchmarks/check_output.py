@@ -250,9 +250,14 @@ def test_outputs() -> list[str]:
 
     recorders = [record(original) for original in originals]
     patch(recorders)
-    args = ("-q", "-p", "no:cacheprovider", "--ignore=tests/typing")
+    ignored = (
+        "tests/typing",
+        "tests/test_mypy_plugin.py",
+        "tests/test_rendering.py",  # It uses functions that other versions do not have
+    )
+    args = ["-q", "-p", "no:cacheprovider", *(f"--ignore={path}" for path in ignored)]
     with contextlib.redirect_stdout(sys.stderr):
-        code = pytest.main([*args, "--ignore=tests/test_mypy_plugin.py", "tests"])
+        code = pytest.main([*args, "tests"])
     return [f"The tests ended with {code!r}", *outputs]
 
 

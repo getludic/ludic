@@ -187,7 +187,7 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
 
     def __init__(self, *children: NoChildren, **attrs: Unpack[InputFieldAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -205,7 +205,7 @@ class Option(Component[AnyChildren, OptionAttrs]):
     """Represents the HTML ``option`` element."""
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[OptionAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> option:
@@ -216,7 +216,7 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
 
     def __init__(self, *children: Option, **attrs: Unpack[SelectFieldAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -274,7 +274,7 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
     def __init__(
         self, *children: NoChildren, **attrs: Unpack[ChoiceFieldAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -313,7 +313,7 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
     def __init__(
         self, *children: PrimitiveChildren, **attrs: Unpack[TextAreaFieldAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -333,7 +333,7 @@ class Form(Component[ComplexChildren, FormAttrs]):
     classes = ["form", "stack"]
 
     def __init__(self, *children: ComplexChildren, **attrs: Unpack[FormAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> form:

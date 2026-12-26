@@ -61,7 +61,7 @@ class TableRow(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     def get_value(self, index: int) -> PrimitiveChildren | None:
         if len(self.children) > index:
@@ -84,7 +84,7 @@ class TableHead(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @property
     def header(self) -> tuple[PrimitiveChildren, ...]:
@@ -167,7 +167,7 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
     def __init__(
         self, *children: *tuple[THead, *tuple[TRow, ...]], **attrs: Unpack[TableAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @property
     def header(self) -> tuple[PrimitiveChildren, ...]:

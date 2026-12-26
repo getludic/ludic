@@ -47,7 +47,7 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
     def __init__(
         self, *children: *tuple[PrimitiveChildren], **attrs: Unpack[LinkAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> a:
@@ -78,7 +78,7 @@ class Paragraph(Component[AnyChildren, GlobalAttrs]):
     """
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> p:
@@ -107,7 +107,7 @@ class Code(Component[str, GlobalAttrs]):
     )
 
     def __init__(self, *children: str, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> code:
@@ -220,7 +220,7 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
     )
 
     def __init__(self, *children: str, **attrs: Unpack[CodeBlockAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     def _get_line_number_span(self, line: str) -> str:
         return str(

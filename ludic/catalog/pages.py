@@ -124,7 +124,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     """
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlHeadAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> head:
@@ -166,7 +166,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):
     def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlBodyAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> body:
@@ -357,7 +357,7 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     def __init__(
         self, *children: *tuple[Head, Body], **attrs: Unpack[HtmlTagAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> html:
@@ -410,7 +410,7 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> button:

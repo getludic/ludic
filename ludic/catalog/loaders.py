@@ -72,7 +72,7 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
@@ -100,7 +100,7 @@ class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
     def __init__(
         self, *children: AnyChildren, **attrs: Unpack[LazyLoaderAttrs]
     ) -> None:
-        super().__init__(*children, **attrs)
+        self._init_element(children, attrs)
 
     @override
     def render(self) -> div:

@@ -1,0 +1,226 @@
+"""Tests of the fast paths of rendering, mostly that they escape what they should."""
+
+import html
+import random
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, override
+
+import pytest
+
+from ludic.attrs import GlobalAttrs
+from ludic.base import BaseElement
+from ludic.components import Blank, Block, Component
+from ludic.format import _load_attrs_names, escape, format_element
+from ludic.html import b, div, img, input, p, span
+from ludic.styles.themes import DarkTheme
+from ludic.types import AnyChildren, Safe
+
+HOSTILE = """"><script>alert('&amp;')</script>"""
+IN_TEXT = """"&gt;&lt;script&gt;alert('&amp;amp;')&lt;/script&gt;"""
+IN_ATTR = """&quot;&gt;&lt;script&gt;alert('&amp;amp;')&lt;/script&gt;"""
+
+
+class HostileInt(int):
+    @override
+    def __str__(self) -> str:
+        return HOSTILE
+
+
+class HostileStr(str):
+    """A subclass of ``str`` which is not marked as safe."""
+
+
+class HostileObject:
+    @override
+    def __str__(self) -> str:
+        return HOSTILE
+
+
+class Wrapper(Component[AnyChildren, GlobalAttrs]):
+    classes = ["wrapper"]
+
+    @override
+    def render(self) -> div:
+        return div(*self.children, **self.attrs)
+
+
+class ThemeName(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> span:
+        return span(self.theme.name)
+
+
+def test_escape_is_the_same_as_in_the_standard_library() -> None:
+    rng = random.Random(1)  # noqa: S311
+    for _ in range(2000):
+        text = "".join(rng.choices("ab&<>\"';#\0ž", k=rng.randrange(12)))
+        assert escape(text) == html.escape(text, quote=False)
+
+
+@pytest.mark.parametrize(
+    "value", [HOSTILE, HostileStr(HOSTILE), HostileInt(1), HostileObject()]
+)
+@pytest.mark.parametrize(
+    ("build", "expected"),
+    [
+        (lambda value: p(value), "<p>{}</p>"),
+        (lambda value: p(value, value), "<p>{0}{0}</p>"),
+        (lambda value: p(t"{value}"), "<p>{}</p>"),
+        (lambda value: p(b(value), "x"), "<p><b>{}</b>x</p>"),
+        (lambda value: Blank(value), "{}"),
+        (lambda value: Wrapper(value), '<div class="wrapper">{}</div>'),
+    ],
+)
+def test_children_are_escaped(
+    value: Any, build: Callable[[Any], BaseElement], expected: str
+) -> None:
+    assert build(value).to_html() == expected.format(IN_TEXT)
+
+
+@pytest.mark.parametrize(
+    "value", [HOSTILE, HostileStr(HOSTILE), HostileInt(1), HostileObject()]
+)
+@pytest.mark.parametrize(
+    ("attrs", "expected"),
+    [
+        (lambda value: {"title": value}, 'title="{}"'),
+        (lambda value: {"title": t"{value}"}, 'title="{}"'),
+        (lambda value: {"classes": [value]}, 'class="{}"'),
+        (lambda value: {"classes": [value, value]}, 'class="{0} {0}"'),
+        (lambda value: {"class_": value, "classes": ["x"]}, 'class="{} x"'),
+        (lambda value: {"style": {"color": value}}, 'style="color:{}"'),
+        (lambda value: {"title": value, "alt": ""}, 'title="{}"'),
+        (lambda value: {"not_declared": value}, 'not-declared="{}"'),
+        (lambda value: {"dataset": {"x": value}}, 'data-x="{}"'),
+        (lambda value: {"attrs": {"x_y": value}}, 'x_y="{}"'),
+    ],
+)
+def test_attributes_are_escaped(
+    value: Any, attrs: Callable[[Any], dict[str, Any]], expected: str
+) -> None:
+    expected = expected.format(IN_ATTR)
+    assert div(**attrs(value)).to_html() == f"<div {expected}></div>"
+    assert Block(**attrs(value)).to_html() == f"<div {expected}></div>"
+    assert div(b(), **attrs(value)).to_html() == f"<div {expected}><b></b></div>"
+
+
+def test_safe_attribute_cannot_end_the_value() -> None:
+    assert div(title=Safe('<b>"')).to_html() == '<div title="<b>&quot;"></div>'
+
+
+@pytest.mark.parametrize("name", ["a b", 'a"', "a>", "a=b", "a/b", "a<b", "a'"])
+@pytest.mark.parametrize("other", [{}, {"id": "x"}, {"classes": ["x"]}])
+def test_invalid_names_are_rejected(name: str, other: dict[str, Any]) -> None:
+    attrs: dict[str, Any] = {**other, name: "x"}
+    with pytest.raises(ValueError, match="Invalid character"):
+        div(**attrs).to_html()
+
+
+def test_empty_values() -> None:
+    assert img(src="x", alt="").to_html() == '<img src="x" alt="">'
+    assert div(id="", class_="").to_html() == "<div ></div>"
+    assert div(hidden=False, hx_boost=False).to_html() == (
+        '<div hx-boost="false"></div>'
+    )
+    assert input(type="text", value="").to_html() == '<input type="text">'
+    assert input(type="radio", value="").to_html() == '<input type="radio" value="">'
+
+
+def test_names_from_user_data_are_not_cached() -> None:
+    count = len(_load_attrs_names())
+    for index in range(10):
+        attrs: dict[str, Any] = {f"user_{index}": "x"}
+        assert div(**attrs).to_html() == f'<div user-{index}="x"></div>'
+    assert len(_load_attrs_names()) == count
+
+
+def test_own_to_html_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Mixin:
+        def to_html(self) -> str:
+            return "mixin"
+
+    class WithMixin(Mixin, div):
+        pass
+
+    class Own(div):
+        @override
+        def to_html(self) -> str:
+            return f"[{super().to_html()}]"
+
+    page = div(WithMixin(), Own(p("x")), Wrapper(Own()))
+    assert page.to_html() == (
+        '<div>mixin[<div><p>x</p></div>]<div class="wrapper">[<div></div>]</div></div>'
+    )
+
+    monkeypatch.setattr(Wrapper, "to_html", lambda self: "patched")
+    assert div(Wrapper()).to_html() == "<div>patched</div>"
+
+
+def test_children_of_void_elements_are_not_rendered() -> None:
+    children: Any = (b("x"), "y")
+    assert div(img(*children), "z").to_html() == "<div><img>z</div>"
+
+
+def test_classes_shared_with_a_nested_component() -> None:
+    attrs: GlobalAttrs = {"classes": ["shared"]}
+    assert div(Wrapper(**attrs), **attrs).to_html() == (
+        '<div class="shared wrapper"><div class="shared wrapper"></div></div>'
+    )
+
+
+def test_context_is_inherited() -> None:
+    page = div(p(b(ThemeName()), "x"), Wrapper(ThemeName()), Blank(ThemeName()))
+    assert "dark" not in page.to_html()
+    assert DarkTheme().use(page).to_html().count("dark") == 3
+
+
+def test_threads_can_share_elements() -> None:
+    theme = DarkTheme()
+
+    def render(shared: BaseElement) -> str:
+        return theme.use(div(shared)).to_html()
+
+    expected = "<div><p><span>dark</span>x</p></div>"
+    with ThreadPoolExecutor(8) as pool:
+        for _ in range(100):
+            shared = p(ThemeName(), "x")
+            assert set(pool.map(render, [shared] * 16)) == {expected}
+
+
+def test_component_has_to_render_an_element() -> None:
+    class Text(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> Any:
+            return "<b>"
+
+    with pytest.raises(AttributeError, match="str") as info:
+        div(Text()).to_html()
+    assert info.value.__notes__ == ["While rendering: Text"]
+
+
+def test_own_to_html_inherits_the_context() -> None:
+    class ThemeTitle(div):
+        @override
+        def to_html(self) -> str:
+            return div(title=self.context["theme"].name).to_html()
+
+    class Page(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            return ThemeTitle()
+
+    expected = '<div title="dark"></div>'
+    assert DarkTheme().use(Page()).to_html() == expected
+    assert DarkTheme().use(Blank(ThemeTitle())).to_html() == expected
+
+    page = Page()
+    page.context = {"theme": DarkTheme()}
+    assert page.to_html() == expected
+
+
+def test_format_element() -> None:
+    assert format_element(HOSTILE) == IN_TEXT
+    assert format_element(HostileStr(HOSTILE)) == IN_TEXT
+    assert format_element(Safe("<b>")) == "<b>"
+    assert format_element(b(HOSTILE)) == f"<b>{IN_TEXT}</b>"
