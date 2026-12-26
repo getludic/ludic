@@ -1,7 +1,9 @@
+from typing import Any
+
 from ludic.attrs import Attrs
-from ludic.components import Component
+from ludic.components import COMPONENT_REGISTRY, Component
 from ludic.html import style
-from ludic.styles import format_styles
+from ludic.styles import format_styles, from_components
 from ludic.types import AnyChildren
 
 from . import FooTheme
@@ -175,3 +177,11 @@ def test_styles_collection_merges_the_same_selectors() -> None:
         "}\n"
         "</style>"
     )
+
+
+def test_collecting_skips_styles_that_are_not_a_mapping() -> None:
+    invalid: Any = type("Invalid", (A,), {"styles": "a { color: red; }"})
+    try:
+        assert from_components(invalid, B) == {"a.test": {"color": "blue"}}
+    finally:
+        del COMPONENT_REGISTRY["Invalid"]
