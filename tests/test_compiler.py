@@ -297,6 +297,42 @@ def test_values_of_other_types() -> None:
         same(place_in_attributes, value)
 
 
+def test_simple_values_are_written_at_once() -> None:
+    @compiled
+    def item(x: Any) -> p:
+        return p(b("<"), x, t" {x}")
+
+    texts: dict[str, Any] = {
+        **{"1.5": 1.5, "-0.0": -0.0, "1e+100": 1e100, "1e-07": 1e-7, "0.1": 0.1},
+        **{"nan": float("nan"), "inf": float("inf"), "-inf": float("-inf")},
+        **{"True": True, "False": False, "None": None, "-5": -5, "&lt;": "<"},
+    }
+    for text, value in texts.items():
+        element: Any = item(value)
+        html = f"<p><b>&lt;</b>{text} {text}</p>"
+        assert element._state[2] == html
+        assert element.to_html() == p(b("<"), value, t" {value}").to_html() == html
+
+
+def test_subclasses_of_simple_types_are_rendered_as_usual() -> None:
+    class Price(float):
+        @override
+        def __str__(self) -> str:
+            return "<price>"
+
+        @override
+        def __format__(self, spec: str) -> str:
+            return "<format>"
+
+    @compiled
+    def item(x: Any) -> p:
+        return p(b("a"), x)
+
+    element: Any = item(Price(1.5))
+    assert element._state[2] is None
+    assert element.to_html() == "<p><b>a</b>&lt;price&gt;</p>"
+
+
 def test_too_long_integer_raises_when_it_is_rendered() -> None:
     @compiled
     def number(x: Any) -> p:
