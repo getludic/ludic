@@ -4,17 +4,19 @@ import html
 import random
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, override
+from typing import Annotated, Any, override
 
 import pytest
 
-from ludic.attrs import GlobalAttrs
+from ludic.attrs import Attrs, GlobalAttrs
 from ludic.base import BaseElement
+from ludic.catalog.tables import ColumnMeta
 from ludic.components import Blank, Block, Component
 from ludic.format import _load_attrs_names, escape, format_element
-from ludic.html import b, div, img, input, p, span
+from ludic.html import b, div, img, input, p, span, style
 from ludic.styles.themes import DarkTheme
 from ludic.types import AnyChildren, Safe
+from ludic.utils import get_spec_metadata
 
 HOSTILE = """"><script>alert('&amp;')</script>"""
 IN_TEXT = """"&gt;&lt;script&gt;alert('&amp;amp;')&lt;/script&gt;"""
@@ -224,3 +226,22 @@ def test_format_element() -> None:
     assert format_element(HostileStr(HOSTILE)) == IN_TEXT
     assert format_element(Safe("<b>")) == "<b>"
     assert format_element(b(HOSTILE)) == f"<b>{IN_TEXT}</b>"
+
+
+def test_cached_styles_are_formatted_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", {})
+    html = style.load(cache=True).to_html()
+    monkeypatch.setattr("ludic.styles.collect.format_styles", None)
+    assert style.load(cache=True).to_html() == html
+
+
+def test_metadata_of_a_spec_are_not_shared_for_changes() -> None:
+    class PersonAttrs(Attrs):
+        name: Annotated[str, ColumnMeta(label="Name")]
+        age: int
+
+    metadata = get_spec_metadata(PersonAttrs, ColumnMeta)
+    assert metadata == {"name": ColumnMeta(label="Name")}
+    assert metadata is get_spec_metadata(PersonAttrs, ColumnMeta)
+    with pytest.raises(TypeError):
+        metadata["age"] = ColumnMeta()  # type: ignore[index]
