@@ -1,0 +1,56 @@
+# Benchmarks
+
+The benchmarks render the same six pages with Ludic and with other libraries. Every run
+parses the HTML of all variants and stops if the content is not the same.
+
+| Case | Page |
+|---|---|
+| `fragment` | a small htmx fragment with a button |
+| `form` | a page with a form with 10 fields and 20 options |
+| `table` | a table with 1,000 rows, 6 columns, a link and a button in each row |
+| `catalog` | 20 cards with components from the catalog nested in each other |
+| `text` | 50 paragraphs written as t-strings |
+| `page` | `HtmlPage` with little content and all styles of the catalog |
+
+## Compare with other libraries
+
+```bash
+uv run --python 3.14 --with ".[full,test]" \
+    --with jinja2,minijinja,htpy,python-fasthtml,simple-html \
+    python -m benchmarks
+```
+
+The other libraries are optional, the ones which are not installed are skipped.
+`--cases table form` runs only some of the pages, `--rounds` and `--budget` set how long
+the benchmark takes.
+
+- *Build* creates the tree of elements, *render* turns it into a string, and *together*
+  measures both at once. Templates have no tree, so they only render.
+- Times are the best of many short runs, because other programs can only make a run
+  slower. The variants take turns in processes of their own.
+- `handwritten` puts values escaped with MarkupSafe into f-strings by hand. Nobody should
+  write pages like this, but it shows how much of the time is not needed for the result.
+- *Tree* is the memory of the elements, *peak* also includes rendering.
+
+## Compare with another version of Ludic
+
+```bash
+git worktree add ../ludic-main origin/main
+python -m benchmarks --libraries --baseline ../ludic-main
+python -m benchmarks.check_output ../ludic-main
+```
+
+`check_output` checks that both versions render exactly the same HTML. It renders random
+trees with hostile values, runs the whole test suite with both versions and compares the
+HTML of everything that the tests render, including the examples and the catalog. Run it
+with every change of the rendering.
+
+## The share of rendering in a request
+
+```bash
+python -m benchmarks.request
+```
+
+It sends requests to a `LudicApp` without any network, server or database, and compares
+them with requests for the same HTML that is already rendered. A faster render makes
+a real request faster only by the share that rendering has in it.

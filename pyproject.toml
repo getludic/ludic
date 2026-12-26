@@ -130,7 +130,7 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
-omit = ["tests/**"]
+omit = ["tests/**", "benchmarks/**"]
 
 [tool.coverage.paths]
 source = ["ludic", "examples"]
