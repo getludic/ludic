@@ -185,7 +185,13 @@ class BaseElement(metaclass=ABCMeta):
         return (
             type(self) is type(other)
             and self.children == other.children
-            and self.attrs == other.attrs
+            and (
+                self.attrs == other.attrs
+                # Two t-strings are never equal, so their texts are compared.
+                or Template
+                in {*map(type, (*self.attrs.values(), *other.attrs.values()))}
+                and self.aliased_attrs == other.aliased_attrs
+            )
         )
 
     def _format_attributes(self, is_html: bool = False) -> str:

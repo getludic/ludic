@@ -14,7 +14,14 @@ from typing import (
 from starlette.datastructures import URL
 from typing_extensions import TypedDict
 
-from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
+from ludic.attrs import (
+    Attrs,
+    AttrText,
+    GlobalAttrs,
+    GlobalAttrsOf,
+    HyperlinkAttrs,
+    NoAttrs,
+)
 from ludic.base import BaseElement as BaseElement
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import (
@@ -54,6 +61,7 @@ from ludic.html import (
     iframe,
     img,
     input,
+    label,
     legend,
     li,
     optgroup,
@@ -454,6 +462,69 @@ assert_type(card.attrs, CardAttrs)
 assert_type(name.children, tuple[str, str])
 assert_type(big_link_card.attrs, LinkCardAttrs)
 assert_type(name_row.children, tuple[str, b])
+
+
+# T-strings in attributes
+number = 1
+tstring_attributes = div(
+    div(id=t"row-{number}", class_=t"row row-{number}", title=t"No. {number:03d}"),
+    div(aria_label=t"Row {number}", dataset={"id": t"{number}"}, attrs={"@x": t"x"}),
+    div(hx_get=t"/rows/{number}", hx_target=t"#row-{number}", hx_vals=t"{number}"),
+    div(on_click=t"open({number})"),
+    a("x", href=t"/people/{number}"),
+    img(src=t"/{number}.png", alt=t"Photo {number}"),
+    form(input(name=t"n-{number}", value=t"{number}"), action=t"/{number}"),
+    label(for_=t"n-{number}"),
+    Link("x", to=t"/people/{number}"),
+    NavItem("x", to=t"/people/{number}", id=t"nav-{number}"),
+    ButtonPrimary("x", hx_delete=t"/people/{number}", hx_target=t"#p-{number}"),
+    H1("x", id=t"h-{number}"),
+    InputField(name=t"n-{number}", label=t"Name {number}"),
+)
+
+
+class Box(Component[AnyChildren, GlobalAttrsOf[AttrText]]):
+    """Passes the attributes on, so it can accept t-strings."""
+
+    @override
+    def render(self) -> div:
+        assert_type(self.attrs["id"], AttrText)
+        return div(*self.children, **self.attrs)
+
+
+box_with_tstring = Box("x", id=t"box-{number}")
+
+
+class PlainText(Component[AnyChildren, AlpineAttrs]):
+    """Works with the texts of its attributes, so they have to stay ``str``."""
+
+    @override
+    def render(self) -> a:
+        assert_type(self.attrs["id"], str)
+        classes: list[str] = self.attrs.get("classes", [])
+        classes.append("x")
+        attrs: HyperlinkAttrs = {"href": "#" + self.attrs["id"].lower()}
+        attrs["title"] = self.attrs.get("title", "") + self.attrs["x_data"]
+        attrs["classes"] = classes
+        return a(*self.children, **attrs)
+
+
+class SmallButton(ButtonPrimary):
+    @override
+    def render(self) -> button:
+        assert_type(self.attrs["name"], str)
+        return button(*self.children, **self.attrs)
+
+
+def merge(names: list[str], data: dict[str, str], **attrs: Unpack[GlobalAttrs]) -> div:
+    merged: GlobalAttrs = {**attrs, "classes": names, "dataset": data, "attrs": data}
+    return div(li("x", classes=names, dataset=data, attrs=data), **merged)
+
+
+plain_text = PlainText("x", id="X", x_data="{}")
+small_button = SmallButton("x", name="x")
+merged = merge(["x"], {"a": "b"}, id="x")
+assert_type(div().attrs, GlobalAttrs)
 
 
 # Compiled functions

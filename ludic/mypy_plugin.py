@@ -201,6 +201,8 @@ class LudicPlugin(Plugin):
         attrs = get_proper_type(signature.arg_types[-1])
         assert isinstance(attrs, TypedDictType)
         name = attrs.fallback.type.name
+        if attrs.fallback.type.fullname.startswith("ludic."):
+            name = name.removesuffix("Of")  # The same TypedDict without t-strings
         sym = self.lookup_fully_qualified(GLOBAL_ATTRS)
         if (
             name != "GlobalAttrs"

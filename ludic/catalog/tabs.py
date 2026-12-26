@@ -2,15 +2,19 @@ import hashlib
 from typing import Unpack, override
 
 from ludic import html
-from ludic.attrs import GlobalAttrs
+from ludic.attrs import AttrText, GlobalAttrsOf
 from ludic.components import Component
 from ludic.format import format_attr_value
 from ludic.html import div, style
 from ludic.types import AnyChildren
 
 
-class TabAttrs(GlobalAttrs):
-    label: str
+class TabAttrsOf[T: AttrText](GlobalAttrsOf[T]):
+    label: T
+
+
+class TabAttrs(TabAttrsOf[str]):
+    pass
 
 
 class Tab(Component[AnyChildren, TabAttrs]):
@@ -23,7 +27,9 @@ class Tab(Component[AnyChildren, TabAttrs]):
 
     classes = ["tab-panel"]
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[TabAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[TabAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -31,8 +37,12 @@ class Tab(Component[AnyChildren, TabAttrs]):
         return div(*self.children, **self.attrs_for(div))
 
 
-class TabsAttrs(GlobalAttrs, total=False):
-    name: str
+class TabsAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
+    name: T
+
+
+class TabsAttrs(TabsAttrsOf[str], total=False):
+    pass
 
 
 class Tabs(Component[Tab, TabsAttrs]):
@@ -106,7 +116,7 @@ class Tabs(Component[Tab, TabsAttrs]):
         }
     )
 
-    def __init__(self, *children: Tab, **attrs: Unpack[TabsAttrs]) -> None:
+    def __init__(self, *children: Tab, **attrs: Unpack[TabsAttrsOf[AttrText]]) -> None:
         self._init_element(children, attrs)
 
     @override

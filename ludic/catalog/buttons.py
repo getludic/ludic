@@ -1,6 +1,6 @@
 from typing import Unpack, override
 
-from ludic.attrs import ButtonAttrs
+from ludic.attrs import AttrText, ButtonAttrs, ButtonAttrsOf
 from ludic.components import ComponentStrict
 from ludic.html import button, style
 from ludic.types import PrimitiveChildren
@@ -66,7 +66,9 @@ class Button(ComponentStrict[PrimitiveChildren, ButtonAttrs]):
     )
 
     def __init__(
-        self, *children: *tuple[PrimitiveChildren], **attrs: Unpack[ButtonAttrs]
+        self,
+        *children: *tuple[PrimitiveChildren],
+        **attrs: Unpack[ButtonAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 

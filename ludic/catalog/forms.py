@@ -6,11 +6,17 @@ from typing import Any, Literal, NotRequired, Unpack, override
 
 from ludic.attrs import (
     Attrs,
+    AttrText,
     FormAttrs,
+    FormAttrsOf,
     InputAttrs,
+    InputAttrsOf,
     OptionAttrs,
+    OptionAttrsOf,
     SelectAttrs,
+    SelectAttrsOf,
     TextAreaAttrs,
+    TextAreaAttrsOf,
 )
 from ludic.base import BaseElement
 from ludic.catalog.typography import Paragraph
@@ -99,27 +105,52 @@ class FieldMeta:
         return self.parse(value)
 
 
-class FieldAttrs(Attrs, total=False):
+class FieldAttrsOf[T: AttrText](Attrs, total=False):
     """Shared attributes between custom form fields."""
 
-    label: str
+    label: T
 
 
-class InputFieldAttrs(FieldAttrs, InputAttrs):
+class FieldAttrs(FieldAttrsOf[str], total=False):
+    """Shared attributes between custom form fields."""
+
+
+class InputFieldAttrsOf[T: AttrText](FieldAttrsOf[T], InputAttrsOf[T]):
     """Attributes of the component ``InputField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
     """
 
 
-class SelectFieldAttrs(FieldAttrs, SelectAttrs):
+class InputFieldAttrs(InputFieldAttrsOf[str]):
+    """Attributes of the component ``InputField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
+    """
+
+
+class SelectFieldAttrsOf[T: AttrText](FieldAttrsOf[T], SelectAttrsOf[T]):
     """Attributes of the component ``SelectField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`SelectAttrs`.
     """
 
 
-class TextAreaFieldAttrs(FieldAttrs, TextAreaAttrs):
+class SelectFieldAttrs(SelectFieldAttrsOf[str]):
+    """Attributes of the component ``SelectField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`SelectAttrs`.
+    """
+
+
+class TextAreaFieldAttrsOf[T: AttrText](FieldAttrsOf[T], TextAreaAttrsOf[T]):
+    """Attributes of the component ``TextAreaField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`TextAreaAttrs`.
+    """
+
+
+class TextAreaFieldAttrs(TextAreaFieldAttrsOf[str]):
     """Attributes of the component ``TextAreaField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`TextAreaAttrs`.
@@ -186,7 +217,9 @@ class FormField(Component[TChildren, TAttrs]):
 class InputField(FormField[NoChildren, InputFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
 
-    def __init__(self, *children: NoChildren, **attrs: Unpack[InputFieldAttrs]) -> None:
+    def __init__(
+        self, *children: NoChildren, **attrs: Unpack[InputFieldAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -204,7 +237,9 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
 class Option(Component[AnyChildren, OptionAttrs]):
     """Represents the HTML ``option`` element."""
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[OptionAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[OptionAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -215,7 +250,9 @@ class Option(Component[AnyChildren, OptionAttrs]):
 class SelectField(FormField[Option, SelectFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
 
-    def __init__(self, *children: Option, **attrs: Unpack[SelectFieldAttrs]) -> None:
+    def __init__(
+        self, *children: Option, **attrs: Unpack[SelectFieldAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -230,7 +267,7 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
         return div(*elements)
 
 
-class ChoiceFieldAttrs(FieldAttrs, InputAttrs):
+class ChoiceFieldAttrsOf[T: AttrText](FieldAttrsOf[T], InputAttrsOf[T]):
     """Attributes of the component ``InputField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
@@ -238,6 +275,13 @@ class ChoiceFieldAttrs(FieldAttrs, InputAttrs):
 
     choices: list[tuple[str, str]]
     selected: NotRequired[str]
+
+
+class ChoiceFieldAttrs(ChoiceFieldAttrsOf[str]):
+    """Attributes of the component ``InputField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
+    """
 
 
 class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
@@ -272,7 +316,7 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
     )
 
     def __init__(
-        self, *children: NoChildren, **attrs: Unpack[ChoiceFieldAttrs]
+        self, *children: NoChildren, **attrs: Unpack[ChoiceFieldAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -311,7 +355,9 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
     """Represents the HTML ``textarea`` element with an optional ``label`` element."""
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[TextAreaFieldAttrs]
+        self,
+        *children: PrimitiveChildren,
+        **attrs: Unpack[TextAreaFieldAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -332,7 +378,9 @@ class Form(Component[ComplexChildren, FormAttrs]):
 
     classes = ["form", "stack"]
 
-    def __init__(self, *children: ComplexChildren, **attrs: Unpack[FormAttrs]) -> None:
+    def __init__(
+        self, *children: ComplexChildren, **attrs: Unpack[FormAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override

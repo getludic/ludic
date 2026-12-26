@@ -1,6 +1,6 @@
 from typing import Unpack, override
 
-from ludic.attrs import GlobalAttrs, ImgAttrs
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf, ImgAttrs, ImgAttrsOf
 from ludic.components import Component, ComponentStrict
 from ludic.html import img, span, style
 from ludic.types import AnyChildren, NoChildren
@@ -15,7 +15,9 @@ class Icon(Component[NoChildren, ImgAttrs]):
         },
     }
 
-    def __init__(self, *children: NoChildren, **attrs: Unpack[ImgAttrs]) -> None:
+    def __init__(
+        self, *children: NoChildren, **attrs: Unpack[ImgAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -38,7 +40,9 @@ class WithIcon(ComponentStrict[Icon, AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: *tuple[Icon, AnyChildren], **attrs: Unpack[GlobalAttrs]
+        self,
+        *children: *tuple[Icon, AnyChildren],
+        **attrs: Unpack[GlobalAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 

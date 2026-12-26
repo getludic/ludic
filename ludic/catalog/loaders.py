@@ -1,6 +1,6 @@
 from typing import NotRequired, Unpack, override
 
-from ludic.attrs import GlobalAttrs
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from ludic.components import Component
 from ludic.html import div, style
 from ludic.types import AnyChildren, URLType
@@ -71,7 +71,9 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
         }
     )
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -82,9 +84,13 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
         )
 
 
-class LazyLoaderAttrs(GlobalAttrs):
+class LazyLoaderAttrsOf[T: AttrText](GlobalAttrsOf[T]):
     load_url: URLType
     placeholder: NotRequired[AnyChildren]
+
+
+class LazyLoaderAttrs(LazyLoaderAttrsOf[str]):
+    pass
 
 
 class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
@@ -98,7 +104,7 @@ class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
     """
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[LazyLoaderAttrs]
+        self, *children: AnyChildren, **attrs: Unpack[LazyLoaderAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar, Unpack, cast, override
 
-from ludic.attrs import GlobalAttrs
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.html import div, style, table, tbody, td, th, thead, tr
@@ -60,7 +60,9 @@ class ColumnMeta:
 class TableRow(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     def get_value(self, index: int) -> PrimitiveChildren | None:
@@ -83,7 +85,9 @@ class TableRow(Component[AnyChildren, GlobalAttrs]):
 class TableHead(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[GlobalAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @property
@@ -106,9 +110,13 @@ THead = TypeVar("THead", bound=BaseElement, default=TableHead)
 TRow = TypeVar("TRow", bound=BaseElement, default=TableRow)
 
 
-class TableAttrs(GlobalAttrs, total=False):
+class TableAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
     head_attrs: GlobalAttrs
     body_attrs: GlobalAttrs
+
+
+class TableAttrs(TableAttrsOf[str], total=False):
+    pass
 
 
 class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
@@ -165,7 +173,9 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
     )
 
     def __init__(
-        self, *children: *tuple[THead, *tuple[TRow, ...]], **attrs: Unpack[TableAttrs]
+        self,
+        *children: *tuple[THead, *tuple[TRow, ...]],
+        **attrs: Unpack[TableAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 

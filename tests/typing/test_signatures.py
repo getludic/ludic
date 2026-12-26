@@ -13,6 +13,7 @@ from typing import TypeVar, Unpack, get_args, get_origin
 import pytest
 
 import ludic.catalog
+from ludic.attrs import AttrText
 from ludic.base import BaseElement
 from ludic.elements import ElementStrict
 
@@ -65,7 +66,11 @@ def test_init_matches_declaration(
 
     annotation = parameters["attrs"].annotation
     assert get_origin(annotation) is Unpack
-    assert get_args(annotation) == (attrs,)
+    # The generic form of the same TypedDict also accepts t-strings.
+    module = import_module(getattr(attrs, "__module__", "ludic.attrs"))
+    generic = getattr(module, f"{getattr(attrs, '__name__', '')}Of", None)
+    expected = generic[AttrText] if generic else attrs
+    assert get_args(annotation) == (expected,)
 
 
 def test_signatures_are_found() -> None:

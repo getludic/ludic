@@ -586,6 +586,9 @@ def compiled[**P, T: BaseElement](function: Callable[P, T]) -> Callable[P, T]:
     :mod:`ludic.html` are compiled. Components are rendered as usual. The ``render`` of
     a component with ``classes`` gets slower, because they are added to its element.
 
+    Write attributes with values as f-strings. A t-string there gives the same HTML, but
+    the normal renderer writes the element, which is slower.
+
     A warning says why if nothing could be compiled, for example when the source is not
     available. The function works in that case too. If only some of the elements are not
     compiled, the attribute ``__skipped__`` is a list of the reasons.

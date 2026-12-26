@@ -1,15 +1,19 @@
 from typing import Unpack, override
 
-from ludic.attrs import Attrs
+from ludic.attrs import Attrs, AttrText
 from ludic.base import BaseElement
 from ludic.components import Component
 from ludic.html import a, blockquote, div, footer, p, style
 from ludic.types import AnyChildren
 
 
-class QuoteAttrs(Attrs, total=False):
-    source_url: str
-    source_text: str
+class QuoteAttrsOf[T: AttrText](Attrs, total=False):
+    source_url: T
+    source_text: T
+
+
+class QuoteAttrs(QuoteAttrsOf[str], total=False):
+    pass
 
 
 class Quote(Component[AnyChildren, QuoteAttrs]):
@@ -48,7 +52,9 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
         }
     )
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[QuoteAttrs]) -> None:
+    def __init__(
+        self, *children: AnyChildren, **attrs: Unpack[QuoteAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override

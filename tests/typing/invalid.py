@@ -95,6 +95,15 @@ div("x", hx_boost=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-ty
 input(aria_invalid=True)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 input(aria_invalid="yes")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", aria_level="2")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+# T-strings are texts, so the attributes with keywords and numbers do not accept them
+input(type=t"{'text'}")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+button("x", type=t"{'submit'}")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+form(method=t"{'post'}")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", contenteditable=t"{'true'}")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", tabindex=t"{1}")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", classes=[t"{'x'}"])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+Card("x", heading=t"{'x'}")  # type: ignore[arg-type]
+TypedCard("x", heading=t"{'x'}")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 # ty accepts unknown attributes on purpose, because the TypedDicts are not closed. The
 # typing spec allows that: https://github.com/astral-sh/ty/issues/4212
 div("x", href="/")  # type: ignore[call-arg]
