@@ -253,7 +253,9 @@ def test_outputs() -> list[str]:
     ignored = (
         "tests/typing",
         "tests/test_mypy_plugin.py",
-        "tests/test_rendering.py",  # It uses functions that other versions do not have
+        # These use functions that other versions do not have
+        "tests/test_prerendering.py",
+        "tests/test_rendering.py",
     )
     args = ["-q", "-p", "no:cacheprovider", *(f"--ignore={path}" for path in ignored)]
     with contextlib.redirect_stdout(sys.stderr):

@@ -199,6 +199,56 @@ CSS properties are typed, so your editor completes them:
     <img width="600px" src="https://raw.githubusercontent.com/getludic/ludic/main/docs/assets/quick-demo.gif" alt="Editor completing CSS properties in a Ludic component">
 </p>
 
+## Pre-Rendering
+
+A function decorated with `prerender` runs only for the first values of each combination of types, where `None`, `True`, `False` and empty values count as types of their own. Ludic remembers its static HTML, and later calls only fill in the values, escaped as usual:
+
+```python
+from ludic import Blank, prerender
+from ludic.html import b, button, table, td, tr
+from ludic.types import ComplexChildren
+
+
+@prerender
+def Name(name: str) -> b:
+    return b(name, class_="name")
+
+
+@prerender
+def PersonRow(id: int, name: str, active: bool) -> tr:
+    return tr(
+        td(Name(name)),
+        td("Active" if active else "Inactive"),
+        td(button("Delete", hx_delete=t"/people/{id}")),
+    )
+
+
+@prerender
+def PeopleTable(rows: ComplexChildren) -> table:
+    return table(rows, class_="people")
+
+
+people = [(1, "Ada", True), (2, "<Bob>", False)]
+PeopleTable(Blank(*(PersonRow(*person) for person in people))).to_html()
+```
+
+Use it for functions that render many times, such as the rows of a long table or cards made of catalog components. Measured with [our benchmarks](https://github.com/getludic/ludic/tree/main/benchmarks) on one computer, in µs:
+
+| | Without | With `prerender` | Jinja2 |
+|---|--:|--:|--:|
+| Table with 1,000 rows | 6,013 | 1,015 | 1,878 |
+| 20 cards from the catalog | 400 | 33 | 62 |
+| Page with a form of 10 fields | 57 | 24 | 23 |
+
+Do not use it everywhere. A single small element such as `b(name)` gets slower, a wrapper around content rendered elsewhere gains nothing, and the first run costs 20 to 90 times as much as a normal one.
+
+The function gets the values only to place them. `if value`, `value is None` and `isinstance(value, str)` work, and a value can go into a t-string or another component. Everything else raises a `TypeError` that names the parameter:
+
+- **Compare, format or change values outside.** Pass `is_admin=role == "admin"` or `price=f"{price:.2f}"`, not the role or the number. f-strings do not work inside. Attributes typed as `str`, such as `id` and `href` of `a`, do not accept t-strings in type checkers, so pass their finished text too.
+- **Values** are `str`, `int`, `float`, `bool`, `None`, `Safe` and elements. Pass more elements as `Blank(*elements)`; `*children` and `**attrs` are not supported.
+- **Components that look at their content** raise too, for example `Link` without `external=True` or `external=False`, headings with an anchor, or a component that reads `self.context`. Themes work, but create them once and not for every page.
+- **Never read inside what can change without being a parameter**, such as a global variable, a setting or a file. The first content stays in the HTML **without any error**, for all users. Only clocks, random numbers and context variables are detected. For the same reason, do not translate, log or count inside.
+
 ## Comparison
 
 Here is how Ludic compares to other ways of producing HTML in Python, as of December 2026:

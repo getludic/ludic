@@ -69,8 +69,9 @@ def _to_html(element: Any) -> str:
 
 def load_cases(variant: str) -> dict[str, Any]:
     """Get the cases of Ludic or another library as pairs (build, render)."""
-    if variant in ("ludic", "baseline"):
-        elements = import_module("benchmarks.ludic_cases").CASES
+    if variant in ("ludic", "baseline", "prerender"):
+        module = "prerendered_cases" if variant == "prerender" else "ludic_cases"
+        elements = import_module(f"benchmarks.{module}").CASES
         return {name: (build, _to_html) for name, build in elements.items()}
     if variant in ("jinja2", "minijinja"):
         templates = import_module("benchmarks.libraries.templates")
@@ -170,7 +171,7 @@ def check_same_content(results: dict[str, Any]) -> None:
         nodes = normalize(expected["html"])
         for variant, cases in results.items():
             html = cases[name]["html"]
-            if variant == "baseline":
+            if variant in ("baseline", "prerender"):
                 same = html == expected["html"]
             else:
                 same = normalize(html) == nodes
@@ -229,7 +230,12 @@ def main() -> None:
         run_worker(args.worker, args.cases, int(args.budget * 1_000_000))
         return
 
-    variants = ["ludic", *(["baseline"] if args.baseline else []), *args.libraries]
+    variants = [
+        "ludic",
+        "prerender",
+        *(["baseline"] if args.baseline else []),
+        *args.libraries,
+    ]
     samples: dict[str, Samples] = {}
     memory: dict[str, Any] = {}
     for _ in range(args.rounds):

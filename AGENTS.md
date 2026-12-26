@@ -85,6 +85,8 @@ The library is organized around a single rendering pipeline; understanding these
 - `types.py`, `utils.py` — the generic type aliases (`AnyChildren`, `TAttrs`, etc.) and reflection helpers used by both the runtime and the mypy plugin.
 - `mypy_plugin.py` — declared in `pyproject.toml` as `plugins = "ludic/mypy_plugin.py"`. It synthesizes `__init__` signatures for every subclass of `Element` / `ElementStrict` (so also `Component`, `ComponentStrict` and `web.endpoints.Endpoint`), direct or through other generic bases, so that children and attrs are type-checked at call sites. Classes that define or inherit a hand-written `__init__` keep it. It also reports a plain mapping unpacked with `**` into an element once, where mypy reports it for every attribute. Changes to component generics typically require touching this plugin.
 
+- `prerendering.py` — the `prerender` decorator, which runs a function with slots instead of the values and remembers the HTML between them. Wrong HTML must never be silent: a slot raises when the function looks at the value, `sys.setprofile` finds in the first run what a slot cannot, and unclear cases are rendered normally. When a new branch in `format.py` or `base.py` depends on a value, check that it gives the same result for a slot, and add the case to `tests/test_prerendering.py`.
+
 ### Styling (`ludic/styles/`)
 
 `Theme`, `get_default_theme`, style collection (`collect.py`), and Pygments-based syntax highlighting (`highlight.py`). Components read the theme via `self.theme`, which falls back to the default when no theme is set in the context dict propagated down the tree by `_format_children`.

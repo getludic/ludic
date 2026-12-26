@@ -73,6 +73,7 @@ from ludic.html import (
     ul,
 )
 from ludic.html import link as head_link
+from ludic.prerendering import prerender
 from ludic.styles.types import CSSProperties
 from ludic.types import AnyChildren, NoChildren, TAttrs, TChildrenArgs
 from ludic.web import Endpoint, LudicApp, Request
@@ -453,3 +454,24 @@ assert_type(card.attrs, CardAttrs)
 assert_type(name.children, tuple[str, str])
 assert_type(big_link_card.attrs, LinkCardAttrs)
 assert_type(name_row.children, tuple[str, b])
+
+
+# Pre-rendered functions
+@prerender
+def PersonRow(id: int, name: str, *, active: bool = True) -> tr:
+    return tr(td(name), td("Yes" if active else "No"), hx_get=t"/people/{id}")
+
+
+@prerender
+def Frame(content: AnyChildren, heading: str | None = None) -> div:
+    return div(h2(heading or "Untitled"), content, class_="frame")
+
+
+person_row = PersonRow(1, "Joe", active=False)
+assert_type(person_row, tr)
+prerendered_in_elements = div(
+    PersonRow(1, name="Joe"),
+    Frame(Blank(*(PersonRow(index, "Joe") for index in range(3)))),
+    Stack(Frame(t"Hello {b('World')}" if not person_row else "Hello")),
+)
+prerendered_in_a_component = Table[TableHead, tr](TableHead("Name"), person_row)

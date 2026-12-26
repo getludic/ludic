@@ -30,6 +30,8 @@ the benchmark takes.
   slower. The variants take turns in processes of their own.
 - `handwritten` puts values escaped with MarkupSafe into f-strings by hand. Nobody should
   write pages like this, but it shows how much of the time is not needed for the result.
+- `prerender` is Ludic with functions decorated by `prerender`, see
+  `prerendered_cases.py`. Its first run, which is much slower, is not measured.
 - *Tree* is the memory of the elements, *peak* also includes rendering.
 
 ## Compare with another version of Ludic

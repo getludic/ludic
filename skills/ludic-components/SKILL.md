@@ -430,6 +430,46 @@ What the fields change:
 
 The [Themes page](https://getludic.dev/docs/themes.md) describes every setting.
 
+## Pre-rendering what renders many times
+
+`prerender` remembers the static HTML of a function and later only fills in the values. Use it for the rows of a long table or repeated catalog cards when rendering is measurably slow, not by default: single small elements get slower. It does not exist in Ludic 1.4 and older.
+
+```python
+from ludic import Blank, prerender
+from ludic.html import b, button, table, td, tr
+from ludic.types import ComplexChildren
+
+
+@prerender
+def Name(name: str) -> b:
+    return b(name, class_="name")
+
+
+@prerender
+def PersonRow(id: int, name: str, active: bool) -> tr:
+    return tr(
+        td(Name(name)),
+        td("Active" if active else "Inactive"),
+        td(button("Delete", hx_delete=t"/people/{id}")),
+    )
+
+
+@prerender
+def PeopleTable(rows: ComplexChildren) -> table:
+    return table(rows, class_="people")
+
+
+people = [(1, "Ada", True), (2, "<Bob>", False)]
+PeopleTable(Blank(*(PersonRow(*person) for person in people))).to_html()
+```
+
+The function gets the values only to place them. `if value`, `value is None` and `isinstance(value, str)` work, and a value can go into a t-string or another component. Everything else raises a `TypeError` that names the parameter:
+
+- **Compare, format or change values outside.** Pass `is_admin=role == "admin"` or `price=f"{price:.2f}"`, not the role or the number. f-strings do not work inside. Attributes typed as `str`, such as `id` and `href` of `a`, do not accept t-strings in type checkers, so pass their finished text too.
+- **Values** are `str`, `int`, `float`, `bool`, `None`, `Safe` and elements. Pass more elements as `Blank(*elements)`; `*children` and `**attrs` are not supported.
+- **Components that look at their content** raise too, for example `Link` without `external=True` or `external=False`, headings with an anchor, or a component that reads `self.context`. Themes work, but create them once and not for every page.
+- **Never read inside what can change without being a parameter**, such as a global variable, a setting or a file. The first content stays in the HTML **without any error**, for all users. Only clocks, random numbers and context variables are detected. For the same reason, do not translate, log or count inside.
+
 ## A complete worked example
 
 ```python
