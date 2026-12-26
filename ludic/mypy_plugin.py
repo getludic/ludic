@@ -3,13 +3,26 @@
 from collections.abc import Callable
 from typing import TypeVar
 
+from mypy.argmap import map_actuals_to_formals
+from mypy.errorcodes import ARG_TYPE
 from mypy.maptype import map_instance_to_supertype
-from mypy.nodes import ARG_STAR, ARG_STAR2, Argument, FuncDef, TypeInfo, Var
-from mypy.plugin import ClassDefContext, Plugin
+from mypy.messages import format_type_bare
+from mypy.nodes import (
+    ARG_STAR,
+    ARG_STAR2,
+    Argument,
+    CallExpr,
+    FuncDef,
+    TypeInfo,
+    Var,
+)
+from mypy.plugin import ClassDefContext, FunctionSigContext, Plugin
 from mypy.plugins.common import add_method
+from mypy.subtypes import is_subtype
 from mypy.types import (
     AnyType,
     CallableType,
+    FunctionLike,
     Instance,
     NoneTyp,
     TupleType,
@@ -18,6 +31,7 @@ from mypy.types import (
     TypeOfAny,
     UnpackType,
     get_proper_type,
+    has_type_vars,
 )
 from mypy.typevars import fill_typevars
 
@@ -26,6 +40,8 @@ CB = Callable[[T], None] | None
 
 ELEMENT = "ludic.elements.Element"
 ELEMENT_STRICT = "ludic.elements.ElementStrict"
+BASE_ELEMENT = "ludic.base.BaseElement"
+GLOBAL_ATTRS = "ludic.attrs.GlobalAttrs"
 
 
 def _find_element_base(node: TypeInfo) -> TypeInfo | None:
@@ -84,6 +100,19 @@ def _unpack_kwargs(node: TypeInfo) -> None:
             func.type = func.type.copy_modified(unpack_kwargs=True)
 
 
+def _get_mapping_value_type(type_: Type) -> Type | None:
+    """Get the type of the values of a mapping such as ``dict[str, str]``.
+
+    A TypedDict is not one, because it has a type for each key.
+    """
+    proper_type = get_proper_type(type_)
+    if isinstance(proper_type, Instance):
+        for info in proper_type.type.mro:
+            if info.fullname == "typing.Mapping":
+                return map_instance_to_supertype(proper_type, info).args[1]
+    return None
+
+
 class LudicPlugin(Plugin):
     def get_base_class_hook(self, fullname: str) -> CB[ClassDefContext]:
         sym = self.lookup_fully_qualified(fullname)
@@ -96,6 +125,92 @@ class LudicPlugin(Plugin):
         # A class defined in a function cannot be looked up and a type alias does not
         # tell its bases here, so the hook also checks the bases itself.
         return add_init_hook
+
+    def get_function_signature_hook(
+        self, fullname: str
+    ) -> Callable[[FunctionSigContext], FunctionLike] | None:
+        sym = self.lookup_fully_qualified(fullname)
+        # Names defined in a function cannot be looked up. mypy does not call this
+        # hook at all for a class passed as an argument, such as ``cls``.
+        if sym is None or (
+            isinstance(sym.node, TypeInfo) and sym.node.has_base(BASE_ELEMENT)
+        ):
+            return self.check_unpacked_mappings
+        return None
+
+    def check_unpacked_mappings(self, ctx: FunctionSigContext) -> FunctionLike:
+        """Report a mapping unpacked with ``**`` once instead of for each attribute.
+
+        mypy compares the type of its values with every attribute that the call does
+        not pass in another way. The attributes with an incompatible type become
+        ``Any`` for this call, so mypy still checks everything else in it.
+        """
+        signature, call = ctx.default_signature, ctx.context
+        if (
+            not signature.unpack_kwargs
+            or not isinstance(call, CallExpr)
+            or ARG_STAR2 not in call.arg_kinds
+            or not signature.is_type_obj()
+            or not signature.type_object().has_base(BASE_ELEMENT)
+        ):
+            return signature
+
+        # mypy needs the types of the unpacked arguments to know what they fill in.
+        types = {
+            index: ctx.api.get_expression_type(call.args[index])
+            for index, kind in enumerate(call.arg_kinds)
+            if kind.is_star()
+        }
+        expanded = signature.with_unpacked_kwargs()
+        actuals = map_actuals_to_formals(
+            call.arg_kinds,
+            call.arg_names,
+            expanded.arg_kinds,
+            expanded.arg_names,
+            types.__getitem__,
+        )
+        arg_types = list(expanded.arg_types)
+
+        for index, type_ in types.items():
+            value_type = _get_mapping_value_type(type_)
+            if call.arg_kinds[index] != ARG_STAR2 or value_type is None:
+                continue
+            incompatible = [
+                formal
+                for formal, expected in enumerate(expanded.arg_types)
+                if index in actuals[formal]
+                # The type is not known yet, so leave it to mypy.
+                and not has_type_vars(expected)
+                and not is_subtype(value_type, expected, options=self.options)
+            ]
+            if incompatible:
+                ctx.api.fail(
+                    f'Argument {index + 1} to "{signature.type_object().name}" has '
+                    f'incompatible type "**{format_type_bare(type_, self.options)}"; '
+                    f"declare it as {self._suggest_attrs(signature)}",
+                    call.args[index],
+                    code=ARG_TYPE,
+                )
+            for formal in incompatible:
+                arg_types[formal] = AnyType(TypeOfAny.from_error)
+
+        return expanded.copy_modified(arg_types=arg_types)
+
+    def _suggest_attrs(self, signature: CallableType) -> str:
+        """Suggest types for a dict with some attributes of the element."""
+        attrs = get_proper_type(signature.arg_types[-1])
+        assert isinstance(attrs, TypedDictType)
+        name = attrs.fallback.type.name
+        sym = self.lookup_fully_qualified(GLOBAL_ATTRS)
+        if (
+            name != "GlobalAttrs"
+            and sym is not None
+            and isinstance(sym.node, TypeInfo)
+            and sym.node.typeddict_type is not None
+            and sym.node.typeddict_type.items.keys() <= attrs.items.keys()
+        ):
+            return f'"{name}", or as "GlobalAttrs" if all its attributes are global'
+        return f'"{name}"'
 
 
 def add_init_hook(ctx: ClassDefContext) -> None:

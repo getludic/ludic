@@ -83,7 +83,7 @@ The library is organized around a single rendering pipeline; understanding these
 - `attrs.py` — `Attrs`, `GlobalAttrs`, `NoAttrs`, and per-element TypedDicts describing allowed HTML attributes.
 - `components.py` — `Component[TChildren, TAttrs]`, `ComponentStrict[*TChildrenArgs, TAttrs]`, `Block`, `Inline`. Subclasses implement `render()` and may declare `classes` and `styles`. A global `COMPONENT_REGISTRY` collects every subclass at definition time (used by the style collector).
 - `types.py`, `utils.py` — the generic type aliases (`AnyChildren`, `TAttrs`, etc.) and reflection helpers used by both the runtime and the mypy plugin.
-- `mypy_plugin.py` — declared in `pyproject.toml` as `plugins = "ludic/mypy_plugin.py"`. It synthesizes `__init__` signatures for every subclass of `Element` / `ElementStrict` (so also `Component`, `ComponentStrict` and `web.endpoints.Endpoint`), direct or through other generic bases, so that children and attrs are type-checked at call sites. Classes that define or inherit a hand-written `__init__` keep it. Changes to component generics typically require touching this plugin.
+- `mypy_plugin.py` — declared in `pyproject.toml` as `plugins = "ludic/mypy_plugin.py"`. It synthesizes `__init__` signatures for every subclass of `Element` / `ElementStrict` (so also `Component`, `ComponentStrict` and `web.endpoints.Endpoint`), direct or through other generic bases, so that children and attrs are type-checked at call sites. Classes that define or inherit a hand-written `__init__` keep it. It also reports a plain mapping unpacked with `**` into an element once, where mypy reports it for every attribute. Changes to component generics typically require touching this plugin.
 
 ### Styling (`ludic/styles/`)
 
