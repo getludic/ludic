@@ -70,6 +70,10 @@ class HtmlBodyAttrs(Attrs, total=False):
 class Head(Component[AnyChildren, HtmlHeadAttrs]):
     """The head of an HTML page with the styles of all loaded components.
 
+    The styles of every imported component are included, whether the page uses it
+    or not. ``load_styles=False`` leaves them out, for a page with its own
+    stylesheet. Catalog components have no styles then.
+
     The styles are rendered with ``theme``, or with the default theme. With
     ``dark_theme``, the head also renders the styles with the dark theme, which
     apply when the visitor's system is in dark mode. A
@@ -137,7 +141,7 @@ def _important(value: str) -> Any:
 
 
 class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
-    """A whole HTML page.
+    """A whole HTML page, starting with the doctype.
 
     The attributes are passed to the ``html`` element. Set ``lang`` to the language
     of the page, so that screen readers pronounce it right. It has no default.

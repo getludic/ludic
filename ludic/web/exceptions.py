@@ -2,6 +2,18 @@ from starlette.exceptions import HTTPException
 
 
 class ClientError(HTTPException):
+    """An error of the client.
+
+    Without an exception handler, the response is the detail as plain text.
+
+    Use it with ``status_code`` for a status that has no exception of its own:
+
+        raise ClientError("Name already taken", status_code=409)
+
+    To answer with HTML, return the element with the status from the handler,
+    e.g. ``return form, 409``.
+    """
+
     def __init__(
         self,
         detail: str = "Client Error",
@@ -75,6 +87,12 @@ class TooManyRequestsError(ClientError):
 
 
 class ServerError(HTTPException):
+    """An error of the server.
+
+    Without an exception handler, the response is the detail as plain text.
+    Use it with ``status_code`` for a status that has no exception of its own.
+    """
+
     def __init__(
         self,
         detail: str = "Server Error",

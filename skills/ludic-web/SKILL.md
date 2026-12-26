@@ -25,9 +25,7 @@ metadata:
 
 # Ludic Web
 
-This skill covers the **web integration** side of Ludic — how to serve components over HTTP. The component authoring side (writing `Component` subclasses, t-strings, the catalog, the `Safe` boundary) is covered in the companion `ludic-components` skill.
-
-Ludic's web layer is a thin wrapper around [Starlette](https://www.starlette.io/). Components also work in FastAPI and Django via the optional integrations in `ludic.contrib`.
+How to serve Ludic components over HTTP. The companion `ludic-components` skill covers writing the components. Ludic's web layer is a thin wrapper around [Starlette](https://www.starlette.io/). Components also work in FastAPI and Django via `ludic.contrib`.
 
 Ludic 1.x needs Python 3.14+ and writes text mixed with elements as t-strings (`t"..."`). A project on Ludic 0.5.x (Python 3.12 or 3.13) uses f-strings instead; the `ludic-components` skill explains the difference.
 
@@ -46,8 +44,6 @@ app = LudicApp()
 async def homepage() -> p:
     return p(t"Hello {b('Stranger')}!")
 ```
-
-What's happening:
 
 - `LudicApp` is a subclass of Starlette's `Starlette`. When a handler returns an element, the app renders it with `.to_html()` and sends it as an HTML response.
 - The app does not wrap the element in a page. Return a whole document for a full page (see [Whole pages](#whole-pages)) and a fragment for an htmx swap.
@@ -87,14 +83,14 @@ For a query parameter, always annotate `str | None`:
 | Return value | Response |
 |---|---|
 | an element | HTML, status 200 |
-| `(element, 201)` | HTML with this status |
+| `(element, 201)` | HTML with this status, also an error status such as 409 |
 | `(element, {"HX-Trigger": "saved"})` | HTML with these headers |
 | `(element, 201, {"HX-Trigger": "saved"})` | HTML with this status and headers |
 | a Starlette `Response` | sent as it is |
 | a `str`, `int`, `float` or `bool` | plain text |
 | `None` | an empty `204 No Content` |
 
-To answer with an error status, raise an exception from `ludic.web.exceptions`, such as `NotFoundError` (404) or `BadRequestError` (400).
+To answer with an error status and plain text, raise an exception from `ludic.web.exceptions`, such as `NotFoundError` (404) or `BadRequestError` (400). For a status without its own exception, pass it to `ClientError`: `raise ClientError("Name already taken", status_code=409)`. To answer with HTML, such as a form with its errors, [return the element with the status](#error-statuses-with-html).
 
 ## Endpoints as classes
 
@@ -107,11 +103,12 @@ For anything beyond a trivial GET, use an `Endpoint`. An endpoint is a component
 So one class renders the resource both inside a full page and in the htmx response that updates it.
 
 ```python
-from typing import Self, override
+from typing import NotRequired, Self, override
 
 from ludic.attrs import Attrs
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import Form, InputField
+from ludic.html import p
 from ludic.web import Endpoint, LudicApp
 from ludic.web.exceptions import NotFoundError
 from ludic.web.parsers import Parser
@@ -125,6 +122,7 @@ class ItemForm(Attrs):
 
 class ItemAttrs(ItemForm):
     id: str
+    error: NotRequired[str]
 
 
 ITEMS: dict[str, ItemAttrs] = {"1": {"id": "1", "name": "Teapot"}}
@@ -139,16 +137,20 @@ class Item(Endpoint[ItemAttrs]):
         return cls(**ITEMS[id])
 
     @classmethod
-    async def put(cls, id: str, data: Parser[ItemForm]) -> Self:
+    async def put(cls, id: str, data: Parser[ItemForm]) -> tuple[Self, int]:
         if id not in ITEMS:
             raise NotFoundError("Item not found")
-        ITEMS[id] = {"id": id, "name": data.validate()["name"]}
-        return cls(**ITEMS[id])
+        name = data.validate()["name"]
+        if any(item["name"] == name for item in ITEMS.values() if item["id"] != id):
+            return cls(id=id, name=name, error="Name already taken"), 409
+        ITEMS[id] = {"id": id, "name": name}
+        return cls(**ITEMS[id]), 200
 
     @override
     def render(self) -> Form:
         return Form(
             InputField(label="Name", name="name", value=self.attrs["name"]),
+            p(self.attrs.get("error", "")),
             ButtonPrimary("Save", type="submit"),
             hx_put=self.url_for(Item).path,
             hx_swap="outerHTML",
@@ -190,7 +192,7 @@ async def index() -> HtmlPage:
     )
 ```
 
-`HtmlPage` passes its attributes to the `html` element. Always set `lang` to the language of the page, because screen readers need it and there is no default.
+`HtmlPage` adds the doctype itself and passes its attributes to the `html` element. Always set `lang` to the language of the page, because screen readers need it and there is no default. The page contains the styles of all imported components; to leave them out or to look at just the content, see "What a page contains" in the `ludic-components` skill.
 
 In a real app, write your own page component that returns `HtmlPage` and takes the content as children, so every handler shares the same layout.
 
@@ -217,27 +219,36 @@ async def create_todo(data: Parser[TodoForm]) -> tuple[li, int, dict[str, str]]:
     return li(todo["title"]), 201, {"HX-Trigger": "todoCreated"}
 ```
 
-`LudicResponse` does the same when you need a response object, e.g. in a middleware or an exception handler:
+`LudicResponse(element, 201, headers={...})` from `ludic.web` does the same when you need a response object, e.g. in a middleware or an exception handler.
+
+### Error statuses with HTML
+
+Return the element with the status, like `put` in [Endpoints as classes](#endpoints-as-classes). htmx 4 swaps such a response into the page. htmx 2 ignores 4xx and 5xx unless the page allows them:
 
 ```python
-from ludic.html import p
-from ludic.web import LudicResponse
+from ludic.catalog.pages import Head
 
-response = LudicResponse(p("Saved"), headers={"HX-Push-Url": "/items/1"})
+Head(
+    htmx_config={
+        "defaultSwapStyle": "outerHTML",  # Ludic's default, which this replaces
+        "responseHandling": [
+            {"code": "204", "swap": False},
+            {"code": "...", "swap": True},
+        ],
+    }
+)
 ```
 
 ## Generating URLs — beware host header poisoning
 
-`request.url_for(...)` and `Endpoint.url_for(...)` return an absolute URL whose scheme and host are derived from the incoming request — ultimately from the HTTP `Host` header (and `X-Forwarded-*` headers when proxy headers are trusted). If your app accepts requests with an untrusted `Host`, an attacker can poison every absolute URL you render — including `hx-get` / `hx-post` attributes, links, redirects, and links sent in outbound messages — pointing the browser at an attacker-controlled domain.
+`request.url_for(...)` and `Endpoint.url_for(...)` return an absolute URL whose scheme and host come from the HTTP `Host` header of the request (and `X-Forwarded-*` headers when proxy headers are trusted). If your app accepts requests with an untrusted `Host`, an attacker can point every absolute URL you render, including htmx attributes, redirects and links in e-mails, at their own domain.
 
 **Mitigations:**
 
-- **Prefer `request.url_path_for(...)`**, or the `.path` of a URL from `request.url_for(...)` / `self.url_for(...)`, for in-app links and htmx attributes. Relative paths cannot be poisoned and are usually what you want anyway.
+- **Prefer `request.url_path_for(...)`**, or the `.path` of a URL from `request.url_for(...)` / `self.url_for(...)`, for in-app links and htmx attributes. Relative paths cannot be poisoned.
 - **Add a query string after the path**, because `.path` drops it: `f"{self.url_for(Items).path}?page={page}"`, not `self.url_for(Items).include_query_params(page=page)`, which is still absolute. Encode values that come from users with `urllib.parse.urlencode`.
 - **Install `starlette.middleware.trustedhost.TrustedHostMiddleware`** with an explicit `allowed_hosts` list so the app rejects requests with a forged `Host` header before any handler runs.
 - **Behind a reverse proxy or CDN**, configure `ProxyHeadersMiddleware` (or an equivalent) with a trusted-proxy allowlist so `X-Forwarded-Host` / `X-Forwarded-Proto` are only honored from your own infrastructure.
-
-FastAPI users get the same exposure: `Request.url_for(...)` is reachable from FastAPI handlers and the same advice applies.
 
 ```python
 from ludic.html import a, button, div, p
@@ -268,7 +279,7 @@ async def index(request: Request) -> div:
 
 Both methods also accept an endpoint class instead of a route name, e.g. `request.url_path_for(Item, id="1")`.
 
-If you genuinely need an absolute URL (outbound email links, OAuth redirect URIs, sitemap entries, OpenGraph tags), **don't derive it from the request at all** — read it from configuration you control. A `BASE_URL` env var that's validated at startup is fine; a header from a stranger is not.
+If you genuinely need an absolute URL (outbound email links, OAuth redirect URIs, sitemap entries, OpenGraph tags), **don't derive it from the request at all** — read it from configuration you control. For example, a `BASE_URL` env var validated at startup.
 
 ### A minimal hardened setup
 
@@ -289,14 +300,14 @@ middleware = [
 app = LudicApp(middleware=middleware)
 ```
 
-Order matters: `ProxyHeadersMiddleware` runs first so it rewrites the client and host info from `X-Forwarded-*`, then `TrustedHostMiddleware` checks the (now-trusted) `Host` against your allowlist.
+Order matters: `ProxyHeadersMiddleware` first rewrites the client and host from `X-Forwarded-*`, then `TrustedHostMiddleware` checks the result.
 
 ## Modules at a glance
 
 - `ludic.web` — `LudicApp`, `Endpoint`, `Request`, `LudicResponse`.
 - `ludic.web.parsers` — `Parser[TAttrs]` for a form, `ListParser[TAttrs]` for a form editing many rows at once (field names like `name:id:1`), `ValidationError`.
 - `ludic.web.datastructures` — `FormData`, `QueryParams`, `Headers`, `URL`, `URLPath`.
-- `ludic.web.exceptions` — HTTP errors to raise from handlers: `BadRequestError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`, ...
+- `ludic.web.exceptions` — `ClientError` (4xx), `ServerError` (5xx) and `BadRequestError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`, ...
 - `ludic.web.routing` — `Route`, `Mount` and `Router`, for declaring routes without the decorators.
 
 ## FastAPI integration
@@ -316,7 +327,7 @@ async def home() -> p:
     return p("Hello from FastAPI + Ludic")
 ```
 
-Handlers return the same pages and fragments as in a `LudicApp`, built from the catalog components. The `[fastapi]` extra installs the dependency: `pip install "ludic[fastapi]"`. The host-header poisoning advice above applies identically here.
+Handlers return the same pages and fragments as in a `LudicApp`, but not tuples: for a status or headers, return `LudicResponse(element, 409)` from `ludic.contrib.fastapi`. The `[fastapi]` extra installs the dependency: `pip install "ludic[fastapi]"`. `Request.url_for(...)` has the same host header problem here.
 
 ## Django integration
 
@@ -333,7 +344,7 @@ def index(request: HttpRequest) -> LudicResponse:
     return LudicResponse(p("Hello, World!"))
 ```
 
-The `[django]` extra: `pip install "ludic[django]"`. The Django integration goes through Django's URL resolver and request/response cycle, not Starlette's — so the relevant host-header guard is Django's `ALLOWED_HOSTS` setting and (when proxied) `USE_X_FORWARDED_HOST` / `SECURE_PROXY_SSL_HEADER`. Same threat, framework-native mitigation.
+The `[django]` extra: `pip install "ludic[django]"`. Django resolves URLs itself, so the host header guard is its `ALLOWED_HOSTS` setting and (when proxied) `USE_X_FORWARDED_HOST` / `SECURE_PROXY_SSL_HEADER`.
 
 ## Endpoint testing
 
@@ -358,14 +369,12 @@ def test_homepage() -> None:
     assert response.text == "<p>Hello</p>"
 ```
 
-Because the response body is rendered HTML, you can assert against substrings directly or parse it with whatever HTML library you prefer.
-
 ## Check your work
 
 Run mypy with the Ludic plugin after changing endpoints; the `ludic-components` skill describes the setup. It checks the attributes passed to an endpoint, including `cls(...)` in the class methods, and the elements returned by handlers. In Ludic 1.3 and older the plugin does not check the attributes of endpoints.
 
 ## When in doubt
 
-- The [Ludic web framework docs](https://getludic.dev/docs/web-framework) cover routing, parsers, and responses end-to-end.
-- The [examples folder](https://github.com/getludic/ludic/tree/main/examples) has runnable end-to-end htmx apps — click-to-edit, infinite scroll, lazy loading, bulk update, FastAPI integration.
+- The [Ludic web framework docs](https://getludic.dev/docs/web-framework) cover routing, parsers, and responses.
+- The [examples folder](https://github.com/getludic/ludic/tree/main/examples) has runnable htmx apps: click-to-edit, infinite scroll, lazy loading, bulk update, FastAPI.
 - Starlette's docs apply to everything `LudicApp` doesn't override — middleware, lifespan, exception handlers all behave normally.
