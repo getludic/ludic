@@ -1,4 +1,5 @@
 import builtins
+import subprocess
 import sys
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -136,10 +137,24 @@ def test_module_can_be_imported_without_typeguard(
 
     real_import = builtins.__import__
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    sys.modules.pop("typeguard")
-    sys.modules.pop("ludic.web.parsers")
+    monkeypatch.delitem(sys.modules, "typeguard", raising=False)
+    monkeypatch.delitem(sys.modules, "ludic.web.parsers")
 
-    from ludic.web.parsers import check_type
+    from ludic.web.parsers import TypeCheckError, check_type
 
-    result = check_type(1, int)
-    assert result == 1
+    with pytest.warns(UserWarning, match="install typeguard"):
+        assert check_type(1, int) == 1
+    assert TypeCheckError is TypeError
+
+
+def test_typeguard_is_imported_when_it_is_needed() -> None:
+    code = "import sys, ludic.web.parsers; assert 'typeguard' not in sys.modules"
+    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603
+
+    import typeguard
+
+    from ludic.web import parsers
+
+    assert parsers.TypeCheckError is typeguard.TypeCheckError
+    with pytest.raises(AttributeError, match="has no attribute 'missing'"):
+        _ = parsers.missing

@@ -1,7 +1,7 @@
 import warnings
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
-from typing import Any, Generic, Protocol, get_args, get_type_hints, override
+from typing import Any, Generic, get_args, get_type_hints, override
 
 from starlette.datastructures import FormData
 
@@ -11,31 +11,40 @@ from ludic.utils import get_annotations_metadata_of_type
 from .exceptions import BadRequestError
 
 
-class CheckTypeProtocol(Protocol):
-    def __call__[T](
-        self, value: object, expected_type: type[T], *args: Any, **kwargs: Any
-    ) -> T:
-        pass
+def check_type[T](
+    value: object, expected_type: type[T], *args: Any, **kwargs: Any
+) -> T:
+    """Check the value with typeguard, if it is installed.
 
-
-check_type: CheckTypeProtocol
-TypeCheckError: type[Exception]
-
-try:
-    from typeguard import TypeCheckError, check_type
-except ImportError:
-
-    def check_type[T](
-        value: object, expected_type: type[T], *args: Any, **kwargs: Any
-    ) -> T:
+    It is imported when the first form is validated, because importing it takes
+    longer than importing the rest of Ludic.
+    """
+    try:
+        import typeguard
+    except ImportError:
         warnings.warn(
             "You need to install typeguard to use the experimental ludic.web.parsers "
             "module. You can also use the 'pip install \"ludic[full]\"' command.",
             stacklevel=2,
         )
         return value  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
+    result: T = typeguard.check_type(value, expected_type, *args, **kwargs)
+    return result
 
-    TypeCheckError = TypeError
+
+def _get_type_check_error() -> type[Exception]:
+    try:
+        from typeguard import TypeCheckError
+    except ImportError:
+        return TypeError
+    return TypeCheckError
+
+
+def __getattr__(name: str) -> Any:
+    if name == "TypeCheckError":
+        return _get_type_check_error()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 Parsers = dict[str, Callable[[Any], Any]]
 
@@ -95,7 +104,7 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
     def _validate(self, attrs: dict[str, Any]) -> TAttrs:
         try:
             return check_type(attrs, self.spec)
-        except TypeCheckError as err:
+        except _get_type_check_error() as err:
             raise ValidationError(f"Invalid attributes for {self.spec!r}: {err}.")
 
     @abstractmethod
