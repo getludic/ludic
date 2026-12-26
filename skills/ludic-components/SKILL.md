@@ -178,7 +178,7 @@ Elements accept the WAI-ARIA 1.2 attributes as `aria_*`. Pass the states as stri
 
 ## Custom HTML elements (web components)
 
-To use a web component such as `<md-outlined-button>`, define an element for it. Subclass `Element` from `ludic.elements`, set `html_name` to the tag, and list the attributes in a TypedDict. Use an element, not a `Component`: it stands for one HTML tag and has no `render()`.
+To use a web component such as `<md-outlined-button>`, subclass `Element` (not `Component`), set `html_name` to the tag, and list the attributes in a TypedDict.
 
 ```python
 from typing import Literal
@@ -213,19 +213,19 @@ div(t"Continue: {button}")  # works like any other element
 - **Global attributes:** inherit from `GlobalAttrs` to accept `id`, `class_`, `slot`, `hx_get`, `on_click` and the others. Inherit from `Attrs` to accept only your own.
 - **Values:** `True` renders the attribute, `None`, `False` and `""` leave it out. `lang=""` and `title=""` are rendered, see [Empty attribute values](#empty-attribute-values). When the element expects the text `true` or `false`, declare `Literal["true", "false"]`. Pass JSON as `json.dumps(...)`, because a dict renders as CSS declarations.
 - **Children:** use `NoChildren` from `ludic.types` for an element without children. Do not set `void_element`, because custom elements always need a closing tag.
-- **Type checking:** the mypy plugin checks the children and attributes. For type checkers without plugin support, also define `__init__` the way the elements in `ludic.html` do.
+- **Type checking:** for type checkers other than mypy, also define `__init__` the way the elements in `ludic.html` do.
 
 Ludic renders only the tag. Load the JavaScript that defines the element with `script(type="module", src="...")`.
 
 ### Generating elements from a manifest
 
-Do not write the classes by hand for a library that publishes a Custom Elements Manifest (`custom-elements.json`), such as Web Awesome, Shoelace or Material Web. Download the manifest of the version the project uses and generate a module from it:
+For a library with a Custom Elements Manifest (`custom-elements.json`), such as Web Awesome, Shoelace or Material Web, download the manifest of the version the project uses and generate a module from it:
 
 ```bash
 python -m ludic.contrib.cem custom-elements.json webawesome.py
 ```
 
-`<wa-button with-caret>` becomes the class `WaButton` with the keyword argument `with_caret`, and the docstrings contain the documentation from the manifest.
+`<wa-button with-caret>` becomes the class `WaButton` with the keyword argument `with_caret`, documented from the manifest.
 
 - **Experimental:** the command and the shape of the generated code may change in a minor release.
 - **Do not edit the generated module.** Run the command again after upgrading the library or Ludic.
@@ -333,12 +333,9 @@ These are also the best place to learn idiomatic Ludic — they exercise the ful
 
 ## Theming and styles
 
-`Component` subclasses can declare:
+`Component` subclasses can declare `classes`, added to the root element, and `styles`, collected into the styles of the page.
 
-- `classes: list[str]` — appended to the root element's class list at render time.
-- `styles: GlobalStyles` — collected at startup so you can emit a single `<style>` block for the page.
-
-Read the active theme via `self.theme` (returns the default theme if none is in scope). Themes flow down the tree automatically, so children see the same theme as the parent rendering them.
+`self.theme` is the active theme, or the default one if none is in scope. Children see the same theme as the parent rendering them.
 
 For a dark mode, give `Head` a second theme. The page then follows the system setting, and `ColorSchemeToggle` lets the visitor switch and remembers the choice:
 
@@ -351,10 +348,32 @@ page = HtmlPage(
     Head(title="My App", theme=LightTheme(), dark_theme=DarkTheme()),
     Body(ColorSchemeToggle(), Paragraph("Hello!"), htmx_version="2.0.4"),
 )
-assert 'media="(prefers-color-scheme: dark)"' in page.to_html()
 ```
 
-Both themes must have different names, because the styles are cached per theme name. Put colors in `styles` rather than in inline `style={...}` attributes, because inline styles do not switch with the theme.
+Every theme needs its own `name`, because the styles are cached per name. Put colors in `styles` rather than in inline `style={...}` attributes, because inline styles do not switch with the theme.
+
+To link to the styles instead of repeating them in every page, set `styles_url` and serve them there. It works the same in FastAPI and Django:
+
+```python
+from ludic.catalog.pages import Head
+from ludic.styles import format_styles, from_loaded
+from ludic.web import LudicApp
+from ludic.web.responses import Response
+
+app = LudicApp()
+
+
+@app.get("/styles.css")
+def styles() -> Response:
+    css = format_styles(from_loaded())
+    headers = {"Cache-Control": "max-age=3600"}
+    return Response(css, media_type="text/css", headers=headers)
+
+
+Head(title="My App", styles_url="/styles.css")
+```
+
+`Head` adds a hash of the styles to the URL. With `theme` or `dark_theme`, choose the theme by the query parameter `theme`, as the docstring of `Head` shows.
 
 To restyle catalog components, change the theme instead of writing CSS for them. Make your theme the default with `set_default_theme` when the app starts. `Head(theme=...)` alone changes only the collected CSS; the styles that components compute in `render()`, such as the highlighting in `CodeBlock`, come from the default theme.
 
@@ -372,9 +391,6 @@ class BrandTheme(themes.LightTheme):
         default_factory=lambda: themes.Colors(
             primary=ColorRange(["#1e3a8a", "#1d4ed8", "#dbeafe"]),
         )
-    )
-    fonts: themes.Fonts = field(
-        default_factory=lambda: themes.Fonts(secondary="Georgia, serif")
     )
     layouts: themes.Layouts = field(
         default_factory=lambda: themes.Layouts(
@@ -402,7 +418,7 @@ What the fields change:
 - `buttons`: the `color` and `background_color` of the default `Button` and `ButtonLink`.
 - `measure`, `line_height`, `sizes`, `borders`, `rounding` and `headers`, which sets the size of each heading and whether `H1`–`H4` get an anchor.
 
-Give every theme its own `name`. The [Themes page](https://getludic.dev/docs/themes.md) describes every setting.
+The [Themes page](https://getludic.dev/docs/themes.md) describes every setting.
 
 ## A complete worked example
 
@@ -460,10 +476,10 @@ mypy with the plugin reports:
 - children passed to void elements like `br`;
 - documents in the wrong shape: `html` needs `head` and then `body`.
 
-Other type checkers do not run mypy plugins, so they check the attributes passed to a component only if it defines `__init__` with `**attrs: Unpack[YourAttrs]`. The catalog components define it, also `Block` and `Inline`. Your own components need it only for these type checkers:
+Other type checkers do not run mypy plugins, so they check the attributes passed to a component only if it defines `__init__` with `**attrs: Unpack[YourAttrs]`. The components in Ludic define it. Yours need it only for these type checkers:
 
 - **pyright and Pylance** (the errors shown in VS Code and Cursor) report everything in the list above except the attributes of components without `__init__`.
-- **ty** reports wrong children, documents in the wrong shape and wrong attribute values on elements, and wrong or missing attributes on components with `__init__`. It accepts unknown attributes, also on elements, unless the TypedDict in `__init__` is closed: `class CardAttrs(TypedDict, closed=True)` with `TypedDict` from `typing_extensions`. A TypedDict that inherits from `Attrs` or `GlobalAttrs` cannot be closed. In Ludic 1.3 and older ty also reports every attribute passed to a component as an error, e.g. ``Expected `LinkAttrs`, found `Literal["/home"]` ``, even in valid code. Upgrade Ludic instead of changing valid code to silence these errors.
+- **ty** reports wrong children, documents in the wrong shape and wrong attribute values on elements, and wrong or missing attributes on components with `__init__`. It accepts unknown attributes, also on elements, unless the TypedDict in `__init__` is closed: `class CardAttrs(TypedDict, closed=True)` with `TypedDict` from `typing_extensions`. A TypedDict that inherits from `Attrs` or `GlobalAttrs` cannot be closed. In Ludic 1.3 and older ty reports every attribute passed to a component, even in valid code. Upgrade Ludic instead of changing the code.
 - **ty and pyright** report an attribute that may be passed twice, e.g. `div(id="x", **self.attrs)` with `GlobalAttrs`, because Python raises `TypeError` when `self.attrs` contains `id`. Merge the attributes first: `attrs: GlobalAttrs = {**self.attrs, "id": "x"}` and then `div(**attrs)`.
 - **Pyrefly** reports only unknown attributes on elements.
 

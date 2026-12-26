@@ -1,15 +1,17 @@
 import json
 from typing import Any, Unpack, override
+from urllib.parse import urlencode
 
 from ludic.attrs import Attrs, GlobalAttrs, HtmlTagAttrs
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
-from ludic.styles.themes import Theme
+from ludic.styles.collect import get_loaded_version
+from ludic.styles.themes import Theme, get_default_theme
 from ludic.types import AnyChildren, JavaScript, Safe
 
 DARK_STYLES_ID = "ludic-dark-styles"
-"""The id of the style element with the dark theme, see :class:`Head`."""
+"""The id of the element with the styles of the dark theme, see :class:`Head`."""
 
 COLOR_SCHEME_KEY = "ludic-color-scheme"
 """The localStorage key that remembers the color scheme picked by the visitor."""
@@ -56,9 +58,15 @@ class HtmlHeadAttrs(Attrs, total=False):
     favicon: str
     charset: str
     load_styles: bool
+    styles_url: str
     htmx_config: dict[str, Any]
     theme: Theme
     dark_theme: Theme
+
+
+class _StylesAttrs(Attrs, total=False):
+    id: str
+    media: str
 
 
 class HtmlBodyAttrs(Attrs, total=False):
@@ -83,6 +91,32 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     Example usage:
 
         Head(title="My App", theme=LightTheme(), dark_theme=DarkTheme())
+
+    With ``styles_url``, the head links to the styles instead of containing them,
+    so the browser downloads them once and not with every page. The app has to
+    serve them on that URL:
+
+        THEMES = {"light": LightTheme(), "dark": DarkTheme()}
+
+        @app.get("/styles.css")
+        def styles(theme: str | None) -> Response:
+            return Response(
+                format_styles(from_loaded(theme=THEMES.get(theme or ""))),
+                media_type="text/css",
+                headers={"Cache-Control": "max-age=3600"},
+            )
+
+        Head(title="My App", styles_url="/styles.css")
+
+    The link has the name of the theme in the parameter ``theme`` and a hash of
+    the styles in ``v``, so a change of the styles changes the URL. ``THEMES`` must
+    contain every theme that the pages use. Do not pass ``cache=True`` to
+    ``from_loaded`` there, because it leaves out the components imported later. In
+    a mounted app or behind a proxy with a path prefix, use
+    ``styles_url=request.url_for("styles").path``.
+
+    A visitor who switched to the dark theme while the system is in light mode can
+    see the light one for a moment, until the browser downloads the dark styles.
     """
 
     def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlHeadAttrs]) -> None:
@@ -101,12 +135,11 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
         if config := self.attrs.get("htmx_config", default_config):
             elements.append(meta(name="htmx-config", content=json.dumps(config)))
         if self.attrs.get("load_styles", True):
-            elements.append(style.load(cache=True, theme=self.attrs.get("theme")))
+            elements.append(self._styles(self.attrs.get("theme")))
             if dark_theme := self.attrs.get("dark_theme"):
                 elements.append(
-                    style.load(
-                        cache=True,
-                        theme=dark_theme,
+                    self._styles(
+                        dark_theme,
                         media="(prefers-color-scheme: dark)",
                         id=DARK_STYLES_ID,
                     )
@@ -114,6 +147,17 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
                 elements.append(script(_RESTORE_COLOR_SCHEME))
 
         return head(*elements, *self.children)
+
+    def _styles(
+        self, theme: Theme | None, **attrs: Unpack[_StylesAttrs]
+    ) -> style[Theme] | link:
+        if not (url := self.attrs.get("styles_url")):
+            return style.load(cache=True, theme=theme, **attrs)
+
+        theme = theme or get_default_theme()
+        query = urlencode({"theme": theme.name, "v": get_loaded_version(theme)})
+        separator = "&" if "?" in url else "?"
+        return link(rel="stylesheet", href=f"{url}{separator}{query}", **attrs)
 
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):

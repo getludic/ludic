@@ -1,3 +1,5 @@
+import hashlib
+import threading
 from collections.abc import Mapping, MutableMapping
 from string.templatelib import Template
 from typing import Any
@@ -9,6 +11,12 @@ from .themes import Theme, get_default_theme
 from .types import GlobalStyles
 
 GLOBAL_STYLES_CACHE: MutableMapping[str, GlobalStyles] = {}
+
+# The number of loaded components and the version of their styles per theme name.
+_VERSIONS_CACHE: MutableMapping[str, tuple[int, str]] = {}
+
+# The styles read the theme from their context, which all threads share.
+_THEME_LOCK = threading.RLock()
 
 
 def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
@@ -83,17 +91,18 @@ def from_components(
     theme = theme or get_default_theme()
     all_styles: dict[str | tuple[str, ...], Any] = {}
 
-    for component in components:
-        styles = getattr(component, "styles", {})
+    with _THEME_LOCK:
+        for component in components:
+            styles = getattr(component, "styles", {})
 
-        if not isinstance(styles, Mapping):
-            continue
-        elif (context := getattr(styles, "context", None)) is not None:
-            context["theme"] = theme
+            if not isinstance(styles, Mapping):
+                continue
+            elif (context := getattr(styles, "context", None)) is not None:
+                context["theme"] = theme
 
-        for key, value in styles.items():
-            if isinstance(value, Mapping):
-                all_styles[key] = _merge(all_styles.get(key), value)
+            for key, value in styles.items():
+                if isinstance(value, Mapping):
+                    all_styles[key] = _merge(all_styles.get(key), value)
 
     return all_styles
 
@@ -133,3 +142,20 @@ def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles
     if cache:
         GLOBAL_STYLES_CACHE[theme.name] = result
     return result
+
+
+def get_loaded_version(theme: Theme) -> str:
+    """Get a hash of the styles of all loaded components with the given theme.
+
+    It is computed again when more components are loaded.
+    """
+    from ludic.components import COMPONENT_REGISTRY
+
+    loaded = sum(map(len, COMPONENT_REGISTRY.values()))
+    if (cached := _VERSIONS_CACHE.get(theme.name)) and cached[0] == loaded:
+        return cached[1]
+
+    css = format_styles(from_loaded(theme=theme))
+    version = hashlib.sha256(css.encode()).hexdigest()[:16]
+    _VERSIONS_CACHE[theme.name] = (loaded, version)
+    return version
