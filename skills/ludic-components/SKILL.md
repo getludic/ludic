@@ -24,9 +24,7 @@ metadata:
 
 # Ludic Components
 
-Ludic is a Python framework for building HTML pages with a typed, React-like component model that pairs with htmx. v1.x targets **Python 3.14+** and uses **PEP 750 t-strings** (template strings) for templating.
-
-This skill helps you write idiomatic Ludic components: well-composed, type-safe under mypy (with the Ludic mypy plugin), safe by default, and legible. For wiring components into a web app (endpoints, request handling, URL generation, framework integrations), use the companion `ludic-web` skill.
+For wiring components into a web app (endpoints, request handling, URL generation, framework integrations), use the companion `ludic-web` skill.
 
 ## Check the Ludic version first
 
@@ -41,15 +39,15 @@ Three layers, top to bottom:
 
 1. **HTML elements** in `ludic.html` (`div`, `a`, `html`, `head`, `body`, `table`, `form`, ...). Each element has a typed signature describing its allowed children and attributes (e.g. `br()` accepts no children; `html(...)` requires `head` as the first child, `body` as the second).
 2. **Components** in `ludic.components` — `Component[TChildren, TAttrs]` and the variadic `ComponentStrict[*TChildrenArgs, TAttrs]`. You subclass these and implement `render()`, which returns an element tree. Components are the unit of reuse and can carry CSS via class-level `classes` and `styles` declarations and read the current `Theme` via `self.theme`.
-3. **Catalog** in `ludic.catalog` — opinionated widgets built on top of the core: layouts (`PageLayout`, `Stack`, `Cluster`, `Sidebar`), forms (`Form`, `FormField`), tables (`Table`, `TableHead`, `TableRow`), navigation, typography, buttons, messages, etc. Reach for these before composing layouts out of raw `div`s — they encode sensible defaults.
+3. **Catalog** in `ludic.catalog` — opinionated widgets built on top of the core: layouts (`PageLayout`, `Stack`, `Cluster`, `Sidebar`), forms (`Form`, `FormField`), tables (`Table`, `TableHead`, `TableRow`), navigation, typography, buttons, messages, etc.
 
-The rendering pipeline runs once when you call `.to_html()`: it walks children, expands any t-string `Template` instances, escapes untrusted text, formats attributes (aliases like `class_` → `class`, dict-style `style={...}`, list-style `classes=[...]`), and emits a single HTML string.
+`.to_html()` renders the whole tree to a single HTML string.
 
 ## The two things that surprise people
 
 ### 1. Use t-strings, not f-strings
 
-In v1.x, code that mixes HTML elements with interpolated text uses **t-strings** (PEP 750), not f-strings:
+Code that mixes HTML elements with interpolated text uses **t-strings** (PEP 750), not f-strings:
 
 ```python
 from ludic.html import b, div
@@ -60,8 +58,6 @@ div(t"Hello {b('World')}!")
 # wrong — f-strings eagerly stringify b(...), losing escaping and child-tracking
 div(f"Hello {b('World')}!")
 ```
-
-The `t"..."` literal produces a `Template` object that Ludic's element constructor detects and expands. If you see `f"... {some_element} ..."` mixing HTML elements with text, change it to `t"..."`.
 
 Conversions and format specs work like in an f-string, and t-strings can be nested:
 
@@ -80,7 +76,7 @@ The result of a conversion or a format spec is always escaped text, even for an 
 
 ### 2. The trusted/untrusted content boundary
 
-Everything is HTML-escaped by default. To opt out — for content you've already verified is safe HTML — wrap it in `Safe`:
+Everything is HTML-escaped by default. To opt out, wrap the content in `Safe`:
 
 ```python
 from ludic.html import div
@@ -93,7 +89,7 @@ div(Safe("Hello <b>World</b>")).to_html()
 # → '<div>Hello <b>World</b></div>'              (raw — you take responsibility)
 ```
 
-Only use `Safe` for content you control or have sanitized. **Never wrap user input in `Safe`** — that's the XSS hole this whole system exists to prevent. There's also `JavaScript(Safe)` for inline JS bodies.
+Only use `Safe` for content you control or have sanitized. **Never wrap user input in `Safe`**, that is an XSS hole. There's also `JavaScript(Safe)` for inline JS bodies.
 
 Ludic also speaks the `__html__` protocol used by MarkupSafe, Jinja2 and Django, in both directions:
 
@@ -108,8 +104,6 @@ Two component classes:
 
 - `Component[TChildren, TAttrs]` — accepts a variable number of children all of one type, plus a single `TAttrs` TypedDict for attributes.
 - `ComponentStrict[*TChildrenArgs, TAttrs]` — uses a `TypeVarTuple` to enforce an exact positional sequence of child types (e.g. "exactly one `TableHead` followed by zero-or-more `TableRow`").
-
-Use `ComponentStrict` when the shape of children matters structurally; use `Component` when children are a homogeneous list.
 
 ```python
 from typing import override
@@ -145,32 +139,40 @@ A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.t
 - Unpack lists: `ul(*(li(item) for item in items))`. A list passed as one child renders as its Python text. The same goes for a list inside of a t-string.
 - `None` and `False` render as the text `None` and `False`. For an optional child, write `error or ""` or unpack `*([p(error)] if error else [])`.
 
-### Styles and attributes kept in a variable
+### Attributes and styles from a helper or a variable
 
-mypy infers a plain `dict` or `str` for them and reports every place that uses them. Annotate the definition instead:
+Give attributes that you unpack with `**` a type from `ludic.attrs`, also as the return type of a function. With `dict[str, str]`, type checkers compare the value with every attribute of the element, so one `**` gives dozens of errors. With `dict[str, Any]`, they check nothing.
 
 ```python
 from typing import Unpack
 
-from ludic.attrs import InputAttrs, SelectAttrs
+from ludic.attrs import GlobalAttrs, InputAttrs
 from ludic.catalog.forms import InputField
-from ludic.html import option, select, td
+from ludic.html import input, td
 from ludic.styles.types import CSSProperties
 
-WRAP: CSSProperties = {"white-space": "pre-wrap"}
-cell = td("text", style=WRAP)
 
-extra: SelectAttrs = {"name": "status", "required": True}
-status = select(option("Open", value="open"), **extra)
+def error_attrs(name: str, error: str | None) -> GlobalAttrs:
+    if not error:
+        return {}
+    return {"aria_invalid": "true", "aria_describedby": f"{name}-error"}
 
 
-# Accepts and checks every attribute of an input, so `type` needs no annotation here
+email = input(name="email", **error_attrs("email", "Required"))
+
+
+# Accepts and checks every attribute of an input
 def form_input(label: str, **attrs: Unpack[InputAttrs]) -> InputField:
     return InputField(label=label, **attrs)
 
 
-email = form_input("E-mail", name="email", type="email")
+phone = form_input("Phone", name="phone", type="tel")
+
+WRAP: CSSProperties = {"white-space": "pre-wrap"}
+cell = td("text", style=WRAP)
 ```
+
+`GlobalAttrs` has what every element accepts: `id`, `class_`, `hx_*`, `aria_*` and others. Use the type of the element, such as `InputAttrs`, only when the helper returns its own attributes, and then pass all of them in it: next to `name="email"`, mypy reports `**` of an `InputAttrs` as a second `name`.
 
 ### ARIA attributes
 
@@ -266,7 +268,7 @@ button(
 )
 ```
 
-When you serve the rendered HTML from an endpoint, htmx swaps it into the page. The endpoint side is covered in the `ludic-web` skill — including how to generate the URLs you pass to `hx_get` / `hx_post` safely.
+The `ludic-web` skill covers the endpoint side, including how to generate the URLs you pass to `hx_get` / `hx_post` safely.
 
 ### Moving to htmx 4
 
@@ -319,7 +321,7 @@ This does not bring back the old `hx_disable`. The [htmx migration guide](https:
 
 Before composing a layout out of `div`s, check `ludic.catalog`:
 
-- `catalog.pages` — `HtmlPage`, `Head`, `Body`: a whole HTML document with the collected CSS and, optionally, the htmx script (`Body(..., htmx_version="2.0.4")`). Set the language of the page with `HtmlPage(..., lang="en")`. `Head(dark_theme=...)` and `ColorSchemeToggle` add a dark mode (see [Theming and styles](#theming-and-styles)).
+- `catalog.pages` — `HtmlPage`, `Head`, `Body`: a whole HTML document, see [What a page contains](#what-a-page-contains). `Head(dark_theme=...)` and `ColorSchemeToggle` add a dark mode (see [Theming and styles](#theming-and-styles)).
 - `catalog.layouts` — `Stack`, `Box`, `Center`, `Cluster`, `Sidebar`, `WithSidebar`, `Switcher`, `Cover`, `Grid`, `Frame` (adapted from *Every Layout*).
 - `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict. `create_fields(values, spec=...)` leaves out the fields whose value is missing or `None`; pass `""` for an empty field. The `id` of a field is its `name`; pass `id=` when the page has more fields with that name, and the label follows it. In `ChoiceField`, the ids are the values of the choices, or `{id}-{value}` with `id=`. Ludic 1.3 and older do not support `id=` here.
 - `catalog.tables` — `Table`, `TableHead`, `TableRow`. The rows wrap their children in `td` or `th`; pass a `td(...)` or `th(...)` to set its attributes. For rows made of `tr`, write the return type as `Table[TableHead, tr]`, because a plain `Table` means `Table[TableHead, TableRow]`.
@@ -329,7 +331,15 @@ Before composing a layout out of `div`s, check `ludic.catalog`:
 - `catalog.typography` — `Paragraph`, `Link`, `Code`, and `CodeBlock`, which takes `language=`, a `label=` such as a file name, and `copy_button=True`.
 - `catalog.buttons`, `catalog.messages`, `catalog.loaders`, `catalog.headers`, `catalog.items`, `catalog.lists`, `catalog.quotes`, `catalog.icons`.
 
-These are also the best place to learn idiomatic Ludic — they exercise the full surface area of the framework.
+### What a page contains
+
+`HtmlPage(Head(title="Items"), Body(...), lang="en")` renders the whole document:
+
+- **The doctype.** `HtmlPage` and the plain `html` element start with `<!doctype html>`. Do not add it.
+- **The styles of all imported components**, used on the page or not, in a `<style>` element: about 6,600 characters with `catalog.pages` alone, 19,000 with the whole catalog. `Head(load_styles=False)` leaves them out. Use it when the page has its own stylesheet; catalog components, also the layouts, have no styles then.
+- **The htmx script**, only with `Body(..., htmx_version="2.0.4")`.
+
+To check the content without the styles, render the component inside the page with `.to_html()`, or take the end of a response: `response.text.partition("<body>")[2]`.
 
 ## Theming and styles
 
@@ -446,12 +456,7 @@ class Greeting(Component[str, GreetingAttrs]):
 Greeting("Welcome to Ludic.", name="Ada").to_html()
 ```
 
-What to notice:
-
-- `Component[str, GreetingAttrs]` says: children are strings, attrs match `GreetingAttrs`.
-- The t-string in `h2(t"Hello, {b(...)}!")` keeps `b(...)` as a real element — it isn't stringified.
-- `self.attrs['name']` flows into `b(...)` and is HTML-escaped on output (because it isn't wrapped in `Safe`).
-- `Stack` from the catalog handles vertical spacing — no need to roll a `div` with margin classes.
+`self.attrs['name']` is HTML-escaped on output, because it is not wrapped in `Safe`. `Stack` handles the vertical spacing.
 
 ## Check your work
 
@@ -485,10 +490,8 @@ Other type checkers do not run mypy plugins, so they check the attributes passed
 
 Run mypy even when the editor shows no errors.
 
-To see what a component renders, call `.to_html()` on it, e.g. in a test.
-
 ## When in doubt
 
 - The [Ludic docs](https://getludic.dev/docs/) cover the public API end-to-end.
-- The [catalog source on GitHub](https://github.com/getludic/ludic/tree/main/ludic/catalog) is the fastest read for idiomatic component patterns.
+- The [catalog source](https://github.com/getludic/ludic/tree/main/ludic/catalog) shows idiomatic component patterns.
 - The [examples folder](https://github.com/getludic/ludic/tree/main/examples) shows real components used in htmx patterns (click-to-edit, infinite scroll, lazy loading, inline validation, ...).

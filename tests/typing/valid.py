@@ -385,6 +385,14 @@ modern: CSSProperties = {
 }
 extra = div("x", attrs={"@click": "open = true"}, style={"color": "red"})
 box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
+
+
+def error_attrs(name: str, error: str | None) -> GlobalAttrs:
+    if not error:
+        return {}
+    return {"aria_invalid": "true", "aria_describedby": f"{name}-error"}
+
+
 menu = Navigation(NavItem("Home", to="/", active=True))
 search_form = Form(InputField(name="q", label="Search", type="text"), method="post")
 field = input(name="q", type="text", required=True)
@@ -418,6 +426,8 @@ tr_table: Table[TableHead, tr] = Table(TableHead("Name"), *[tr(td("John"))])
 typed_table = Table[TableHead, TableRow](TableHead("Name"), TableRow("John"))
 employee = Employee(id=1, name="Jane")
 link_card = LinkCard("Text", heading="Hi", to="/")
+invalid_input = input(name="email", **error_attrs("email", "Required"))
+invalid_field = InputField(name="email", **error_attrs("email", None))
 big_link_card = BigLinkCard("Text", heading="Hi", level=1, to="/")
 name_row = NameRow("John", b("Doe"), id="row")
 alias_card = AliasCard("Text", heading="Hi")
