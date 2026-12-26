@@ -103,6 +103,7 @@ CASES: dict[str, Case] = {
     "fragment": (lambda: None, fragment),
     "form": (lambda: None, form),
     "table": (lambda: None, table),
+    "cards": (lambda: None, catalog),
     "catalog": (lambda: None, catalog),
     "text": (lambda: None, text),
     "page": (lambda: None, page),

@@ -203,6 +203,7 @@ CASES: dict[str, Case] = {
     "fragment": (fragment, h.render),
     "form": (form, h.render),
     "table": (table, h.render),
+    "cards": (catalog, h.render),
     "catalog": (catalog, h.render),
     "text": (text, h.render),
     "page": (page, h.render),

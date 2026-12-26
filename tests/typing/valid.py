@@ -31,6 +31,7 @@ from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead, TableRow
 from ludic.catalog.typography import Link, Paragraph
+from ludic.compiler import compiled
 from ludic.components import Block, Component, ComponentStrict
 from ludic.elements import Blank, Element
 from ludic.html import (
@@ -453,3 +454,22 @@ assert_type(card.attrs, CardAttrs)
 assert_type(name.children, tuple[str, str])
 assert_type(big_link_card.attrs, LinkCardAttrs)
 assert_type(name_row.children, tuple[str, b])
+
+
+# Compiled functions
+@compiled
+def PersonRow(id: int, name: str, *, active: bool = True) -> tr:
+    return tr(td(name), td("Yes" if active else "No"), id=f"person-{id}")
+
+
+class PersonList(Component[AnyChildren, GlobalAttrs]):
+    @override
+    @compiled
+    def render(self) -> div:
+        return div(h2("People"), *self.children)
+
+
+assert_type(PersonRow(1, "Joe", active=False), tr)
+assert_type(PersonList().render(), div)
+compiled_in_elements = div(b("People"), PersonRow(1, name="Joe"))
+compiled_in_a_component = Table[TableHead, tr](TableHead("Name"), PersonRow(1, "Joe"))

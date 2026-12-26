@@ -1,6 +1,6 @@
 # Benchmarks
 
-The benchmarks render the same six pages with Ludic and with other libraries. Every run
+The benchmarks render the same seven pages with Ludic and with other libraries. Every run
 parses the HTML of all variants and stops if the content is not the same.
 
 | Case | Page |
@@ -8,6 +8,7 @@ parses the HTML of all variants and stops if the content is not the same.
 | `fragment` | a small htmx fragment with a button |
 | `form` | a page with a form with 10 fields and 20 options |
 | `table` | a table with 1,000 rows, 6 columns, a link and a button in each row |
+| `cards` | the same 20 cards as in `catalog`, written with plain elements |
 | `catalog` | 20 cards with components from the catalog nested in each other |
 | `text` | 50 paragraphs written as t-strings |
 | `page` | `HtmlPage` with little content and all styles of the catalog |
@@ -30,6 +31,9 @@ the benchmark takes.
   slower. The variants take turns in processes of their own.
 - `handwritten` puts values escaped with MarkupSafe into f-strings by hand. Nobody should
   write pages like this, but it shows how much of the time is not needed for the result.
+- `compiled` is Ludic with the decorator `compiled` on the same functions. The pages made
+  only of components stay as they are. The time that the decorator takes when the program
+  starts is printed at the end.
 - *Tree* is the memory of the elements, *peak* also includes rendering.
 
 ## Compare with another version of Ludic

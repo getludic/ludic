@@ -199,6 +199,42 @@ CSS properties are typed, so your editor completes them:
     <img width="600px" src="https://raw.githubusercontent.com/getludic/ludic/main/docs/assets/quick-demo.gif" alt="Editor completing CSS properties in a Ludic component">
 </p>
 
+## Compiled Functions
+
+Decorate a function that renders many times, such as the row of a long table, with `compiled`:
+
+```python
+from ludic import compiled
+from ludic.html import b, button, table, td, tr
+
+
+@compiled
+def PersonRow(id: int, name: str) -> tr:
+    return tr(
+        td(b("Name: "), name),
+        td(button("Delete", hx_delete=f"/people/{id}")),
+        id=f"person-{id}",
+    )
+
+
+table(*(PersonRow(id, name) for id, name in [(1, "Ada"), (2, "<Bob>")]))
+```
+
+The constants in its source, such as the tags, `"Name: "` and `"Delete"`, are turned into HTML once. Everything else is evaluated in every call, so the HTML is always the same as without the decorator. Measured with [our benchmarks](https://github.com/getludic/ludic/tree/main/benchmarks) on one computer, in µs:
+
+| | Ludic | With `compiled` | Jinja2 |
+|---|--:|--:|--:|
+| Table with 1,000 rows | 6,042 | 1,143 | 1,897 |
+| 20 cards written with elements | 214 | 54 | 63 |
+| 50 paragraphs written as t-strings | 181 | 112 | 121 |
+| Page with a form | 57 | 33 | 25 |
+| 20 cards made of catalog components | 408 | 407 | 63 |
+
+- **Only elements of `ludic.html` get faster.** Components, including those of the catalog, render as usual inside.
+- **The method `render` of a component** can be decorated too, but only if the component has no `classes`. With them it gets slower, because Ludic has to add the classes to the finished element.
+- **Decorate functions at the top level of a module.** The decorator takes 2 to 3 ms for each when the program starts.
+- **You get a warning with the reasons** if nothing was compiled, for example because the source is not available. `PersonRow.__skipped__` lists the elements that were not compiled, such as those with `**attrs`.
+
 ## Comparison
 
 Here is how Ludic compares to other ways of producing HTML in Python, as of December 2026:
