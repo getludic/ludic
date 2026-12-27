@@ -950,3 +950,22 @@ def test_context_set_while_rendering_is_inherited() -> None:
     assert SetsContext().to_html() == expected.format("light")
     assert div(SetsContext()).to_html() == f"<div>{expected.format('light')}</div>"
     assert DarkTheme().use(SetsContext()).to_html() == expected.format("dark")
+
+
+def test_context_set_in_render_does_not_stay() -> None:
+    @compiled
+    def item(x: Any) -> div:
+        return div(b("a"), x, title="c")
+
+    class SetsContext(Component[Any, Any]):
+        @override
+        def render(self) -> div:
+            if request := next(requests):
+                self.context["request"] = request
+            return item(Themed())
+
+    shared = item(SetsContext())
+    for _ in range(2):
+        requests = iter(["r", None])
+        assert "<p>lightr</p>" in shared.to_html()
+        assert "<p>lightNone</p>" in shared.to_html()

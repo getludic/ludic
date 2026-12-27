@@ -2,7 +2,8 @@
 
 import html
 import random
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from typing import Annotated, Any, override
@@ -16,7 +17,7 @@ from ludic.catalog.tables import ColumnMeta
 from ludic.components import Blank, Block, Component
 from ludic.format import _load_attrs_names, escape, format_element
 from ludic.html import b, div, img, input, p, span, style
-from ludic.styles.themes import DarkTheme, LightTheme, Theme
+from ludic.styles.themes import DarkTheme, LightTheme, Theme, get_default_theme
 from ludic.types import AnyChildren, Safe
 from ludic.utils import get_spec_metadata
 
@@ -432,3 +433,155 @@ def test_context_set_while_rendering_is_not_inherited_by_siblings() -> None:
     assert div(SetsContext(), ContextText()).to_html() == (
         f'<div><span class="context">light bob</span>{ALONE}</div>'
     )
+
+
+class SetsUser(Component[AnyChildren, GlobalAttrs]):
+    """Sets the next value to its context, and nothing if there is None."""
+
+    replace = False
+    values: Iterator[Any]
+
+    @override
+    def render(self) -> div:
+        if (user := next(self.values)) and self.replace:
+            self.context = {"user": user}
+        elif user:
+            self.context["user"] = user
+        return div(p(ContextText()))
+
+
+class ReplacesUser(SetsUser):
+    replace = True
+
+
+class RendersOther(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> Any:
+        return self.children[0]
+
+
+@pytest.mark.parametrize("cls", [SetsUser, ReplacesUser])
+@pytest.mark.parametrize("wrapper", [Blank, Block, div, RendersOther, ContextTitle])
+def test_context_set_in_render_does_not_stay(cls: Any, wrapper: Any) -> None:
+    component = cls()
+    component.context["key"] = "own"
+    for element, theme in (
+        (component, get_default_theme().name),
+        (wrapper(component), get_default_theme().name),
+        (DarkTheme().use(div(wrapper(component))), "dark"),
+    ):
+        for render in (type(element).to_html, str, bytes, format_html):
+            component.values = iter(["first", None, "third"])
+            for user in ("first", None, "third"):
+                expected = f'<span class="context">{theme} {user}</span>'
+                assert expected in render_text(render, element)
+                assert component.context == {"key": "own"}
+
+
+def format_html(element: Any) -> str:
+    return str(element.__html__())
+
+
+def render_text(render: Any, element: Any) -> str:
+    result = render(element)
+    return result.decode() if isinstance(result, bytes) else str(result)
+
+
+def test_context_of_the_caller_is_not_changed_by_render() -> None:
+    component = SetsUser()
+    component.context = context = {"user": "caller", "items": []}
+    component.values = iter(["first", None])
+    assert " first</span>" in component.to_html()
+    assert " caller</span>" in component.to_html()
+    assert component.context is context
+    assert context == {"user": "caller", "items": []}
+
+
+def test_values_in_the_context_are_not_copied() -> None:
+    class Appends(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            self.context["items"].append("x")
+            return div()
+
+    component = Appends()
+    component.context["items"] = items = ["a"]
+    component.to_html()
+    assert component.context["items"] is items
+    assert items == ["a", "x"]
+
+
+def test_context_set_in_render_does_not_stay_after_an_error() -> None:
+    class Failing(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            assert "user" not in self.context
+            self.context["user"] = "bob"
+            raise ValueError("failed")
+
+    failing = Failing()
+    for element in (failing, div(failing)):
+        for _ in range(2):
+            with pytest.raises(ValueError, match="failed"):
+                element.to_html()
+            assert failing.context == {}
+
+
+def test_context_set_in_own_to_html_does_not_stay() -> None:
+    class SetsInHtml(div):
+        @override
+        def to_html(self) -> str:
+            if user := next(values):
+                self.context["user"] = user
+            return super().to_html()
+
+    element = SetsInHtml(ContextText())
+    for outer in (element, div(element), Blank(element), RendersOther(element)):
+        values = iter(["first", None])
+        assert " first</span>" in str(outer)
+        assert " None</span>" in str(outer)
+        assert element.context == {}
+
+
+@pytest.mark.parametrize("cls", [SetsUser, ReplacesUser])
+def test_threads_set_different_context_in_one_component(cls: Any) -> None:
+    barrier = Barrier(2, timeout=10)
+    local = threading.local()
+
+    class Waiting(cls):
+        @property
+        def values(self) -> Iterator[Any]:
+            yield local.user
+
+        @override
+        def render(self) -> Any:
+            result = super().render()
+            barrier.wait()  # Both threads have set their value now
+            assert self.context["user"] == local.user
+            return result
+
+    def render(element: BaseElement, user: str) -> str:
+        local.user = user
+        return element.to_html()
+
+    shared = Waiting()
+    with ThreadPoolExecutor(2) as pool:
+        for element in (shared, div(shared)):
+            first = pool.submit(render, element, "first")
+            second = pool.submit(render, element, "second")
+            assert " first</span>" in first.result()
+            assert " second</span>" in second.result()
+    assert shared.context == {}
+
+
+def test_render_can_return_any_object_with_to_html() -> None:
+    class Html:
+        def to_html(self) -> str:
+            return "<b>"
+
+    class Page(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> Any:
+            return Html()
+
+    assert div(Page()).to_html() == "<div><b></div>"

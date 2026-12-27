@@ -18,7 +18,7 @@ from starlette.responses import (
 )
 from starlette.websockets import WebSocket
 
-from ludic.base import BaseElement, call_with_context
+from ludic.base import BaseElement, call_with_context, render_element
 from ludic.styles.linked import rendering_response
 from ludic.web import datastructures as ds
 from ludic.web.parsers import BaseParser
@@ -100,12 +100,12 @@ async def prepare_response(
     if isinstance(raw_response, BaseElement):
         # The handler can return the same element again, so the request must not stay in
         # its context. The element is rendered when the response is created.
-        response = call_with_context(
+        response, _ = call_with_context(
             raw_response,
             lambda: LudicResponse(
                 raw_response, status_code=status_code or 200, headers=headers
             ),
-            {**raw_response.context, "request": request},
+            {"request": request},
         )
     elif isinstance(raw_response, str | bool | int | float):
         response = PlainTextResponse(
@@ -191,4 +191,4 @@ class LudicResponse(HTMLResponse):
 
     def render(self, content: BaseElement) -> bytes:
         with rendering_response():
-            return content.to_html().encode("utf-8")
+            return render_element(content).encode("utf-8")
