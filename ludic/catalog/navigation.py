@@ -75,22 +75,24 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
 
     @override
     def render(self) -> li:
-        self.attrs.setdefault("classes", [])
+        # The list can be shared with other elements, so it must not be changed.
+        attrs = self.attrs_for(li)
+        attrs["classes"] = self.attrs.get("classes", []).copy()
 
-        if self.attrs.pop("active_subsection", False):
-            self.attrs["classes"].append("active-subsection")
+        if self.attrs.get("active_subsection", False):
+            attrs["classes"].append("active-subsection")
 
-        if self.attrs.pop("active", False):
-            self.attrs["classes"].append("active")
+        if self.attrs.get("active", False):
+            attrs["classes"].append("active")
 
         return li(
             ButtonLink(
                 *self.children,
                 to=self.attrs["to"],
                 external=False,
-                classes=["small"] if "subsection" in self.attrs["classes"] else [],
+                classes=["small"] if "subsection" in attrs["classes"] else [],
             ),
-            **self.attrs_for(li),
+            **attrs,
         )
 
 

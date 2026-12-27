@@ -873,3 +873,30 @@ def test_benchmarks(name: str) -> None:
     is_compiled = name not in ("catalog", "page")
     assert hasattr(fast, "__skipped__") is is_compiled
     assert fast().to_html() == function().to_html()
+
+
+def test_rendering_does_not_change_the_classes() -> None:
+    classes = ["shared"]
+
+    class Stored(Component[Any, Any]):
+        classes = ["stored"]
+
+        @override
+        def render(self) -> Any:
+            return self.children[0]
+
+    @compiled
+    def constant(text: str) -> div:
+        return div(b(text), classes=["constant"])
+
+    @compiled
+    def shared(text: str) -> div:
+        return div(b(text), classes=classes)
+
+    for function, name in ((constant, "constant"), (shared, "shared")):
+        element = function("x")
+        page = Stored(element)
+        for _ in range(3):
+            assert page.to_html() == f'<div class="{name} stored"><b>x</b></div>'
+        assert element.to_html() == f'<div class="{name}"><b>x</b></div>'
+    assert classes == ["shared"]
