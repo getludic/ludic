@@ -70,9 +70,13 @@ class BaseElement(metaclass=ABCMeta):
             and self.attrs == other.attrs
         )
 
-    def _format_attributes(self, is_html: bool = False) -> str:
-        attrs: dict[str, Any] = format_attrs(
-            self.attrs, is_html=is_html, html_name=self.html_name
+    def _format_attributes(
+        self, is_html: bool = False, attrs: Mapping[str, Any] | None = None
+    ) -> str:
+        attrs = format_attrs(
+            self.attrs if attrs is None else attrs,
+            is_html=is_html,
+            html_name=self.html_name,
         )
         # Values are always double-quoted, so a double quote is the only character
         # that could end the value early. Escaping it here covers every value type,
@@ -146,11 +150,18 @@ class BaseElement(metaclass=ABCMeta):
 
     def to_html(self) -> str:
         """Convert an element tree to an HTML string."""
+        return self._to_html_with()
+
+    def _to_html_with(self, attrs: Mapping[str, Any] | None = None) -> str:
+        """Render the element, with other attributes than its own if given."""
         element_tag = f"{self.html_header}\n" if self.html_header else ""
         children_str = self._format_children() if self.children else ""
 
         element_tag += f"<{self.html_name}"
-        if self.has_attributes():
+        if attrs:
+            attributes_str = self._format_attributes(is_html=True, attrs=attrs)
+            element_tag += f" {attributes_str}"
+        elif self.has_attributes():
             attributes_str = self._format_attributes(is_html=True)
             element_tag += f" {attributes_str}"
 

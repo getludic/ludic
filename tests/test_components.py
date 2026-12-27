@@ -3,6 +3,7 @@ from typing import Any, override
 import pytest
 
 from ludic.attrs import Attrs, NoAttrs
+from ludic.catalog.buttons import Button
 from ludic.components import Component
 from ludic.html import div, span
 from ludic.types import AnyChildren, NoChildren
@@ -84,3 +85,48 @@ def test_render_error_in_element_notes_component_path() -> None:
 
 def test_render_without_error_adds_no_note() -> None:
     assert Layout("content").to_html() == "<div><span>content</span></div>"
+
+
+class Stored(Component[AnyChildren, NoAttrs]):
+    classes = ["stored"]
+
+    @override
+    def render(self) -> Any:
+        return self.children[0]
+
+
+def test_rendering_does_not_change_the_list_of_classes() -> None:
+    classes = ["shared"]
+    button = Button("x", classes=classes)
+    for _ in range(3):
+        assert button.to_html() == '<button class="shared btn">x</button>'
+        assert div(classes=classes).to_html() == '<div class="shared"></div>'
+    assert classes == ["shared"]
+
+
+def test_classes_shared_with_a_nested_component() -> None:
+    classes = ["shared"]
+    assert div(Button("x", classes=classes), classes=classes).to_html() == (
+        '<div class="shared"><button class="shared btn">x</button></div>'
+    )
+
+
+class CustomHtml(div):
+    @override
+    def to_html(self) -> str:
+        return super().to_html()
+
+
+class CustomAttributes(div):
+    @override
+    def _format_attributes(self, is_html: bool = False, attrs: Any = None) -> str:
+        return super()._format_attributes(is_html, attrs)
+
+
+@pytest.mark.parametrize("cls", [div, CustomHtml, CustomAttributes])
+def test_rendering_does_not_change_a_stored_element(cls: type[div]) -> None:
+    element = cls("x", id="a")
+    for _ in range(3):
+        assert Stored(element).to_html() == '<div id="a" class="stored">x</div>'
+    assert element.to_html() == '<div id="a">x</div>'
+    assert element.attrs == {"id": "a"}

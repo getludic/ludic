@@ -1,5 +1,6 @@
 from abc import ABCMeta, abstractmethod
 from collections.abc import MutableMapping, Sequence
+from copy import copy
 from typing import Any, ClassVar, Final, override
 
 from .attrs import GlobalAttrs
@@ -35,6 +36,28 @@ def _add_render_path(exc: Exception, path: Sequence[str]) -> None:
     exc.add_note(_RENDER_PATH_NOTE + " > ".join(path))
 
 
+def _render_with_classes(element: BaseElement, classes: list[str]) -> str:
+    """Render the element with the classes of the components that rendered it.
+
+    The element and its list of classes can be used again, by the same component or
+    elsewhere, so neither of them is changed.
+    """
+    attrs = {**element.attrs}
+    attrs["classes"] = attrs["classes"] + classes if "classes" in attrs else classes
+
+    cls = type(element)
+    if (
+        cls.to_html is BaseElement.to_html
+        and cls._format_attributes is BaseElement._format_attributes
+    ):
+        return element._to_html_with(attrs)
+
+    # It can use its attributes in any way
+    element = copy(element)
+    element.attrs = attrs
+    return element.to_html()
+
+
 class BaseComponent(BaseElement, metaclass=ABCMeta):
     classes: ClassVar[Sequence[str]] = []
     styles: ClassVar[GlobalStyles] = {}
@@ -50,11 +73,6 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
     def __init_subclass__(cls) -> None:
         COMPONENT_REGISTRY.setdefault(cls.__name__, [])
         COMPONENT_REGISTRY[cls.__name__].append(cls)
-
-    def _add_classes(self, classes: list[str], element: BaseElement) -> None:
-        if classes:
-            element.attrs.setdefault("classes", [])  # type: ignore
-            element.attrs["classes"].extend(classes)
 
     def attrs_for(self, cls: type["BaseElement"]) -> dict[str, Any]:
         """Get the attributes of this component that are defined in the given element.
@@ -85,8 +103,7 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
                 dom = dom.render()
                 dom.context.update(context)
 
-            self._add_classes(classes, dom)
-            return dom.to_html()
+            return _render_with_classes(dom, classes) if classes else dom.to_html()
         except Exception as exc:
             _add_render_path(exc, path)
             raise
