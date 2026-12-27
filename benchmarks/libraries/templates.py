@@ -1,4 +1,4 @@
-"""The pages as templates for Jinja2 and MiniJinja."""
+"""The pages as templates for Jinja2, MiniJinja and Django."""
 
 from collections.abc import Callable
 from importlib import import_module
@@ -77,6 +77,21 @@ the article</a> for more.</p>
 }
 TEMPLATES["cards.html"] = TEMPLATES["catalog.html"]
 
+# The rest of the templates is the same in Django, it only has other filters.
+# The filter floatformat would round the prices differently from the other libraries.
+DJANGO_TEMPLATES = {
+    **TEMPLATES,
+    "text.html": """
+<div>
+{% for item in paragraphs %}
+<p>Dear <b>{{ item.user }}</b>, you have {{ item.count }} new <em>messages</em> for \
+{{ item.price|stringformat:".2f" }} EUR. {{ lorem }}See <a href="{{ item.url }}">\
+the article</a> for more.</p>
+{% endfor %}
+</div>
+""",
+}
+
 
 def _get_cases(get_render: Callable[[str], Callable[[Any], str]]) -> dict[str, Case]:
     page = {
@@ -116,3 +131,28 @@ def minijinja_cases() -> dict[str, Case]:
         return lambda context: str(env.render_template(name, **context))
 
     return _get_cases(get_render)
+
+
+def django_cases() -> dict[str, Case]:
+    """Set Django up like a project does, which is possible only once in a process."""
+    django: Any = import_module("django")
+    conf: Any = import_module("django.conf")
+    conf.settings.configure(
+        DEBUG=False,
+        # The other libraries do not localize the numbers, and Django is faster without.
+        USE_I18N=False,
+        TEMPLATES=[
+            {
+                "BACKEND": "django.template.backends.django.DjangoTemplates",
+                "OPTIONS": {
+                    "autoescape": True,
+                    "loaders": [
+                        ("django.template.loaders.locmem.Loader", DJANGO_TEMPLATES)
+                    ],
+                },
+            }
+        ],
+    )
+    django.setup()
+    loader: Any = import_module("django.template.loader")
+    return _get_cases(lambda name: loader.get_template(name).render)

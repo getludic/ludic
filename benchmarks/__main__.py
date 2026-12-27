@@ -17,7 +17,15 @@ from time import perf_counter_ns
 from typing import Any
 
 ROOT = Path(__file__).parent.parent
-LIBRARIES = ("handwritten", "jinja2", "minijinja", "simple_html", "htpy", "fasthtml")
+LIBRARIES = (
+    "handwritten",
+    "jinja2",
+    "minijinja",
+    "django",
+    "simple_html",
+    "htpy",
+    "fasthtml",
+)
 CASES = ("fragment", "form", "table", "cards", "catalog", "text", "page")
 PHASES = ("build", "render", "total")
 MIN_SAMPLE_NS = 1_000_000
@@ -91,7 +99,7 @@ def load_cases(variant: str) -> dict[str, Any]:
         if variant == "compiled":
             compile_cases(elements)
         return {name: (build, _to_html) for name, build in elements.items()}
-    if variant in ("jinja2", "minijinja"):
+    if variant in ("jinja2", "minijinja", "django"):
         templates = import_module("benchmarks.libraries.templates")
         return dict(getattr(templates, f"{variant}_cases")())
     return dict(import_module(f"benchmarks.libraries.{variant}").CASES)

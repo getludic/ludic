@@ -1,7 +1,7 @@
 import pytest
 
 from benchmarks.__main__ import CASES as CASE_NAMES
-from benchmarks.__main__ import normalize
+from benchmarks.__main__ import check_same_content, normalize, start_worker
 from benchmarks.check_output import random_outputs
 from benchmarks.ludic_cases import CASES
 
@@ -15,6 +15,16 @@ def test_cases_render_the_same_page_every_time(name: str) -> None:
     html = CASES[name]().to_html()
     assert html == CASES[name]().to_html()
     assert len(normalize(html)) > 10
+
+
+def test_django_renders_the_same_pages() -> None:
+    # The settings of Django are global, so the pages are rendered in another process.
+    results = {
+        variant: start_worker(variant, list(CASE_NAMES), budget_ms=0, baseline=None)
+        for variant in ("ludic", "django")
+    }
+    assert results["django"] is not None
+    check_same_content(results)
 
 
 def test_normalize_ignores_only_the_syntax() -> None:
