@@ -4,7 +4,15 @@ from copy import copy
 from typing import Any, ClassVar, Final, Unpack, override
 
 from .attrs import AttrText, GlobalAttrs, GlobalAttrsOf
-from .base import WRITERS, BaseElement, Context, _write_base_element, write_element
+from .base import (
+    _INHERITED,
+    WRITERS,
+    BaseElement,
+    Context,
+    _write_base_element,
+    call_with_context,
+    write_element,
+)
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
 from .html import div, span
@@ -71,7 +79,7 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
 
     def to_html(self) -> str:
         out: list[str] = []
-        _write_component(self, out, None)
+        _write_component(self, out, _INHERITED.contexts.get(id(self)))
         return "".join(out)
 
     @abstractmethod
@@ -112,12 +120,14 @@ def _write_component(
     try:
         # The same as isinstance, which is slow for abstract classes.
         while getattr(dom, "_is_component", False):
-            if context:
-                dom.context.update(context)
             path.append(type(dom).__name__)
             classes += dom.classes
-            context = dom._own_context
-            dom = dom.render()
+            if context:
+                context = {**(dom._own_context or {}), **context}
+                dom = call_with_context(dom, dom.render, context)
+            else:
+                context = dom._own_context
+                dom = dom.render()
 
         if classes:
             _write_with_classes(dom, classes, out, context)

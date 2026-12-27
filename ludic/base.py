@@ -1,3 +1,4 @@
+import threading
 from abc import ABCMeta
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, ClassVar, Final
@@ -24,13 +25,51 @@ each of its parents. The key is the method and not the class, so an element with
 """
 
 
+class _Inherited(threading.local):
+    """The contexts of the elements that this thread is just rendering, by their id."""
+
+    def __init__(self) -> None:
+        self.contexts: dict[int, dict[str, Any]] = {}
+
+
+_INHERITED: Final = _Inherited()
+
+
+def call_with_context[T](
+    element: BaseElement, function: Callable[[], T], context: dict[str, Any]
+) -> T:
+    """Call the function, during which the element has the given context.
+
+    Elements can be used again, in other pages and by other threads at the same time.
+    The context can contain data of one user, so it must not stay on the element.
+    """
+    contexts, key = _INHERITED.contexts, id(element)
+    previous = contexts.get(key)
+    contexts[key] = context
+    try:
+        return function()
+    finally:
+        if previous is None:
+            del contexts[key]
+        else:
+            contexts[key] = previous
+
+
+def _get_context(element: BaseElement, context: Context) -> Context:
+    """Get the context of the element together with the one that it inherits."""
+    if own := element._own_context:
+        return {**own, **context} if context else own
+    return context
+
+
 def write_element(element: BaseElement, out: list[str], context: Context) -> None:
     """Write the HTML of an element, which inherits the context, to the list."""
     if writer := WRITERS.get(type(element).to_html):
         writer(element, out, context)
+    elif context:
+        context = {**(element._own_context or {}), **context}
+        out.append(call_with_context(element, element.to_html, context))
     else:
-        if context:
-            element.context.update(context)
         out.append(element.to_html())
 
 
@@ -42,9 +81,7 @@ def write_children(element: BaseElement, out: list[str], context: Context) -> No
         out: The list to write to.
         context: The context of the parent, which the element inherits.
     """
-    if context:
-        element.context.update(context)
-    context = element._own_context
+    context = _get_context(element, context)
 
     for child in element.children:
         cls = type(child)
@@ -54,9 +91,9 @@ def write_children(element: BaseElement, out: list[str], context: Context) -> No
             writer(child, out, context)
         elif cls is int:
             out.append(str(child))
+        elif isinstance(child, BaseElement):
+            write_element(child, out, context)
         else:
-            if context and isinstance(child, BaseElement):
-                child.context.update(context)
             out.append(format_element(child))
 
 
@@ -152,7 +189,13 @@ class BaseElement(metaclass=ABCMeta):
 
     @property
     def context(self) -> dict[str, Any]:
-        """Data passed down to all nested elements when they are rendered."""
+        """Data passed down to all nested elements when they are rendered.
+
+        While the element is rendered, this includes the data that it inherits. They do
+        not stay there, because the element can be used again somewhere else.
+        """
+        if (inherited := _INHERITED.contexts.get(id(self))) is not None:
+            return inherited
         context = self._own_context
         if context is None:
             # Threads can share an element, so this has to be atomic.
@@ -161,7 +204,10 @@ class BaseElement(metaclass=ABCMeta):
 
     @context.setter
     def context(self, value: dict[str, Any]) -> None:
-        self._own_context = value
+        if id(self) in _INHERITED.contexts:
+            _INHERITED.contexts[id(self)] = value
+        else:
+            self._own_context = value
 
     def __str__(self) -> str:
         """Render the element to a string that templates do not escape.
@@ -222,7 +268,7 @@ class BaseElement(metaclass=ABCMeta):
 
     def _format_children(self) -> str:
         out: list[str] = []
-        write_children(self, out, None)
+        write_children(self, out, _INHERITED.contexts.get(id(self)))
         return "".join(out)
 
     @property
@@ -283,7 +329,7 @@ class BaseElement(metaclass=ABCMeta):
     def to_html(self) -> str:
         """Convert an element tree to an HTML string."""
         out: list[str] = []
-        _write_base_element(self, out, None)
+        _write_base_element(self, out, _INHERITED.contexts.get(id(self)))
         return "".join(out)
 
 

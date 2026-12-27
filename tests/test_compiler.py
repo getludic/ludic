@@ -900,3 +900,36 @@ def test_rendering_does_not_change_the_classes() -> None:
             assert page.to_html() == f'<div class="{name} stored"><b>x</b></div>'
         assert element.to_html() == f'<div class="{name}"><b>x</b></div>'
     assert classes == ["shared"]
+
+
+def test_inherited_context_does_not_stay_on_elements() -> None:
+    barrier = threading.Barrier(1)
+
+    class Waiting(Themed):
+        @override
+        def render(self) -> p:
+            barrier.wait(timeout=10)
+            return super().render()
+
+    @compiled
+    def item(x: Any) -> div:
+        return div(b("a"), x, title="c")
+
+    def render(theme: Any, request: str, shared: Any) -> str:
+        page = theme.use(div(shared))
+        page.context["request"] = request
+        return str(page.to_html())
+
+    shared = item(Waiting())
+    alone = '<div title="c"><b>a</b><p>lightNone</p></div>'
+    assert shared.to_html() == alone
+    assert "<p>darkr</p>" in render(DarkTheme(), "r", shared)
+    assert shared.to_html() == div(shared).to_html()[5:-6] == alone
+    assert shared.context == {}
+
+    barrier = threading.Barrier(2)
+    with ThreadPoolExecutor(2) as pool:
+        dark = pool.submit(render, DarkTheme(), "1", shared)
+        light = pool.submit(render, LightTheme(), "2", shared)
+        assert "<p>dark1</p>" in dark.result()
+        assert "<p>light2</p>" in light.result()
