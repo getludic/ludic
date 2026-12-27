@@ -397,3 +397,38 @@ def test_threads_can_share_an_element_with_different_contexts() -> None:
             light = pool.submit(render, LightTheme(), "bob", shared)
             assert "<span>dark alice</span>" in dark.result()
             assert "<span>light bob</span>" in light.result()
+
+
+class SetsContext(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> Any:
+        self.context["user"] = "bob"
+        return self.children[0] if self.children else ContextText()
+
+
+class RendersSetsContext(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> SetsContext:
+        return SetsContext(*self.children)
+
+
+@pytest.mark.parametrize("cls", [SetsContext, RendersSetsContext])
+def test_context_set_while_rendering_is_inherited(cls: Any) -> None:
+    alone = '<span class="context">light bob</span>'
+    inherited = '<span class="context">dark bob</span>'
+    for get_children in (
+        lambda: (),
+        lambda: (div(ContextText()),),
+        lambda: (Block(b("x"), ContextText()),),
+        lambda: (Blank(ContextText()),),
+    ):
+        # Every page is new, because the first render is what matters
+        assert alone in cls(*get_children()).to_html()
+        assert alone in div(cls(*get_children()), "x").to_html()
+        assert inherited in get_page(cls(*get_children())).to_html()
+
+
+def test_context_set_while_rendering_is_not_inherited_by_siblings() -> None:
+    assert div(SetsContext(), ContextText()).to_html() == (
+        f'<div><span class="context">light bob</span>{ALONE}</div>'
+    )

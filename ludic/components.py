@@ -126,8 +126,10 @@ def _write_component(
                 context = {**(dom._own_context or {}), **context}
                 dom = call_with_context(dom, dom.render, context)
             else:
-                context = dom._own_context
-                dom = dom.render()
+                current, context = dom, dom._own_context
+                dom = current.render()
+                if context is None:  # It can be created by ``render``
+                    context = current._own_context
 
         if classes:
             _write_with_classes(dom, classes, out, context)
