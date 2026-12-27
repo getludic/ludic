@@ -36,18 +36,30 @@ _INHERITED: Final = _Inherited()
 
 
 def call_with_context[T](
-    element: BaseElement, function: Callable[[], T], context: dict[str, Any]
-) -> T:
-    """Call the function, during which the element has the given context.
+    element: BaseElement, function: Callable[[], T], inherited: Context
+) -> tuple[T, dict[str, Any]]:
+    """Call the function, during which the element has its own and the given context.
 
-    Elements can be used again, in other pages and by other threads at the same time.
-    The context can contain data of one user, so it must not stay on the element.
+    Elements can be used again, in other pages and by other threads at the same time,
+    so nothing that they inherit or set during the call stays on them.
+
+    Returns:
+        The result of the function and the context for the elements inside, with what
+        the function set.
     """
+    # Every component is rendered here, so this avoids merging empty dictionaries.
+    if own := element._own_context:
+        context = {**own, **inherited} if inherited else {**own}
+    else:
+        context = {**inherited} if inherited else {}
     contexts, key = _INHERITED.contexts, id(element)
     previous = contexts.get(key)
     contexts[key] = context
     try:
-        return function()
+        result = function()
+        if (current := contexts[key]) is not context:  # It was replaced
+            context = {**context, **current}
+        return result, context
     finally:
         if previous is None:
             del contexts[key]
@@ -66,11 +78,17 @@ def write_element(element: BaseElement, out: list[str], context: Context) -> Non
     """Write the HTML of an element, which inherits the context, to the list."""
     if writer := WRITERS.get(type(element).to_html):
         writer(element, out, context)
-    elif context:
-        context = {**(element._own_context or {}), **context}
-        out.append(call_with_context(element, element.to_html, context))
+    elif isinstance(element, BaseElement):
+        out.append(call_with_context(element, element.to_html, context)[0])
     else:
         out.append(element.to_html())
+
+
+def render_element(element: BaseElement) -> str:
+    """Get the HTML of an element that is not inside of another one."""
+    out: list[str] = []
+    write_element(element, out, _INHERITED.contexts.get(id(element)))
+    return "".join(out)
 
 
 def write_children(element: BaseElement, out: list[str], context: Context) -> None:
@@ -191,8 +209,9 @@ class BaseElement(metaclass=ABCMeta):
     def context(self) -> dict[str, Any]:
         """Data passed down to all nested elements when they are rendered.
 
-        While the element is rendered, this includes the data that it inherits. They do
-        not stay there, because the element can be used again somewhere else.
+        While the element is rendered, this includes the data that it inherits. Neither
+        they nor what ``render`` sets stay there, because the element can be used again
+        somewhere else.
         """
         if (inherited := _INHERITED.contexts.get(id(self))) is not None:
             return inherited
@@ -215,10 +234,10 @@ class BaseElement(metaclass=ABCMeta):
         ``{{ element }}`` in a Django template needs this, see :class:`ElementHTML`.
         As a child or an attribute in Ludic, the string is escaped like any other.
         """
-        return ElementHTML(self.to_html())
+        return ElementHTML(render_element(self))
 
     def __bytes__(self) -> bytes:
-        return self.to_html().encode("utf-8")
+        return render_element(self).encode("utf-8")
 
     def __html__(self) -> str:
         """Render the element for libraries supporting the ``__html__`` protocol.
@@ -230,11 +249,11 @@ class BaseElement(metaclass=ABCMeta):
         That is meant for the content of a page. The quotes in the HTML are not escaped,
         so do not write an element inside of an attribute in a template.
         """
-        return self.to_html()
+        return render_element(self)
 
     def _repr_html_(self) -> str:
         """Render the element as the rich output of a notebook cell."""
-        return self.to_html()
+        return render_element(self)
 
     def __len__(self) -> int:
         return len(self.children)

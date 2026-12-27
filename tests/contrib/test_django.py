@@ -101,3 +101,22 @@ def test_django_middleware() -> None:
     middleware(HttpRequest())
 
     assert get_response_called
+
+
+def test_context_set_in_render_does_not_stay_on_a_shared_component() -> None:
+    class ShowsUser(Component[str, GlobalAttrs]):
+        def render(self) -> p:
+            return p(str(self.context.get("user")))
+
+    class SetsUser(Component[str, GlobalAttrs]):
+        def render(self) -> div:
+            if user := next(users):
+                self.context["user"] = user
+            return div(ShowsUser())
+
+    users = iter(["first", None] * 2)
+    shared = SetsUser()
+
+    for element in (shared, div(shared)):
+        assert b"<p>first</p>" in LudicResponse(element).content
+        assert b"<p>None</p>" in LudicResponse(element).content

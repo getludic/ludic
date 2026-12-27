@@ -137,3 +137,31 @@ def test_use_component() -> None:
 
     assert response.status_code == 200
     assert b"test-component-1234" in response.content
+
+
+def test_context_set_in_render_does_not_stay_on_a_shared_component() -> None:
+    class ShowsUser(Component[AnyChildren, GlobalAttrs]):
+        def render(self) -> p:
+            return p(str(self.context.get("user")))
+
+    class SetsUser(Component[AnyChildren, GlobalAttrs]):
+        def render(self) -> div:
+            if user := next(users):
+                self.context["user"] = user
+            return div(ShowsUser())
+
+    users = iter(["first", None] * 2)
+    shared = SetsUser()
+
+    @app.get("/shared")
+    async def return_shared() -> SetsUser:
+        return shared
+
+    @app.get("/shared-inside")
+    def return_shared_inside() -> div:
+        return div(shared)
+
+    client = TestClient(app)
+    for path in ("/shared", "/shared-inside"):
+        assert "<p>first</p>" in client.get(path).text
+        assert "<p>None</p>" in client.get(path).text
