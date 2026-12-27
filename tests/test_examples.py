@@ -324,3 +324,28 @@ def test_progress_bar_keeps_a_running_report() -> None:
         assert client.post("/start").text == before.text
         assert client.get("/job").text == before.text
         sleep.assert_not_called()
+
+
+def test_value_select() -> None:
+    from examples.value_select import app
+
+    with ExampleClient(app) as client:
+        page = client.get("/")
+        assert page.status_code == 200
+        assert 'hx-get="/models/"' in page.text
+        assert 'hx-target="#models-container"' in page.text
+        assert 'hx-swap="outerHTML"' in page.text
+        assert "Audi" in page.text
+        assert "A1" in page.text
+
+        bmw = client.get("/models/?make=bmw")
+        assert bmw.status_code == 200
+        assert "325i" in bmw.text
+        assert "X5" in bmw.text
+        assert "A1" not in bmw.text
+
+        toyota = client.get("/models/?make=toyota")
+        assert toyota.status_code == 200
+        assert "Tacoma" in toyota.text
+
+        assert client.get("/models/?make=unknown").status_code == 404
