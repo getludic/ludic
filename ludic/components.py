@@ -1,9 +1,10 @@
 from abc import ABCMeta, abstractmethod
 from collections.abc import MutableMapping, Sequence
+from copy import copy
 from typing import Any, ClassVar, Final, Unpack, override
 
 from .attrs import AttrText, GlobalAttrs, GlobalAttrsOf
-from .base import WRITERS, BaseElement, Context, write_element
+from .base import WRITERS, BaseElement, Context, _write_base_element, write_element
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
 from .html import div, span
@@ -52,10 +53,6 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         COMPONENT_REGISTRY.setdefault(cls.__name__, [])
         COMPONENT_REGISTRY[cls.__name__].append(cls)
 
-    def _add_classes(self, classes: list[str], element: BaseElement) -> None:
-        if classes:
-            element.attrs.setdefault("classes", []).extend(classes)  # type: ignore
-
     def attrs_for(self, cls: type[BaseElement]) -> dict[str, Any]:
         """Get the attributes of this component that are defined in the given element.
 
@@ -82,6 +79,29 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         """Render the component as an instance of :class:`BaseElement`."""
 
 
+def _write_with_classes(
+    element: BaseElement, classes: list[str], out: list[str], context: Context
+) -> None:
+    """Write the element with the classes of the components that rendered it.
+
+    The element and its list of classes can be used again, by the same component or
+    elsewhere, so neither of them is changed.
+    """
+    attrs = {**element.attrs}
+    attrs["classes"] = attrs["classes"] + classes if "classes" in attrs else classes
+
+    cls = type(element)
+    if (
+        cls.to_html is BaseElement.to_html
+        and cls._format_attributes is BaseElement._format_attributes
+    ):
+        _write_base_element(element, out, context, attrs)
+    else:  # It can use its attributes in any way
+        element = copy(element)
+        element.attrs = attrs
+        write_element(element, out, context)
+
+
 def _write_component(
     component: BaseComponent, out: list[str], context: Context
 ) -> None:
@@ -99,8 +119,10 @@ def _write_component(
             context = dom._own_context
             dom = dom.render()
 
-        component._add_classes(classes, dom)
-        write_element(dom, out, context)
+        if classes:
+            _write_with_classes(dom, classes, out, context)
+        else:
+            write_element(dom, out, context)
     except Exception as exc:
         _add_render_path(exc, path)
         raise

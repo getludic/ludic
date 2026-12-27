@@ -739,3 +739,16 @@ def test_option_with_elements() -> None:
         '<option value="sk"><b>Slovakia</b> &amp; co</option>'
         "</select></div>"
     )
+
+
+def test_nav_item_does_not_change_the_list_of_classes() -> None:
+    classes = ["item"]
+    active = NavItem("Home", to="/", active=True, classes=classes)
+    for _ in range(2):
+        assert active.to_html() == (
+            '<li class="item active nav-item"><a href="/" class="btn">Home</a></li>'
+        )
+    assert NavItem("About", to="/about", classes=classes).to_html() == (
+        '<li class="item nav-item"><a href="/about" class="btn">About</a></li>'
+    )
+    assert classes == ["item"]

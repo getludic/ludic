@@ -60,7 +60,13 @@ def write_children(element: BaseElement, out: list[str], context: Context) -> No
             out.append(format_element(child))
 
 
-def _write_base_element(element: BaseElement, out: list[str], context: Context) -> None:
+def _write_base_element(
+    element: BaseElement,
+    out: list[str],
+    context: Context,
+    attrs: Mapping[str, Any] | None = None,
+) -> None:
+    """Write the HTML of an element, with other attributes than its own if given."""
     if element.html_header:
         out.append(f"{element.html_header}\n")
 
@@ -74,14 +80,16 @@ def _write_base_element(element: BaseElement, out: list[str], context: Context) 
         text = escape(children[0])
 
     # The children go before the attributes, because rendering them can change those:
-    # a list of classes can be shared with a component inside. The start tag is filled
-    # in later.
+    # the ``render`` of a component can change a list which it shares with this element.
+    # The start tag is filled in later.
     start = len(out)
     if text is None:
         out.append("")
         write_children(element, out, context)
 
-    if element.attrs:
+    if attrs:
+        tag = f"<{name} {format_html_attrs(attrs, name)}>"
+    elif element.attrs:
         tag = f"<{name} {element._format_attributes(is_html=True)}>"
     else:
         tag = f"<{name}>"

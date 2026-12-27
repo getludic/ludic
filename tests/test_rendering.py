@@ -8,6 +8,7 @@ from typing import Annotated, Any, override
 
 import pytest
 
+from benchmarks.check_output import CustomHtml
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.base import BaseElement
 from ludic.catalog.tables import ColumnMeta
@@ -167,8 +168,63 @@ def test_children_of_void_elements_are_not_rendered() -> None:
 def test_classes_shared_with_a_nested_component() -> None:
     attrs: GlobalAttrs = {"classes": ["shared"]}
     assert div(Wrapper(**attrs), **attrs).to_html() == (
-        '<div class="shared wrapper"><div class="shared wrapper"></div></div>'
+        '<div class="shared"><div class="shared wrapper"></div></div>'
     )
+    assert attrs == {"classes": ["shared"]}
+
+
+def test_rendering_does_not_change_the_list_of_classes() -> None:
+    classes = ["shared"]
+    wrapper = Wrapper("x", classes=classes)
+    for _ in range(3):
+        assert wrapper.to_html() == '<div class="shared wrapper">x</div>'
+        assert Block(classes=classes).to_html() == '<div class="shared"></div>'
+    assert classes == ["shared"]
+
+
+class CustomAttributes(div):
+    @override
+    def _format_attributes(self, is_html: bool = False) -> str:
+        return super()._format_attributes(is_html).replace('id="a"', 'id="b"')
+
+
+@pytest.mark.parametrize("cls", [div, CustomHtml, CustomAttributes])
+def test_rendering_does_not_change_a_stored_element(cls: type[div]) -> None:
+    class Stored(Component[AnyChildren, GlobalAttrs]):
+        classes = ["stored"]
+
+        @override
+        def render(self) -> BaseElement:
+            return element
+
+    element = cls("x", id="a")
+    element.context["name"] = "value"
+    expected = element.to_html().replace(">x", ' class="stored">x')
+    for _ in range(3):
+        assert Stored().to_html() == expected
+        assert div(Stored()).to_html() == f"<div>{expected}</div>"
+    assert element.attrs == {"id": "a"}
+
+
+def test_rendering_copies_elements_with_slots() -> None:
+    class WithSlots(div):
+        __slots__ = ("text_before",)
+        text_before: str
+
+        @override
+        def to_html(self) -> str:
+            return self.text_before + super().to_html()
+
+    class Page(Component[AnyChildren, GlobalAttrs]):
+        classes = ["page"]
+
+        @override
+        def render(self) -> div:
+            element = WithSlots()
+            element.text_before = "before"
+            return element
+
+    assert Page().to_html() == 'before<div class="page"></div>'
 
 
 def test_context_is_inherited() -> None:
