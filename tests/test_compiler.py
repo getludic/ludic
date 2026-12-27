@@ -933,3 +933,20 @@ def test_inherited_context_does_not_stay_on_elements() -> None:
         light = pool.submit(render, LightTheme(), "2", shared)
         assert "<p>dark1</p>" in dark.result()
         assert "<p>light2</p>" in light.result()
+
+
+def test_context_set_while_rendering_is_inherited() -> None:
+    @compiled
+    def item(x: Any) -> div:
+        return div(b("a"), x, title="c")
+
+    class SetsContext(Component[Any, Any]):
+        @override
+        def render(self) -> div:
+            self.context["request"] = "r"
+            return item(Themed())
+
+    expected = '<div title="c"><b>a</b><p>{}r</p></div>'
+    assert SetsContext().to_html() == expected.format("light")
+    assert div(SetsContext()).to_html() == f"<div>{expected.format('light')}</div>"
+    assert DarkTheme().use(SetsContext()).to_html() == expected.format("dark")
