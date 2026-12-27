@@ -1,9 +1,15 @@
 from abc import ABCMeta, abstractmethod
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Any, ClassVar, Final, override
 
 from .attrs import GlobalAttrs
-from .base import BaseElement, call_with_context, render_element
+from .base import (
+    _INHERITED,
+    RENDERERS,
+    BaseElement,
+    call_with_context,
+    render_element,
+)
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
 from .html import div, span
@@ -68,39 +74,42 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         }
 
     def to_html(self) -> str:
-        dom: BaseElement | BaseComponent = self
-        classes: list[str] = []
-        path: list[str] = []
-
-        try:
-            context = dom.context
-            while isinstance(dom, BaseComponent):
-                path.append(type(dom).__name__)
-                classes += dom.classes
-                if dom is self or not context:
-                    dom = dom.render()
-                else:
-                    dom = call_with_context(dom, dom.render, context)
-                own = dom._own_context
-                context = {**own, **context} if context else own
-
-            if not classes:
-                return render_element(dom, context)
-
-            # The element and its list of classes can be used again, by the same
-            # component or elsewhere, so neither of them is changed.
-            attrs = {**dom.attrs}
-            if "classes" in attrs:
-                classes = attrs["classes"] + classes
-            attrs["classes"] = classes
-            return render_element(dom, context, attrs)
-        except Exception as exc:
-            _add_render_path(exc, path)
-            raise
+        return _render_component(self, _INHERITED.contexts.get(id(self)))
 
     @abstractmethod
     def render(self) -> BaseElement:
         """Render the component as an instance of :class:`BaseElement`."""
+
+
+def _render_component(
+    component: BaseComponent, context: Mapping[str, Any] | None
+) -> str:
+    dom: BaseElement = component
+    classes: list[str] = []
+    path: list[str] = []
+
+    try:
+        while isinstance(dom, BaseComponent):
+            path.append(type(dom).__name__)
+            classes += dom.classes
+            dom, context = call_with_context(dom, dom.render, context)
+
+        if not classes:
+            return render_element(dom, context)
+
+        # The element and its list of classes can be used again, by the same
+        # component or elsewhere, so neither of them is changed.
+        attrs = {**dom.attrs}
+        if "classes" in attrs:
+            classes = attrs["classes"] + classes
+        attrs["classes"] = classes
+        return render_element(dom, context, attrs)
+    except Exception as exc:
+        _add_render_path(exc, path)
+        raise
+
+
+RENDERERS[BaseComponent.to_html] = _render_component
 
 
 class Component(Element[TChildren, TAttrs], BaseComponent):
