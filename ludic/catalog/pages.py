@@ -119,8 +119,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
         @app.get("/styles.css")
         def styles(theme: str | None) -> Response:
+            loaded = from_loaded(cache=True, theme=THEMES.get(theme or ""))
             return Response(
-                format_styles(from_loaded(theme=THEMES.get(theme or ""))),
+                format_styles(loaded),
                 media_type="text/css",
                 headers={"Cache-Control": "max-age=3600"},
             )
@@ -129,10 +130,11 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
     The link has the name of the theme in the parameter ``theme`` and a hash of
     the styles in ``v``, so a change of the styles changes the URL. ``THEMES`` must
-    contain every theme that the pages use. Do not pass ``cache=True`` to
-    ``from_loaded`` there, because it leaves out the components imported later. In
-    a mounted app or behind a proxy with a path prefix, use
-    ``styles_url=request.url_for("styles").path``.
+    contain every theme that the pages use. With ``cache=True``, the styles are
+    collected again only when more components are imported. In a mounted app or behind
+    a proxy with a path prefix, use ``styles_url=request.url_for("styles").path``, or
+    ``styles_url=reverse("styles")`` in Django. A view in Django returns
+    ``HttpResponse`` with ``content_type`` instead of ``media_type``.
 
     In a browser without support for ``blocking="render"``, a visitor who switched to
     the dark theme while the system is in light mode can see the light one for a
