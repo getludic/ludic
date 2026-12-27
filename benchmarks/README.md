@@ -17,7 +17,7 @@ parses the HTML of all variants and stops if the content is not the same.
 
 ```bash
 uv run --python 3.14 --with ".[full,test]" \
-    --with jinja2,minijinja,htpy,python-fasthtml,simple-html \
+    --with jinja2,minijinja,django,htpy,python-fasthtml,simple-html \
     python -m benchmarks
 ```
 
@@ -34,6 +34,11 @@ the benchmark takes.
 - `compiled` is Ludic with the decorator `compiled` on the same functions. The pages made
   only of components stay as they are. The time that the decorator takes when the program
   starts is printed at the end.
+- `django` is Django's own template engine with the same templates as Jinja2, except for
+  the filter that formats prices. The templates are loaded and compiled before the
+  measurement, autoescape is on, and `DEBUG` is off. `USE_I18N` is off too, because the
+  other libraries do not localize numbers. It is on in new projects, which makes pages
+  with many numbers slower. Django is configured only in the process that measures it.
 - *Tree* is the memory of the elements, *peak* also includes rendering.
 
 ## Compare with another version of Ludic
