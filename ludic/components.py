@@ -1,10 +1,9 @@
 from abc import ABCMeta, abstractmethod
 from collections.abc import MutableMapping, Sequence
-from copy import copy
 from typing import Any, ClassVar, Final, override
 
 from .attrs import GlobalAttrs
-from .base import BaseElement
+from .base import BaseElement, call_with_context, render_element
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
 from .html import div, span
@@ -34,28 +33,6 @@ def _add_render_path(exc: Exception, path: Sequence[str]) -> None:
             del notes[index]
             break
     exc.add_note(_RENDER_PATH_NOTE + " > ".join(path))
-
-
-def _render_with_classes(element: BaseElement, classes: list[str]) -> str:
-    """Render the element with the classes of the components that rendered it.
-
-    The element and its list of classes can be used again, by the same component or
-    elsewhere, so neither of them is changed.
-    """
-    attrs = {**element.attrs}
-    attrs["classes"] = attrs["classes"] + classes if "classes" in attrs else classes
-
-    cls = type(element)
-    if (
-        cls.to_html is BaseElement.to_html
-        and cls._format_attributes is BaseElement._format_attributes
-    ):
-        return element._to_html_with(attrs)
-
-    # It can use its attributes in any way
-    element = copy(element)
-    element.attrs = attrs
-    return element.to_html()
 
 
 class BaseComponent(BaseElement, metaclass=ABCMeta):
@@ -96,14 +73,27 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         path: list[str] = []
 
         try:
+            context = dom.context
             while isinstance(dom, BaseComponent):
                 path.append(type(dom).__name__)
                 classes += dom.classes
-                context = dom.context
-                dom = dom.render()
-                dom.context.update(context)
+                if dom is self or not context:
+                    dom = dom.render()
+                else:
+                    dom = call_with_context(dom, dom.render, context)
+                own = dom._own_context
+                context = {**own, **context} if context else own
 
-            return _render_with_classes(dom, classes) if classes else dom.to_html()
+            if not classes:
+                return render_element(dom, context)
+
+            # The element and its list of classes can be used again, by the same
+            # component or elsewhere, so neither of them is changed.
+            attrs = {**dom.attrs}
+            if "classes" in attrs:
+                classes = attrs["classes"] + classes
+            attrs["classes"] = classes
+            return render_element(dom, context, attrs)
         except Exception as exc:
             _add_render_path(exc, path)
             raise
