@@ -16,20 +16,37 @@ class _Inherited(threading.local):
 
 _INHERITED: Final = _Inherited()
 
+# Functions that render an element with the context it inherits, by its ``to_html``.
+RENDERERS: Final[dict[Any, Callable[[Any, Mapping[str, Any] | None], str]]] = {}
+
 
 def call_with_context[T](
-    element: "BaseElement", function: Callable[[], T], context: dict[str, Any]
-) -> T:
-    """Call the function, during which the element has the given context.
+    element: "BaseElement",
+    function: Callable[[], T],
+    inherited: Mapping[str, Any] | None,
+) -> tuple[T, dict[str, Any]]:
+    """Call the function, during which the element has its own and the given context.
 
-    Elements can be used again, in other pages and by other threads at the same time.
-    The context can contain data of one user, so it must not stay on the element.
+    Elements can be used again, in other pages and by other threads at the same time,
+    so nothing that they inherit or set during the call stays on them.
+
+    Returns:
+        The result of the function and the context for the elements inside, with what
+        the function set.
     """
+    # Every component is rendered here, so this avoids merging empty dictionaries.
+    if own := element._own_context:
+        context = {**own, **inherited} if inherited else {**own}
+    else:
+        context = {**inherited} if inherited else {}
     contexts, key = _INHERITED.contexts, id(element)
     previous = contexts.get(key)
     contexts[key] = context
     try:
-        return function()
+        result = function()
+        if (current := contexts[key]) is not context:  # It was replaced
+            context = {**context, **current}
+        return result, context
     finally:
         if previous is None:
             del contexts[key]
@@ -39,34 +56,36 @@ def call_with_context[T](
 
 def render_element(
     element: "BaseElement",
-    context: Mapping[str, Any],
+    context: Mapping[str, Any] | None = None,
     attrs: Mapping[str, Any] | None = None,
 ) -> str:
     """Render the element with the context that it inherits, without changing it.
 
     Args:
         element: The element to render.
-        context: The context of the parent.
+        context: The context of the parent, if the element is inside of another one.
         attrs: The attributes to use instead of the ones of the element, if given.
     """
-    if own := element._own_context:
-        context = {**own, **context}
+    if context is None:
+        context = _INHERITED.contexts.get(id(element), {})
 
     cls = type(element)
+    if renderer := RENDERERS.get(cls.to_html):
+        return renderer(element, context)
     if (
         cls.to_html is BaseElement.to_html
         and cls._format_children is BaseElement._format_children
         and cls._format_attributes is BaseElement._format_attributes
     ):
+        if own := element._own_context:
+            context = {**own, **context}
         return element._to_html_with(attrs, context)
 
     # It can use its attributes and its context in any way
     if attrs is not None:
         element = copy(element)
         element.attrs = attrs
-    if context:
-        return call_with_context(element, element.to_html, {**context})
-    return element.to_html()
+    return call_with_context(element, element.to_html, context)[0]
 
 
 class BaseElement(metaclass=ABCMeta):
@@ -91,8 +110,9 @@ class BaseElement(metaclass=ABCMeta):
     def context(self) -> dict[str, Any]:
         """Data passed down to all nested elements when they are rendered.
 
-        While the element is rendered, this includes the data that it inherits. They do
-        not stay there, because the element can be used again somewhere else.
+        While the element is rendered, this includes the data that it inherits. Neither
+        they nor what ``render`` sets stay there, because the element can be used again
+        somewhere else.
         """
         if (inherited := _INHERITED.contexts.get(id(self))) is not None:
             return inherited
@@ -111,10 +131,10 @@ class BaseElement(metaclass=ABCMeta):
         ``{{ element }}`` in a Django template needs this, see :class:`ElementHTML`.
         As a child or an attribute in Ludic, the string is escaped like any other.
         """
-        return ElementHTML(self.to_html())
+        return ElementHTML(render_element(self))
 
     def __bytes__(self) -> bytes:
-        return self.to_html().encode("utf-8")
+        return render_element(self).encode("utf-8")
 
     def __format__(self, _: str) -> str:
         return self.formatter.append(self)
@@ -129,11 +149,11 @@ class BaseElement(metaclass=ABCMeta):
         That is meant for the content of a page. The quotes in the HTML are not escaped,
         so do not write an element inside of an attribute in a template.
         """
-        return self.to_html()
+        return render_element(self)
 
     def _repr_html_(self) -> str:
         """Render the element as the rich output of a notebook cell."""
-        return self.to_html()
+        return render_element(self)
 
     def __len__(self) -> int:
         return len(self.children)
@@ -171,7 +191,7 @@ class BaseElement(metaclass=ABCMeta):
         if context is None:
             context = self.context
         for child in self.children:
-            if context and isinstance(child, BaseElement):
+            if isinstance(child, BaseElement):
                 formatted += render_element(child, context)
             else:
                 formatted += format_element(child)
