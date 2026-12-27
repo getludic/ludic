@@ -752,3 +752,14 @@ def test_nav_item_does_not_change_the_list_of_classes() -> None:
         '<li class="item nav-item"><a href="/about" class="btn">About</a></li>'
     )
     assert classes == ["item"]
+
+
+def test_nav_item_with_active_subsection_does_not_change_the_list_of_classes() -> None:
+    classes = ["item"]
+    item = NavItem("Home", to="/", active_subsection=True, classes=classes)
+    for _ in range(2):
+        assert item.to_html() == (
+            '<li class="item active-subsection nav-item">'
+            '<a href="/" class="btn">Home</a></li>'
+        )
+    assert classes == ["item"]
