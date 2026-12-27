@@ -24,7 +24,14 @@ from types import CodeType, FunctionType, ModuleType
 from typing import Any, Final
 
 from . import html as elements
-from .base import WRITERS, BaseElement, Context, _write_base_element
+from .base import (
+    _INHERITED,
+    WRITERS,
+    BaseElement,
+    Context,
+    _get_context,
+    _write_base_element,
+)
 from .checks import check_call
 from .elements import Blank
 from .format import Template, escape, format_html_attrs, process_template
@@ -108,9 +115,8 @@ def _write_compiled(element: Any, out: list[str], context: Context) -> None:
         out.append(html)
         return
     if tag:  # If not, another thread has just expanded the element
-        if context:
-            element.context.update(context)
-        element, context = tag.build(values, light=True), element._own_context
+        context = _get_context(element, context)
+        element = tag.build(values, light=True)
     _write_base_element(element, out, context)
 
 
@@ -120,7 +126,7 @@ def _get_compiled_class(cls: Any) -> Any:
 
     def to_html(self: Any) -> str:
         out: list[str] = []
-        _write_compiled(self, out, None)
+        _write_compiled(self, out, _INHERITED.contexts.get(id(self)))
         return "".join(out)
 
     def get_property(name: str) -> property:

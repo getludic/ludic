@@ -1,7 +1,12 @@
+from typing import override
+
 import pytest
 from starlette.testclient import TestClient
 
+from ludic.attrs import GlobalAttrs
+from ludic.components import Component
 from ludic.html import div
+from ludic.types import AnyChildren
 from ludic.web import LudicApp
 
 
@@ -59,3 +64,31 @@ def test_lifespan_and_on_startup_cannot_be_combined() -> None:
 
     with pytest.raises(AssertionError):
         LudicApp(on_startup=[lambda: None], lifespan=lifespan)
+
+
+def test_request_does_not_stay_on_a_shared_element() -> None:
+    class User(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            request = self.context.get("request")
+            return div(request.headers["user"] if request else "nobody")
+
+    shared = User()
+    app = LudicApp()
+
+    @app.get("/stored")
+    def stored() -> User:
+        return shared
+
+    @app.get("/nested")
+    async def nested() -> div:
+        return div(shared)
+
+    client = TestClient(app)
+    for user in ("alice", "bob"):
+        expected = f"<div>{user}</div>"
+        assert client.get("/stored", headers={"user": user}).text == expected
+        response = client.get("/nested", headers={"user": user})
+        assert response.text == f"<div>{expected}</div>"
+        assert shared.to_html() == "<div>nobody</div>"
+    assert shared.context == {}

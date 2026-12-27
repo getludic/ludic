@@ -4,6 +4,7 @@ import html
 import random
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from typing import Annotated, Any, override
 
 import pytest
@@ -15,7 +16,7 @@ from ludic.catalog.tables import ColumnMeta
 from ludic.components import Blank, Block, Component
 from ludic.format import _load_attrs_names, escape, format_element
 from ludic.html import b, div, img, input, p, span, style
-from ludic.styles.themes import DarkTheme
+from ludic.styles.themes import DarkTheme, LightTheme, Theme
 from ludic.types import AnyChildren, Safe
 from ludic.utils import get_spec_metadata
 
@@ -301,3 +302,98 @@ def test_metadata_of_a_spec_are_not_shared_for_changes() -> None:
     assert metadata is get_spec_metadata(PersonAttrs, ColumnMeta)
     with pytest.raises(TypeError):
         metadata["age"] = ColumnMeta()  # type: ignore[index]
+
+
+class ContextText(Component[AnyChildren, GlobalAttrs]):
+    classes = ["context"]
+
+    @override
+    def render(self) -> span:
+        return span(self.theme.name, " ", str(self.context.get("user")))
+
+
+class ContextTitle(div):
+    @override
+    def to_html(self) -> str:
+        self.attrs["title"] = str(self.context.get("user"))
+        return super().to_html()
+
+
+ALONE = '<span class="context">light None</span>'
+INHERITED = '<span class="context">dark alice</span>'
+
+
+def get_page(*children: Any) -> div:
+    page = DarkTheme().use(div(*children))
+    page.context["user"] = "alice"
+    return page
+
+
+@pytest.mark.parametrize("wrapper", [Blank, Block, div, ContextTitle])
+def test_inherited_context_does_not_stay_on_elements(wrapper: Any) -> None:
+    text = ContextText()
+    shared = wrapper(text, "x")
+    first = shared.to_html()
+    assert ALONE in first
+
+    page = get_page(shared)
+    for _ in range(2):
+        assert INHERITED in page.to_html()
+        assert shared.to_html() == div(shared).to_html()[5:-6] == first
+    assert shared.context == text.context == {}
+    assert page.context == {"theme": DarkTheme(), "user": "alice"}
+
+
+def test_own_context_of_an_element_stays() -> None:
+    text = ContextText()
+    text.context["user"] = "bob"
+    text.context["key"] = "value"
+    assert INHERITED in get_page(text).to_html()
+    assert text.context == {"user": "bob", "key": "value"}
+    assert text.to_html() == '<span class="context">light bob</span>'
+
+
+def test_context_does_not_stay_after_an_error() -> None:
+    class Failing(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            raise ValueError(self.context["user"])
+
+    failing = Failing()
+    with pytest.raises(ValueError, match="alice"):
+        get_page(failing).to_html()
+    assert failing.context == {}
+
+
+def test_context_can_be_replaced_while_rendering() -> None:
+    class Replacing(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> span:
+            self.context = {"user": "bob"}
+            return span(str(self.context))
+
+    replacing = Replacing()
+    assert get_page(replacing).to_html() == "<div><span>{'user': 'bob'}</span></div>"
+    assert replacing.context == {}
+
+
+def test_threads_can_share_an_element_with_different_contexts() -> None:
+    barrier = Barrier(2, timeout=10)
+
+    class Waiting(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> span:
+            barrier.wait()  # Both threads are rendering the element now
+            return span(self.theme.name, " ", str(self.context["user"]))
+
+    def render(theme: Theme, user: str, shared: BaseElement) -> str:
+        page = theme.use(div(shared))
+        page.context["user"] = user
+        return page.to_html()
+
+    with ThreadPoolExecutor(2) as pool:
+        for shared in (Waiting(), div(b("x"), Waiting())):
+            dark = pool.submit(render, DarkTheme(), "alice", shared)
+            light = pool.submit(render, LightTheme(), "bob", shared)
+            assert "<span>dark alice</span>" in dark.result()
+            assert "<span>light bob</span>" in light.result()
