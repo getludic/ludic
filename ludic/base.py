@@ -1,8 +1,72 @@
+import threading
 from abc import ABCMeta
-from collections.abc import Iterator, Mapping, Sequence
-from typing import Any, ClassVar
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from copy import copy
+from typing import Any, ClassVar, Final
 
 from .format import ElementHTML, FormatContext, format_attrs, format_element
+
+
+class _Inherited(threading.local):
+    """The contexts of the elements that this thread is just rendering, by their id."""
+
+    def __init__(self) -> None:
+        self.contexts: dict[int, dict[str, Any]] = {}
+
+
+_INHERITED: Final = _Inherited()
+
+
+def call_with_context[T](
+    element: "BaseElement", function: Callable[[], T], context: dict[str, Any]
+) -> T:
+    """Call the function, during which the element has the given context.
+
+    Elements can be used again, in other pages and by other threads at the same time.
+    The context can contain data of one user, so it must not stay on the element.
+    """
+    contexts, key = _INHERITED.contexts, id(element)
+    previous = contexts.get(key)
+    contexts[key] = context
+    try:
+        return function()
+    finally:
+        if previous is None:
+            del contexts[key]
+        else:
+            contexts[key] = previous
+
+
+def render_element(
+    element: "BaseElement",
+    context: Mapping[str, Any],
+    attrs: Mapping[str, Any] | None = None,
+) -> str:
+    """Render the element with the context that it inherits, without changing it.
+
+    Args:
+        element: The element to render.
+        context: The context of the parent.
+        attrs: The attributes to use instead of the ones of the element, if given.
+    """
+    if own := element._own_context:
+        context = {**own, **context}
+
+    cls = type(element)
+    if (
+        cls.to_html is BaseElement.to_html
+        and cls._format_children is BaseElement._format_children
+        and cls._format_attributes is BaseElement._format_attributes
+    ):
+        return element._to_html_with(attrs, context)
+
+    # It can use its attributes and its context in any way
+    if attrs is not None:
+        element = copy(element)
+        element.attrs = attrs
+    if context:
+        return call_with_context(element, element.to_html, {**context})
+    return element.to_html()
 
 
 class BaseElement(metaclass=ABCMeta):
@@ -15,14 +79,31 @@ class BaseElement(metaclass=ABCMeta):
 
     children: Sequence[Any]
     attrs: Mapping[str, Any]
-    context: dict[str, Any]
 
     def __init__(self, *children: Any, **attrs: Any) -> None:
-        self.context = {}
+        self._own_context: dict[str, Any] = {}
         self.children = self.formatter.extract(
             *children, WrapIn=self.formatter_fstring_wrap_in
         )
         self.attrs = attrs
+
+    @property
+    def context(self) -> dict[str, Any]:
+        """Data passed down to all nested elements when they are rendered.
+
+        While the element is rendered, this includes the data that it inherits. They do
+        not stay there, because the element can be used again somewhere else.
+        """
+        if (inherited := _INHERITED.contexts.get(id(self))) is not None:
+            return inherited
+        return self._own_context
+
+    @context.setter
+    def context(self, value: dict[str, Any]) -> None:
+        if id(self) in _INHERITED.contexts:
+            _INHERITED.contexts[id(self)] = value
+        else:
+            self._own_context = value
 
     def __str__(self) -> str:
         """Render the element to a string that templates do not escape.
@@ -85,12 +166,15 @@ class BaseElement(metaclass=ABCMeta):
             f'{key}="{value.replace('"', "&quot;")}"' for key, value in attrs.items()
         )
 
-    def _format_children(self) -> str:
+    def _format_children(self, context: Mapping[str, Any] | None = None) -> str:
         formatted = ""
+        if context is None:
+            context = self.context
         for child in self.children:
-            if self.context and isinstance(child, BaseElement):
-                child.context.update(self.context)
-            formatted += format_element(child)
+            if context and isinstance(child, BaseElement):
+                formatted += render_element(child, context)
+            else:
+                formatted += format_element(child)
         return formatted
 
     @property
@@ -152,10 +236,22 @@ class BaseElement(metaclass=ABCMeta):
         """Convert an element tree to an HTML string."""
         return self._to_html_with()
 
-    def _to_html_with(self, attrs: Mapping[str, Any] | None = None) -> str:
-        """Render the element, with other attributes than its own if given."""
+    def _to_html_with(
+        self,
+        attrs: Mapping[str, Any] | None = None,
+        context: Mapping[str, Any] | None = None,
+    ) -> str:
+        """Render the element, with other attributes and context than its own if given.
+
+        An element with its own ``_format_children`` finds the context in ``context``.
+        """
         element_tag = f"{self.html_header}\n" if self.html_header else ""
-        children_str = self._format_children() if self.children else ""
+        if not self.children:
+            children_str = ""
+        elif context is None:
+            children_str = self._format_children()
+        else:
+            children_str = self._format_children(context)
 
         element_tag += f"<{self.html_name}"
         if attrs:
