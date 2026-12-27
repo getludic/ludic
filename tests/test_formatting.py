@@ -1,3 +1,9 @@
+import json
+import pickle
+import re
+import string
+from collections.abc import Callable
+from html import unescape
 from typing import Any, override
 
 import pytest
@@ -21,6 +27,7 @@ from ludic.html import (
     p,
     strong,
     style,
+    textarea,
 )
 from ludic.styles.themes import DarkTheme
 from ludic.types import NoChildren, Safe
@@ -158,6 +165,16 @@ def test_non_string_attribute_values_are_escaped() -> None:
     assert format_attr_value("title", "", is_html=True) == ""
 
 
+def iframe_source(text: str) -> str:
+    html = iframe(srcdoc=text).to_html()
+    return html.removeprefix('<iframe srcdoc="').removesuffix('"></iframe>')
+
+
+def textarea_source(text: str) -> str:
+    html = textarea(text).to_html()
+    return html.removeprefix("<textarea>").removesuffix("</textarea>")
+
+
 class TrustedMarkup:
     """An object that is not a string and implements the ``__html__`` protocol."""
 
@@ -180,6 +197,80 @@ def test_html_protocol_children_are_not_escaped() -> None:
 
     # only the interpolated value is trusted, the text around it is still escaped
     assert p(t"<i>{child}</i>").to_html() == "<p>&lt;i&gt;<b>&amp;</b>&lt;/i&gt;</p>"
+
+
+def test_string_of_element_is_trusted_only_by_other_libraries() -> None:
+    element = p("a & <script>", title="<")
+    html = element.to_html()
+    text: Any = str(element)
+    value: Any
+
+    assert type(html) is type(element.__html__()) is type(text.__html__()) is str
+    assert text == html == text.__html__()
+    assert hash(text) == hash(html)
+    assert json.dumps(text) == json.dumps(html)
+    assert pickle.loads(pickle.dumps(text)) == html  # noqa: S301
+
+    # Ludic escapes it like the same text without the type.
+    for value, plain in (
+        (text, html),
+        (f"{element}", html),
+        (t"{text}", html),
+        (t"{element!s}", html),
+        (pickle.loads(pickle.dumps(text)), html),  # noqa: S301
+    ):
+        assert div(value).to_html() == div(plain).to_html()
+        assert div(value, "x").to_html() == div(plain, "x").to_html()
+        assert Blank(value).to_html() == Blank(plain).to_html()
+        for attr, plain_attr in (
+            (value, plain),
+            ([value], [plain]),
+            ({"x": value}, {"x": plain}),
+        ):
+            assert format_attr_value("title", attr, is_html=True) == (
+                format_attr_value("title", plain_attr, is_html=True)
+            )
+
+
+@pytest.mark.parametrize("make", [iframe_source, textarea_source])
+def test_string_of_element_keeps_its_text_escaped_when_decoded(
+    make: Callable[[str], str],
+) -> None:
+    """A browser decodes both, so the source must be escaped once more."""
+    element = p("<script>alert(1)</script>")
+    assert unescape(make(str(element))) == element.to_html()
+
+
+def test_text_added_to_string_of_element_is_not_trusted() -> None:
+    evil = "<script>"
+    element = p("a")
+    text = str(element)
+
+    changed = [
+        *(text + evil, evil + text, text * 2, text[1:], text.upper()),
+        *(f"{element}{evil}", f"{evil}{element}", f"{text:>20}"),
+        *("".join([text, evil]), text.join([evil, evil])),
+        *("{}{}".format(element, evil), "%s%s" % (element, evil)),  # noqa: UP031, UP032
+        *(text.replace("a", evil), re.sub("a", evil, text)),
+        *(text.translate({97: evil}), *text.split("a")),
+        string.Template("$x$y").substitute(x=element, y=evil),
+    ]
+    text += evil
+    for result in (*changed, text):
+        assert type(result) is str, result
+
+
+def test_only_html_of_element_is_trusted() -> None:
+    """Some operations return the same object if there is nothing to change."""
+    element = p("a")
+    text = str(element)
+
+    for result in (
+        *(text, f"{element}", "{}".format(element), "%s" % element),  # noqa: UP031, UP032
+        *(text + "", text * 1, text[:], text.strip(), text.replace("x", "<")),
+        *(text.format(), text.format_map({}), *text.partition("x"), "".join([text])),
+    ):
+        assert type(result) is str or result == element.to_html()
 
 
 def test_safe_implements_html_protocol() -> None:
