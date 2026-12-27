@@ -226,17 +226,40 @@ def format_attrs(
     return result
 
 
+class ElementHTML(str):
+    """The HTML of an element converted by ``str()``, which is a string anywhere else.
+
+    Django templates call ``str()`` on a value before they look for ``__html__``, so the
+    result needs that method to keep the markup.
+
+    This is not ``Safe``, because Ludic still escapes it, in children and in attributes.
+    People show the source of an element in ``pre``, or put it into ``srcdoc`` or
+    ``textarea``. A browser decodes the entities there, so if the HTML was written as it
+    is, the escaped text of a user inside of it would become markup.
+
+    Only this exact HTML is trusted. Every operation that changes it, such as adding or
+    replacing text, returns a plain ``str``.
+    """
+
+    __slots__ = ()
+
+    def __html__(self) -> str:
+        return str(self)
+
+
 def format_element(child: Any) -> str:
     """Default HTML formatter.
 
     Elements are rendered. Objects implementing the ``__html__`` protocol, such
     as ``markupsafe.Markup``, are trusted markup and written as they are.
-    Everything else is escaped.
+    Everything else is escaped, including the result of ``str(element)``.
 
     Args:
         child (AnyChild): The HTML element or text to format.
     """
-    if hasattr(child, "to_html"):
+    if type(child) is ElementHTML:
+        return html.escape(child, False)
+    elif hasattr(child, "to_html"):
         return child.to_html()  # type: ignore
     elif hasattr(child, "__html__"):
         return str(child.__html__())

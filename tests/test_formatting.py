@@ -1,3 +1,9 @@
+import json
+import pickle
+import re
+import string
+from collections.abc import Callable
+from html import unescape
 from typing import Any, override
 
 import pytest
@@ -21,6 +27,7 @@ from ludic.html import (
     p,
     strong,
     style,
+    textarea,
 )
 from ludic.styles.themes import DarkTheme
 from ludic.types import NoChildren, Safe
@@ -169,6 +176,16 @@ def test_non_string_attribute_values_are_escaped() -> None:
     assert format_attr_value("title", "", is_html=True) == ""
 
 
+def iframe_source(text: str) -> str:
+    html = iframe(srcdoc=text).to_html()
+    return html.removeprefix('<iframe srcdoc="').removesuffix('"></iframe>')
+
+
+def textarea_source(text: str) -> str:
+    html = textarea(text).to_html()
+    return html.removeprefix("<textarea>").removesuffix("</textarea>")
+
+
 class TrustedMarkup:
     """An object that is not a string and implements the ``__html__`` protocol."""
 
@@ -195,6 +212,104 @@ def test_html_protocol_children_are_not_escaped() -> None:
     assert p(f"Total: {Safe('<i>x</i>')}").to_html() == (
         "<p>Total: &lt;i&gt;x&lt;/i&gt;</p>"
     )
+
+
+def test_string_of_element_is_trusted_only_by_other_libraries() -> None:
+    element = p("a & <script>", title="<")
+    html = element.to_html()
+    text: Any = str(element)
+
+    assert type(html) is type(element.__html__()) is type(text.__html__()) is str
+    assert text == html == text.__html__()
+    assert hash(text) == hash(html)
+    assert json.dumps(text) == json.dumps(html)
+    assert pickle.loads(pickle.dumps(text)) == html  # noqa: S301
+
+    # Ludic escapes it like the same text without the type.
+    for value in (
+        text,
+        f"{text}",
+        f"{element!s}",
+        "%s" % element,  # noqa: UP031
+        pickle.loads(pickle.dumps(text)),  # noqa: S301
+    ):
+        assert div(value).to_html() == div(html).to_html()
+        assert div(value, "x").to_html() == div(html, "x").to_html()
+        assert Blank(value).to_html() == Blank(html).to_html()
+        for attr, plain_attr in (
+            (value, html),
+            ([value], [html]),
+            ({"x": value}, {"x": html}),
+        ):
+            assert format_attr_value("title", attr, is_html=True) == (
+                format_attr_value("title", plain_attr, is_html=True)
+            )
+
+
+def test_f_string_keeps_elements_and_escapes_the_rest() -> None:
+    """An f-string calls ``__format__`` of an element, which does not call ``str()``."""
+    evil = "<script>"
+    element = b(evil)
+    html = "<b>&lt;script&gt;</b>"
+    source = "&lt;b&gt;&amp;lt;script&amp;gt;&lt;/b&gt;"
+
+    with BaseElement.formatter:
+        assert div(f"{element}").children == (element,)
+        assert div(f"{element}").to_html() == f"<div>{html}</div>"
+        assert div(f"{evil}{element}{evil}").to_html() == (
+            f"<div>&lt;script&gt;{html}&lt;script&gt;</div>"
+        )
+        # The string of an element is a text, also next to an element
+        assert div(f"{element}{str(element)}").to_html() == f"<div>{html}{source}</div>"
+        assert div(f"{element}{element!s}").to_html() == f"<div>{html}{source}</div>"
+        assert div(str(element) + f"{element}").to_html() == (
+            f"<div>{source}{html}</div>"
+        )
+        assert div(str(element), f"{element}").to_html() == (
+            f"<div>{source}{html}</div>"
+        )
+        assert BaseElement.formatter.get() == {}
+
+
+@pytest.mark.parametrize("make", [iframe_source, textarea_source])
+def test_string_of_element_keeps_its_text_escaped_when_decoded(
+    make: Callable[[str], str],
+) -> None:
+    """A browser decodes both, so the source must be escaped once more."""
+    element = p("<script>alert(1)</script>")
+    assert unescape(make(str(element))) == element.to_html()
+
+
+def test_text_added_to_string_of_element_is_not_trusted() -> None:
+    evil = "<script>"
+    element = p("a")
+    text = str(element)
+
+    changed = [
+        *(text + evil, evil + text, text * 2, text[1:], text.upper()),
+        *(f"{text}{evil}", f"{evil}{element!s}", f"{text:>20}"),
+        *("".join([text, evil]), text.join([evil, evil])),
+        *("{}{}".format(text, evil), "%s%s" % (element, evil)),  # noqa: UP031, UP032
+        *(text.replace("a", evil), re.sub("a", evil, text)),
+        *(text.translate({97: evil}), *text.split("a")),
+        string.Template("$x$y").substitute(x=element, y=evil),
+    ]
+    text += evil
+    for result in (*changed, text):
+        assert type(result) is str, result
+
+
+def test_only_html_of_element_is_trusted() -> None:
+    """Some operations return the same object if there is nothing to change."""
+    element = p("a")
+    text = str(element)
+
+    for result in (
+        *(text, f"{text}", f"{element!s}", "{}".format(text), "%s" % element),  # noqa: UP031, UP032
+        *(text + "", text * 1, text[:], text.strip(), text.replace("x", "<")),
+        *(text.format(), text.format_map({}), *text.partition("x"), "".join([text])),
+    ):
+        assert type(result) is str or result == element.to_html()
 
 
 def test_safe_implements_html_protocol() -> None:

@@ -1,15 +1,73 @@
 import os
 from typing import Any
 
+import pytest
 from django.http import HttpRequest
+from django.template import Context, Engine
 from django.utils.html import conditional_escape, format_html
 from django.utils.safestring import mark_safe
 
+from ludic.attrs import GlobalAttrs
 from ludic.base import BaseElement
+from ludic.components import Component
 from ludic.contrib.django import LudicMiddleware, LudicResponse
-from ludic.html import p
+from ludic.html import b, div, p
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tests.contrib")
+
+
+PAYLOAD = "<script>"
+
+
+class Greeting(Component[str, GlobalAttrs]):
+    def render(self) -> div:
+        return div(b("Hi "), *self.children)
+
+
+def render(template: str, **context: Any) -> str:
+    """Render a Django template, which has autoescaping on by default."""
+    return str(Engine().from_string(template).render(Context(context)))
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{{ element }}",
+        "{% autoescape off %}{{ element }}{% endautoescape %}",
+        "{{ element|safe }}",
+        "{% for item in items %}{{ item }}{% endfor %}",
+        "{{ items|join:', ' }}",
+        "{% firstof element %}",
+        "{% with other=element %}{{ other }}{% endwith %}",
+    ],
+)
+def test_django_template_renders_elements(template: str) -> None:
+    for element, expected in (
+        (p(PAYLOAD, title='"'), '<p title="&quot;">&lt;script&gt;</p>'),
+        (Greeting(PAYLOAD), "<div><b>Hi </b>&lt;script&gt;</div>"),
+    ):
+        assert render(template, element=element, items=[element]) == expected
+
+
+def test_django_template_escapes_everything_else() -> None:
+    element = p("a")
+    escaped = "&lt;p&gt;a&lt;/p&gt;"
+
+    assert render("{{ evil }}{{ element }}", evil=PAYLOAD, element=element) == (
+        "&lt;script&gt;<p>a</p>"
+    )
+    assert render("{{ text }}", text=element.to_html()) == escaped
+    assert render("{{ text }}", text=str(element) + PAYLOAD) == (
+        f"{escaped}&lt;script&gt;"
+    )
+    assert render("{{ text }}", text=f"{element!s}{PAYLOAD}") == (
+        f"{escaped}&lt;script&gt;"
+    )
+    assert render("{{ evil|add:text }}", evil=PAYLOAD, text=str(element)) == (
+        f"&lt;script&gt;{escaped}"
+    )
+    # The way to write the source of an element, e.g. in an attribute
+    assert render("{{ element|force_escape }}", element=element) == escaped
 
 
 def test_django_response() -> None:
