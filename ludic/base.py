@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, ClassVar, Final
 
 from .format import (
+    ElementHTML,
     Template,
     escape,
     format_attrs,
@@ -155,7 +156,12 @@ class BaseElement(metaclass=ABCMeta):
         self._own_context = value
 
     def __str__(self) -> str:
-        return self.to_html()
+        """Render the element to a string that templates do not escape.
+
+        ``{{ element }}`` in a Django template needs this, see :class:`ElementHTML`.
+        As a child or an attribute in Ludic, the string is escaped like any other.
+        """
+        return ElementHTML(self.to_html())
 
     def __bytes__(self) -> bytes:
         return self.to_html().encode("utf-8")
@@ -163,8 +169,12 @@ class BaseElement(metaclass=ABCMeta):
     def __html__(self) -> str:
         """Render the element for libraries supporting the ``__html__`` protocol.
 
-        Jinja2, Django templates and MarkupSafe write the result as it is instead
-        of escaping it, so an element can be used inside their templates.
+        Jinja2, MarkupSafe and Django functions such as ``format_html`` write the result
+        as it is instead of escaping it. Django templates call ``str()`` first, so they
+        find this method on the string returned by ``__str__``.
+
+        That is meant for the content of a page. The quotes in the HTML are not escaped,
+        so do not write an element inside of an attribute in a template.
         """
         return self.to_html()
 

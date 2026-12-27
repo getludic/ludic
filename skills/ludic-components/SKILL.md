@@ -106,7 +106,8 @@ Only use `Safe` for content you control or have sanitized. **Never wrap user inp
 Ludic also speaks the `__html__` protocol used by MarkupSafe, Jinja2 and Django, in both directions:
 
 - A child that implements `__html__` (`markupsafe.Markup`, Django's `mark_safe(...)` result) is trusted like `Safe` and written as it is. This applies to children only; attribute values are escaped unless they are `Safe`.
-- Every element and `Safe` string implements `__html__`, so `{{ component }}` in a Jinja2 or Django template renders the markup instead of escaping it.
+- Every element and `Safe` string implements `__html__`, so `{{ component }}` in a Jinja2 or Django template renders the markup instead of escaping it. In Django this needs a Ludic version newer than 1.5.0, older ones need `{{ component|safe }}`. Write it only between tags: quotes are not escaped, so inside of an attribute it can break out. Use `{{ component|force_escape }}` there.
+- `str(component)` is markup for those libraries too, but Ludic escapes it as a child and in attributes. Pass the component itself. Text joined with it (`f"{component}{name}"`) is a plain string and gets escaped everywhere.
 
 Elements also implement `_repr_html_`, so a notebook cell that ends with an element displays the rendered HTML.
 
