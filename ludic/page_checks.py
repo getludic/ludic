@@ -25,7 +25,7 @@ from .base import (
     _write_base_element,
     render_element,
 )
-from .checks import AccessibilityWarning, _get_caller, _get_known
+from .checks import IS_PYTEST, AccessibilityWarning, _get_caller, _get_known
 
 _FIELDS: Final = (html.input, html.select, html.textarea)
 _CHECKED: Final[tuple[type[BaseElement], ...]] = (html.html, *_FIELDS)
@@ -35,6 +35,8 @@ _VOID: Final = frozenset(
 )
 # These have a name of their own or are not shown.
 _NAMED_TYPES: Final = ("hidden", "submit", "reset", "button", "image")
+# The second one is the default of ``ludic.catalog.pages.Head``.
+_NO_TITLES: Final = ("", "Ludic App")
 # Also a part of names such as ``:aria-label`` or ``x-bind:title``.
 _NAMING: Final = ("label", "title", "placeholder")
 
@@ -91,6 +93,7 @@ class _PageParser(HTMLParser):
         self.all_tags: Counter[str] = Counter()
         self.unnamed: dict[str, list[tuple[int, str]]] = {}
         self.has_lang: bool | None = None
+        self.title = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
@@ -108,6 +111,11 @@ class _PageParser(HTMLParser):
             self.all_tags[text] += 1
         if tag not in _VOID:
             self.stack.append((tag, is_silent))
+
+    def handle_data(self, data: str) -> None:
+        tags = [tag for tag, _ in self.stack]
+        if tags[-1:] == ["title"] and "head" in tags:  # SVG has titles too
+            self.title += data.strip()
 
     def handle_startendtag(self, tag: str, attrs: Any) -> None:
         self.handle_starttag(tag, attrs)  # Browsers ignore the slash
@@ -182,7 +190,9 @@ def _check_page(page: BaseElement, text: str, fields: list[_Field]) -> None:
     parser = _PageParser()
     parser.feed(text)
     parser.close()
-    if not parser.has_lang:
+    # Tests render short pages such as html(body("x")) to check something else. They are
+    # told from real pages by the title, which every page needs.
+    if not parser.has_lang and not (IS_PYTEST and parser.title in _NO_TITLES):
         _warn(
             page,
             "{} has no lang, so screen readers do not know how to pronounce the page. "

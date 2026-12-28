@@ -149,7 +149,8 @@ def test_fragments_are_not_checked() -> None:
     assert get_warnings(lambda: h.body(h.input())) == []
 
 
-def test_page_without_lang() -> None:
+def test_page_without_lang(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ludic.page_checks.IS_PYTEST", False)
     message = "Set the language of its text, for example lang='en'."
     (warning,) = get_warnings(lambda: h.html(h.head(), h.body()))
     assert str(warning.message).startswith("html has no lang,")
@@ -160,6 +161,26 @@ def test_page_without_lang() -> None:
     assert get_warnings(lambda: HtmlPage(Head(), Body(), lang="cs")) == []
     # An empty one says that the language is not known
     assert get_warnings(lambda: HtmlPage(Head(), Body(), lang="")) == []
+
+
+def test_page_without_lang_in_pytest() -> None:
+    """Short pages of tests are silent, a page with a title of its own is not."""
+    drawing = h.svg(Safe("<title>Drawing</title>"))
+    for page in (
+        lambda: h.html(h.head(), h.body("x")),
+        lambda: h.html(h.head(h.title("")), h.body(drawing)),
+        lambda: HtmlPage(Head(), Body("x")),
+        lambda: HtmlPage(Head(title="People"), Body(), lang="en"),
+    ):
+        assert get_warnings(page) == []
+    for page in (
+        lambda: h.html(h.head(h.title("People")), h.body()),
+        lambda: HtmlPage(Head(title="People"), Body()),
+    ):
+        (warning,) = get_warnings(page)
+        assert "has no lang," in str(warning.message)
+    # A field without a label is reported in both.
+    assert len(get_warnings(lambda: h.html(h.head(), h.body(h.input())))) == 1
 
 
 def test_page_in_a_page_is_checked_once() -> None:
@@ -204,7 +225,8 @@ def test_error_in_a_page_does_not_break_the_next_one() -> None:
 
 def test_off_changes_nothing() -> None:
     def create() -> h.html:
-        return h.html(h.head(), h.body(h.input(name="x"), h.textarea("x")))
+        fields = h.input(name="x"), h.textarea("x")
+        return h.html(h.head(h.title("People")), h.body(*fields))
 
     with pytest.warns(AccessibilityWarning):
         expected = create().to_html()

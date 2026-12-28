@@ -1,10 +1,12 @@
 """Tests of the warnings about unknown attributes."""
 
+import os
 import subprocess
 import sys
 import warnings
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, NotRequired, TypeVar, Unpack, override
 
 import pytest
@@ -112,6 +114,11 @@ def checks() -> Iterator[None]:
     check_attributes()
     yield
     check_attributes(was_enabled)
+
+
+def get_env() -> dict[str, str]:
+    """Get the environment of a program that does not run in pytest."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
 
 
 def get_messages(function: Callable[[], object]) -> list[str]:
@@ -421,11 +428,42 @@ def test_ludic_app() -> None:
     assert len(get_messages(lambda: mistakes.div(clas="x"))) == 1
 
 
-@pytest.mark.parametrize("options", [[], ["-X", "dev"]])
-def test_development_mode(options: list[str]) -> None:
+@pytest.mark.parametrize(
+    ("options", "env"),
+    [([], {}), (["-X", "dev"], {}), ([], {"PYTEST_VERSION": "9.0"})],
+)
+def test_development_mode(options: list[str], env: dict[str, str]) -> None:
     code = "from ludic.html import div; print(div(clas='x').to_html())"
     result = subprocess.run(  # noqa: S603
-        [sys.executable, *options, "-c", code], capture_output=True, text=True
+        [sys.executable, *options, "-c", code],
+        capture_output=True,
+        text=True,
+        env=get_env() | env,
     )
     assert result.stdout == '<div clas="x"></div>\n'
-    assert ("UnknownAttributeWarning" in result.stderr) is bool(options)
+    assert ("UnknownAttributeWarning" in result.stderr) is bool(options or env)
+
+
+@pytest.mark.parametrize(
+    ("filters", "result"),
+    [
+        ([], "1 passed, 1 warning"),
+        (["error"], "1 failed"),
+        (["error", "ignore::ludic.checks.LudicWarning"], "1 passed in"),
+    ],
+)
+def test_on_in_pytest(tmp_path: Path, filters: list[str], result: str) -> None:
+    (tmp_path / "test_page.py").write_text(
+        "from ludic.html import div\n\ndef test_page():\n    div(clas='x')\n"
+    )
+    config = "[pytest]\nfilterwarnings =\n" + "".join(f"    {f}\n" for f in filters)
+    (tmp_path / "pytest.ini").write_text(config)
+    process = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", tmp_path],
+        capture_output=True,
+        text=True,
+        env=get_env(),
+        cwd=tmp_path,
+    )
+    assert result in process.stdout
+    assert ("Did you mean 'class_'?" in process.stdout) is ("passed in" not in result)

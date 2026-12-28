@@ -7,6 +7,7 @@ It replaces the method that every element calls when it is created, so it costs 
 when it is off.
 """
 
+import os
 import sys
 import warnings
 from annotationlib import Format, get_annotations
@@ -21,6 +22,9 @@ from typing_extensions import is_typeddict
 from .base import BaseElement
 from .elements import Element, ElementStrict
 from .format import _load_attrs_names, _to_attr_name
+
+IS_PYTEST: Final = "PYTEST_VERSION" in os.environ
+"""Pytest sets it for the whole run, so also before it imports the tests."""
 
 _init_element: Final = BaseElement._init_element
 _ROOTS: Final = (BaseElement, Element, ElementStrict)
@@ -270,9 +274,9 @@ def check_attributes(enabled: bool = True) -> None:
     A ``ChildWarning`` reports a child that is in the page as something else than
     expected, for example a dictionary or a function that is not called.
 
-    ``LudicApp(debug=True)`` and the development mode of Python (``python -X dev`` or
-    ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the same
-    elsewhere, for example in the settings of Django if ``DEBUG`` is on.
+    ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
+    dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the
+    same elsewhere, for example in the settings of Django if ``DEBUG`` is on.
     """
     method = _init_checked if enabled else _init_element
     BaseElement._init_element = method  # type: ignore[method-assign]

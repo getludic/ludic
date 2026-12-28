@@ -1,5 +1,6 @@
 """Tests of the warnings about children of elements."""
 
+import os
 import subprocess
 import sys
 import warnings
@@ -192,4 +193,5 @@ def test_not_imported_when_off() -> None:
         "import sys, ludic.html as h; h.p('x').to_html(); "
         "assert 'ludic.child_checks' not in sys.modules"
     )
-    subprocess.run([sys.executable, "-X", "utf8", "-c", code], check=True)  # noqa: S603
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)  # noqa: S603
