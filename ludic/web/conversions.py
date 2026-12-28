@@ -73,6 +73,37 @@ def is_empty(value: Any) -> bool:
     return isinstance(value, str) and not value.strip()
 
 
+_MESSAGES: Final[Mapping[Any, str]] = {
+    int: "Enter a whole number.",
+    float: "Enter a number.",
+    Decimal: "Enter a number.",
+    date: "Enter a date.",
+    datetime: "Enter a date and a time.",
+    time: "Enter a time.",
+    UploadFile: "Choose a file.",
+}
+
+
+def get_message(field: Field, value: Any = None) -> str:
+    """Get what a person should do with a field that is wrong or missing."""
+    if get_origin(field.type) is list:
+        field = get_item(field)
+    if get_origin(field.type) is Literal or (
+        isinstance(field.type, type) and issubclass(field.type, Enum)
+    ):
+        return "Choose one of the options."
+    if value is None or is_empty(value):
+        return _MESSAGES.get(field.type, "Fill in this field.")
+    try:
+        for item in value if isinstance(value, list) else [value]:
+            convert(field, item)
+    except Exception:
+        return _MESSAGES.get(field.type, "Enter a valid value.")
+    # It has the right type, but a function did not accept it
+    is_file = field.type is UploadFile
+    return _MESSAGES[UploadFile] if is_file else "Enter a valid value."
+
+
 def has_more_than_text(field: Field) -> bool:
     """Check if the type is a file or a list, so one text is not enough."""
     is_known = field.type is UploadFile or get_origin(field.type) is list

@@ -1,11 +1,12 @@
 """An experimental module for creating HTML forms."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time
 from decimal import Decimal
-from typing import Any, Literal, NotRequired, Unpack, override
+from typing import Any, Literal, NotRequired, Unpack, get_origin, overload, override
 
+from ludic.annotations import get_fields
 from ludic.attrs import (
     Attrs,
     AttrText,
@@ -22,9 +23,10 @@ from ludic.attrs import (
 )
 from ludic.base import BaseElement
 from ludic.catalog.typography import Paragraph
+from ludic.checks import SubmittedText, check_missing_fields
 from ludic.components import Component
 from ludic.format import format_attr_value
-from ludic.html import div, form, input, label, option, select, style, textarea
+from ludic.html import div, form, input, label, option, p, select, style, textarea
 from ludic.types import (
     AnyChildren,
     ComplexChildren,
@@ -77,10 +79,12 @@ class FieldMeta:
       zone of the user and remove it with ``replace(tzinfo=None)``.
     - ``month`` and ``week`` need a text such as ``2026-01`` and ``2026-W01``.
 
+    A form with ``type="file"`` needs ``enctype="multipart/form-data"``, otherwise
+    browsers send only the name of the file. Such a field never shows a value.
+
     An empty ``range`` or ``color`` still sends a value. A ``range`` is from 0 to 100,
     set ``min`` and ``max`` in ``attrs``. A ``number`` accepts only whole steps from its
-    value. A ``float`` or a ``Decimal`` has the step ``any``, but an empty field for
-    prices needs ``attrs={"step": "any"}``.
+    value. A ``float`` or a ``Decimal`` has the step ``any``.
     """
 
     label: str | Literal["auto"] | None = "auto"
@@ -90,6 +94,7 @@ class FieldMeta:
         "date",
         "datetime-local",
         "email",
+        "file",
         "hidden",
         "month",
         "number",
@@ -118,6 +123,8 @@ class FieldMeta:
             attrs["aria_label"] = attr_to_camel(key.partition(":")[0])
 
         match self.kind:
+            case "input" if self.type == "file":
+                return InputField(type="file", **attrs)
             case "input":
                 if self.type in ("number", "range") and isinstance(
                     value, float | Decimal
@@ -174,6 +181,8 @@ class FieldAttrsOf[T: AttrText](Attrs, total=False):
     """Shared attributes between custom form fields."""
 
     label: T
+    error: T | None
+    """What is wrong with the value, shown under the field."""
 
 
 class FieldAttrs(FieldAttrsOf[str], total=False):
@@ -273,6 +282,24 @@ class FormField(Component[TChildren, TAttrs]):
                 "height": theme.sizes.m,
                 "width": theme.sizes.m,
             },
+            # The own color of danger is not readable on every background
+            ".form-error": {
+                "color": (
+                    f"color-mix(in srgb, {theme.colors.danger} 60%, "
+                    f"{theme.colors.black})"
+                ),
+                "margin-block": f"{theme.sizes.xxs} 0",
+            },
+            ".box.invert .form-error": {
+                "color": "inherit",
+            },
+            (
+                ".form-field input[aria-invalid=true]",
+                ".form-field textarea[aria-invalid=true]",
+                ".form-field select[aria-invalid=true]",
+            ): {
+                "border-color": theme.colors.danger,
+            },
             # Checkboxes and radio buttons have no border, so it is not enough
             (
                 ".form-field input:focus-visible",
@@ -298,6 +325,20 @@ class FormField(Component[TChildren, TAttrs]):
         else:
             return label(text)
 
+    def _create_error(self, attrs: dict[str, Any], id: Any) -> list[ComplexChildren]:
+        """Create the text of the error and connect the attributes with it."""
+        attributes: Mapping[str, Any] = self.attrs
+        if not (error := attributes.get("error")):
+            return []
+        attrs["aria_invalid"] = "true"
+        if not id:
+            return [p(error, classes=["form-error"])]
+
+        error_id = f"{format_attr_value('id', id)}-error"
+        own = format_attr_value("aria-describedby", attrs.get("aria_describedby"))
+        attrs["aria_describedby"] = f"{own} {error_id}".strip()
+        return [p(error, id=error_id, classes=["form-error"])]
+
 
 class InputField(FormField[NoChildren, InputFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
@@ -314,9 +355,10 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
         elements: list[ComplexChildren] = []
         if text := self.attrs.get("label"):
             elements.append(self.create_label(text=text, for_=attrs.get("id", "")))
+        error = self._create_error(attrs, attrs.get("id"))
         elements.append(input(**attrs))
 
-        return div(*elements)
+        return div(*elements, *error)
 
 
 class Option(Component[AnyChildren, OptionAttrs]):
@@ -347,9 +389,10 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
         elements: list[ComplexChildren] = []
         if text := self.attrs.get("label"):
             elements.append(self.create_label(text=text, for_=attrs.get("id", "")))
+        error = self._create_error(attrs, attrs.get("id"))
         elements.append(select(*self.children, **attrs))
 
-        return div(*elements)
+        return div(*elements, *error)
 
 
 class ChoiceFieldAttrsOf[T: AttrText](FieldAttrsOf[T], InputAttrsOf[T]):
@@ -411,7 +454,8 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
     @override
     def render(self) -> div:
         attrs = self.attrs_for(input)
-        attrs.setdefault("type", "radio")
+        is_radio = attrs.setdefault("type", "radio") == "radio"
+        role = "radiogroup" if is_radio else "group"
         field_id = attrs.pop("id", None)
         group: dict[str, Any] = {"id": field_id} if field_id else {}
 
@@ -421,10 +465,16 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
             label_id = field_id or attrs.get("name")
             if label_id:
                 label_id = f"{format_attr_value('id', label_id)}-label"
-                group |= {"role": "group", "aria_labelledby": label_id}
+                group |= {"role": role, "aria_labelledby": label_id}
                 elements.append(Paragraph(text, id=label_id, classes=["form-label"]))
             else:
                 elements.append(Paragraph(text, classes=["form-label"]))
+
+        if error := self._create_error(group, field_id or attrs.get("name")):
+            group["role"] = role
+            if not is_radio:
+                # Only a group of radio buttons can be invalid as a whole
+                attrs["aria_invalid"] = group.pop("aria_invalid")
 
         for value, text in self.attrs["choices"]:
             choice_id = (
@@ -443,7 +493,7 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
                 )
             )
 
-        return div(*elements, **group)
+        return div(*elements, *error, **group)
 
 
 class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
@@ -463,9 +513,10 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
         elements: list[ComplexChildren] = []
         if text := self.attrs.get("label"):
             elements.append(self.create_label(text=text, for_=attrs.get("id", "")))
+        error = self._create_error(attrs, attrs.get("id"))
         elements.append(textarea(*self.children, **attrs))
 
-        return div(*elements)
+        return div(*elements, *error)
 
 
 class Form(Component[ComplexChildren, FormAttrs]):
@@ -483,12 +534,17 @@ class Form(Component[ComplexChildren, FormAttrs]):
         return form(*self.children, **self.attrs)
 
 
+def _get_texts(value: Any) -> set[str]:
+    """Get the texts of one value or of a list, to compare them with options."""
+    values = value if isinstance(value, list | tuple | set | frozenset) else [value]
+    return {str(item) for item in values if item is not None}
+
+
 def _create_options(options: list[OptionAttrs], value: Any) -> list[Option]:
     """Create options and select the ones with the current value, if there are any."""
     # The metadata are used for more fields, so the options must not be changed.
     result: list[dict[str, Any]] = [dict(option) for option in options]
-    values = value if isinstance(value, list | tuple | set | frozenset) else [value]
-    current = {str(item) for item in values if item is not None}
+    current = _get_texts(value)
 
     if any(str(option.get("value")) in current for option in result):
         for option in result:
@@ -508,8 +564,86 @@ def _get_value(attrs: Any, name: str) -> Any:
     return attrs.get(name)
 
 
-def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]:
-    """Create form fields from the given attributes.
+def _create_messages(errors: Mapping[str, str], keys: Container[str]) -> list[p]:
+    """Create the errors without a visible field, which nothing else points to."""
+    return [
+        # Without the name of the key, nobody would know what the message is about
+        p(
+            f"{name}: {text}" if name in keys else text,
+            role="alert",
+            classes=["form-error"],
+        )
+        for name, text in errors.items()
+    ]
+
+
+def _get_submitted(form: Any, name: str, field: FieldMeta, type_: Any) -> Any:
+    """Get what a person filled in, so that the field can show it again."""
+    if field.type in ("file", "password") and field.kind == "input":
+        return None  # Browsers do not fill in a file, and passwords stay secret
+    values = [value for value in form.getlist(name) if isinstance(value, str)]
+    attrs = dict(field.attrs or {})
+    if field.kind == "checkbox":
+        # Browsers send nothing for a checkbox that is not ticked
+        ticked = str(attrs.get("value", "on"))
+        no = ("", "false", "0", "off")
+        return bool(values) and (values[-1] == ticked or values[-1].lower() not in no)
+    if field.kind == "select" and (get_origin(type_) is list or attrs.get("multiple")):
+        return values
+    return SubmittedText(values[-1]) if values else None
+
+
+def _select_current(field: SelectField, value: Any) -> None:
+    """Select an empty option if no other one has the value.
+
+    Without it, browsers show and send the first option, although nobody chose it.
+    """
+    options = [child for child in field.children if isinstance(child, Option)]
+    current = _get_texts(value)
+    if any(str(item.attrs.get("value")) in current for item in options):
+        return
+    is_list = field.attrs.get("multiple") or str(field.attrs.get("size") or 1) != "1"
+    if is_list and value is None:
+        return
+    for item in options:
+        item.attrs["selected"] = False
+    if is_list:
+        return
+    for item in options:
+        if item.attrs.get("value") == "":
+            item.attrs["selected"] = True
+            return
+    # Without a text, the option needs a label to be valid HTML
+    field.children = (Option(value="", label=" ", selected=True), *field.children)
+
+
+@overload
+def create_fields(
+    attrs: Any,
+    spec: type[TAttrs],
+    *,
+    errors: Mapping[str, str] | None = None,
+    all_fields: bool | None = None,
+) -> tuple[ComplexChildren, ...]: ...
+
+
+@overload
+def create_fields(
+    *,
+    spec: type[TAttrs],
+    errors: Mapping[str, str] | None = None,
+    all_fields: bool | None = None,
+) -> tuple[ComplexChildren, ...]: ...
+
+
+def create_fields(
+    attrs: Any = None,
+    spec: Any = None,
+    *,
+    errors: Mapping[str, str] | None = None,
+    all_fields: bool | None = None,
+) -> tuple[ComplexChildren, ...]:
+    """Create form fields for the keys with :class:`FieldMeta`.
 
     Example:
 
@@ -526,19 +660,51 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
         form = Form(*fields)
 
     Args:
-        attrs (Any): The mapping or object to create form fields from. Values which
-            are missing or None have no field, all others do, even when empty.
+        attrs (Any): Without it, all fields are empty. For a mapping or an object, a
+            missing value or None has no field, see ``all_fields``. ``FormData`` shows
+            all fields as the person filled them in, except passwords and files.
+            A select without the value starts with an empty option.
         spec (type[TAttrs]): The specification of the attributes.
+        errors (Mapping[str, str]): Messages by the names of the fields, for example
+            ``ValidationError.errors``. Their fields are always there. Messages with
+            another key, such as ``"form"``, are above the first field.
+        all_fields (bool): For a mapping or an object, True shows a missing value or
+            None as an empty field, and False leaves it out without a warning.
 
     Returns:
         ComplexChild: list of form fields.
     """
+    if spec is None:
+        raise TypeError("create_fields() needs the class with the fields as 'spec'")
+    is_form = isinstance(attrs, Mapping) and hasattr(attrs, "getlist")
+    show_all = all_fields or attrs is None or is_form
+    keys = get_fields(spec)
     fields: list[ComplexChildren] = []
+    missing: list[str] = []
+    messages = {name: text for name, text in (errors or {}).items() if text}
 
-    metadata_list = get_spec_metadata(spec, FieldMeta)  # type: ignore[arg-type]
-    for name, metadata in metadata_list.items():
-        value = _get_value(attrs, name)
-        if value is not None:
-            fields.append(metadata.format(name, value))
+    for name, metadata in get_spec_metadata(spec, FieldMeta).items():
+        type_ = keys[name].type
+        value = (
+            _get_submitted(attrs, name, metadata, type_)
+            if is_form
+            else _get_value(attrs, name)
+        )
+        if value is None and not show_all and name not in messages:
+            missing.append(name)
+            continue
 
-    return tuple(fields)
+        field = metadata.format(name, value)
+        if isinstance(field, SelectField):
+            _select_current(field, value)
+        elif type_ in (float, Decimal) and (value is None or is_form):
+            if isinstance(field, InputField) and metadata.type in ("number", "range"):
+                field.attrs.setdefault("step", "any")
+        if isinstance(field, FormField) and metadata.type != "hidden":
+            if error := messages.pop(name, None):
+                field.attrs["error"] = error
+        fields.append(field)
+
+    if all_fields is None:
+        check_missing_fields(missing, spec)
+    return (*_create_messages(messages, keys), *fields)
