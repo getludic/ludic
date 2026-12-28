@@ -155,6 +155,11 @@ TWO = "red; top: 0"
         (lambda: style({("p", "b {"): {"color": "red"}}), "'b {' is not one value"),
         (lambda: style(t"p {{ color: {TWO} }}"), "is not one value"),
         (lambda: style(t"{'a: b'}"), "mark CSS that you wrote as Safe"),
+        (lambda: a("a", href="javascript:go()"), "a: The address 'javascript:go()'"),
+        (lambda: a("a", attrs={"href": t"javascript:go({1})"}), "event such as on_"),
+        (lambda: anydiv(attrs={":href": t"{'javascript:go()'}"}), "would run a script"),
+        (lambda: anydiv(x_bind={"href": "javascript:go()"}), "would run a script"),
+        (lambda: button(hx_confirm=t"{'js:go()'}"), "runs 'hx-confirm' that starts"),
     ],
 )
 def test_warnings(create: Callable[[], Any], message: str) -> None:
@@ -209,6 +214,11 @@ def test_warnings(create: Callable[[], Any], message: str) -> None:
         lambda: style({".md\\:a": {"color": "red"}, "@media (1px<width)": {}}),
         lambda: style(lambda theme: {"p": {"color": "red"}}, theme=LightTheme()),
         lambda: iframe(srcdoc=t"<b>{TWO}</b>"),
+        lambda: a("a", href="javascript:void(0)", title="javascript:go()"),
+        lambda: a("a", href=JavaScript("javascript:go()")),
+        lambda: anydiv(href=t"/a/{1}", data=None, src=None),
+        lambda: button(hx_confirm=t"js:ask({'a'})", hx_get=t"/{'js:a'}"),
+        lambda: anydiv(attrs={":href": t"{'/a'}", "x-bind:src": t"'/{'a'}'"}),
         lambda: style.load(),
     ],
 )

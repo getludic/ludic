@@ -98,6 +98,12 @@ def test_parse_list_form_data() -> None:
     ]
 
 
+def test_parse_list_with_unknown_identifier() -> None:
+    data = FormData({"sample_str:is_admin:1": "test"})
+    with pytest.raises(ValidationError, match="Unknown identifier"):
+        ListParser[Example](data).parse()
+
+
 def test_parse_list_invalid_form_data() -> None:
     data = FormData(
         {

@@ -1,4 +1,4 @@
-r"""Values in JavaScript, JSON and CSS, where escaping for HTML does not help.
+r"""Values in JavaScript, JSON, CSS and addresses, where escaping does not help.
 
 Browsers decode the HTML entities of an attribute before they run the code in it, and in
 ``script`` and ``style`` they do not decode them at all. So a value is not escaped for
@@ -38,7 +38,7 @@ from typing import Any, ClassVar, Final, Literal
 
 from .utils import has_only_repr
 
-type Language = Literal["js", "json", "css", "html"]
+type Language = Literal["js", "json", "css", "html", "htmx"]
 type Report = Callable[[str], None] | None
 
 # The directives of Alpine.js with a text or with nothing. Unknown ones are code,
@@ -54,6 +54,10 @@ _LANGUAGES: Final[Mapping[Language, re.Pattern[str]]] = {
     "css": re.compile(r"style$"),
     "html": re.compile(r"srcdoc$"),
     "json": re.compile(r"(data-)?hx-(vals|headers)(:|$)"),
+    # A text, which htmx 4 runs if it starts with "js:"
+    "htmx": re.compile(
+        r"(data-)?hx-(confirm|action|get|post|put|patch|delete|query)(:|$)"
+    ),
     "js": re.compile(
         r"on-?[a-z]{3,}$"  # Events, but not "once" or "only"
         r"|(data-)?hx-(on([:-]|$)|(vars|request|config)(:|$))"
@@ -583,9 +587,18 @@ class JSFormatter:
                 "is left out. Write code there yourself, or mark it as JavaScript(...)."
             )
 
+    def _format_url(self, text: str, key: str) -> str:
+        """Keep a value from being an address with a script, as in ``:href``."""
+        name = self.name.removeprefix("x-bind").removeprefix(":").partition(".")[0]
+        if name in URL_ATTRS or self.name == "x-bind" and key in URL_ATTRS:
+            return format_url(None, text, self.report, is_html=False)
+        return text
+
     def _format_text(self, part: Interpolation[Any]) -> str:
         """Format a value inside of a text."""
         text = _get_text(part)
+        if self.name and self.end.endswith(("'", '"', "`")):
+            text = self._format_url(text, _get_key(_JS_TEXT_KEY_RE, self.end))
         if self.name in ("x-data", "x-bind"):
             key = _get_key(_JS_TEXT_KEY_RE, self.end)
             if self._is_run_as_code(key):
@@ -611,6 +624,8 @@ class JSFormatter:
         elif self.report:
             report_js_value(value, self.report)
         value = self._adapt(value)
+        if self.name and isinstance(value, str | Template) and not is_javascript(value):
+            value = self._format_url(_to_text(value), _get_key(_JS_KEY_RE, self.end))
         text = text or format_js_data(value, self._quote, self.is_json)
         if self.report and text[0] == '"':
             report_js_place(self.end, after, self.report)
@@ -1104,3 +1119,68 @@ def escape_html(text: str) -> str:
     everything that can have a meaning is written as an entity.
     """
     return _HTML_CHARS_RE.sub(lambda match: f"&#{ord(match[0])};", text)
+
+
+# Addresses
+
+# Attributes with an address that the browser opens
+URL_ATTRS: Final = frozenset(
+    {"href", "src", "action", "formaction", "data", "xlink:href"}
+)
+# Browsers ignore spaces and control characters before it and line breaks inside of it.
+# For links and buttons with "hx-boost", htmx 4 runs "js:" too.
+_SCRIPT_URL_RE: Final = re.compile(
+    r"[\x00-\x20]*(?:js:|" + r"[\t\n\r]*".join("javascript:") + ")", re.IGNORECASE
+)
+# Every address that ``is_script_url`` can refuse starts with one of these. Nearly all
+# others do not, and looking at one character is much faster.
+SCRIPT_URL_START: Final = frozenset("jJ") | frozenset(map(chr, range(0x21)))
+# These do nothing. People write them for links that have an event.
+_EMPTY_SCRIPT_RE: Final = re.compile(r"javascript:(void(\(0\)| 0))?;?")
+_HTMX_SCRIPT_RE: Final = re.compile(r"[\x00-\x20]*(js|javascript):", re.IGNORECASE)
+_URL_START_RE: Final = re.compile(
+    rf"(?:{'|'.join(sorted(URL_ATTRS))})\s*=\s*[\"']?\s*\Z", re.IGNORECASE
+)
+
+
+def starts_url(html: str) -> bool:
+    """Check if an address starts at the end of HTML that the developer wrote."""
+    return bool(_URL_START_RE.search(html))
+
+
+def is_script_url(text: str) -> bool:
+    """Check if browsers run the address as a script instead of opening it."""
+    return bool(_SCRIPT_URL_RE.match(text)) and not _EMPTY_SCRIPT_RE.fullmatch(text)
+
+
+def runs_in_htmx(text: str) -> bool:
+    """Check if htmx 4 runs the text of an attribute, such as ``hx-confirm``."""
+    return bool(_HTMX_SCRIPT_RE.match(text))
+
+
+def format_url(
+    value: Any, text: str, report: Report = None, is_html: bool = True
+) -> str:
+    """Make sure that an address does not run a script.
+
+    An address with ``javascript:`` gets a scheme that browsers do not know, unless it
+    is marked as ``JavaScript``.
+
+    Args:
+        value: The value of the attribute.
+        text: The value formatted to a text, which can be escaped for HTML.
+        report: Called with a message if the address is changed.
+        is_html: Whether the text can have entities, which browsers decode.
+    """
+    # A plain text cannot have them, only one marked as safe.
+    plain = text if type(value) is str or not is_html else unescape(text)
+    if is_javascript(value) or not is_script_url(plain):
+        return text
+    if report:
+        short = plain if len(plain) <= 60 else f"{plain[:60]}..."
+        report(
+            f"The address {short!r} would run a script, so it does nothing. Use an "
+            "event such as on_click, or mark an address that you wrote as "
+            "JavaScript(...)."
+        )
+    return f"unsafe:{text}"

@@ -504,6 +504,8 @@ class ListParser(BaseParser[TAttrs]):
                 )
             if key not in self.parsers:
                 continue
+            if id_name not in self.parsers and not id_name.startswith("_"):
+                raise ValidationError(f"Unknown identifier {id_name!r}.")
 
             try:
                 result.setdefault(

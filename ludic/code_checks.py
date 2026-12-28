@@ -1,4 +1,4 @@
-"""Warnings about values in JavaScript and CSS, turned on by ``check_attributes``.
+"""Warnings about values in JavaScript, CSS and addresses, by ``check_attributes``.
 
 Ludic writes a value there so that it stays a value, see :mod:`ludic.contexts`. That
 changes code which was put together from texts on purpose, and browsers say nothing or
@@ -17,15 +17,17 @@ from . import html
 from .base import BaseElement
 from .checks import CodeWarning, _get_caller, _get_html_name
 from .contexts import (
+    URL_ATTRS,
     format_css,
     format_css_name,
     format_css_value,
+    format_url,
     get_language,
     is_escaped,
     is_javascript,
     read_template,
 )
-from .format import ElementHTML, format_code, to_css_property
+from .format import ElementHTML, format_attr_value, format_code, to_css_property
 from .page_checks import _find_place, warn_at
 from .style_checks import CONDITIONS, get_text_message
 from .styles.collect import CollectedStyles
@@ -75,7 +77,7 @@ def _check_js(name: str, value: Any, report: Report) -> None:
         report(message)
 
 
-def _check_srcdoc(value: Template, report: Report) -> None:
+def _check_srcdoc(_: str, value: Template, report: Report) -> None:
     parts = [part for _, part in read_template(value, is_javascript) if part]
     if any(isinstance(part.value, ElementHTML) for part in parts):
         report(
@@ -84,7 +86,19 @@ def _check_srcdoc(value: Template, report: Report) -> None:
         )
 
 
+def _check_htmx(name: str, value: Template, report: Report) -> None:
+    if format_attr_value(name, value).startswith("unsafe:"):
+        report(
+            f"htmx 4 runs {name!r} that starts with js: as code, so a value there gets "
+            "another start. Write js: before the value yourself, or mark code that you "
+            "wrote as JavaScript(...)."
+        )
+
+
 def _check_attr(name: str, value: Any, report: Report) -> None:
+    if name.lower() in URL_ATTRS:
+        format_url(value, format_attr_value(name, value), report)
+        return
     language, name = get_language(name), name.lower()
     if language == "css" and isinstance(value, Mapping):
         # A rule has no effect there, which is a ``StyleWarning``
@@ -98,10 +112,11 @@ def _check_attr(name: str, value: Any, report: Report) -> None:
     elif name in ("hx-on", "data-hx-on") and isinstance(value, Mapping):
         for item in value.values():
             _check_attr("hx-on:", item, report)
+    elif language in ("html", "htmx") and isinstance(value, Template):
+        check = _check_htmx if language == "htmx" else _check_srcdoc
+        check(name, value, report)
     elif language in ("js", "json") and not isinstance(value, str | bool | None):
         _check_js(name, value, report)
-    elif language == "html" and isinstance(value, Template):
-        _check_srcdoc(value, report)
 
 
 def check_styles(
@@ -182,8 +197,7 @@ def check_code(
 
     try:
         for name, value in _get_attrs(attrs):
-            if type(value) is not str:
-                _check_attr(name, value, report)
+            _check_attr(name, value, report)
         if isinstance(element, html.script):
             _check_script(element, children, report)
         elif isinstance(element, html.style):
