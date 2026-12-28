@@ -71,7 +71,9 @@ Card("x", heading="x", **mapping)
 # One error for each mapping
 input(**strings)  # "**dict[str, str]"; declare it as "InputAttrs", or as "GlobalAttrs" if all its attributes are global
 div(*words, **mapping)  # "**Mapping[str, str]"; declare it as "GlobalAttrs"
-input(**({"aria_invalid": "true"} if words else {}))  # "**dict[str, str]"; declare it as "InputAttrs", or as "GlobalAttrs" if all its attributes are global
+input(**({"aria_invalid": "true"} if words else {}))  # "**dict[str, str]"; declare it as "InputAttrs", or as "GlobalAttrs" if all its attributes are global, or leave an attribute out with None: aria_invalid="true" if ... else None
+div(**(words and {"hx-x": "a", "title": "a b"} or {}))  # "**dict[str, str]"; declare it as "GlobalAttrs", or leave an attribute out with None: title=... if ... else None
+Item(**({"id": "x"} if words else {}))  # "**dict[str, str]"; declare it as "ItemAttrs"
 Card(**integers)  # "**dict[str, int]"; declare it as "CardAttrs"
 Pair("a", "b", **strings)  # "**dict[str, str]"; declare it as "InputAttrs", or as "GlobalAttrs" if all its attributes are global
 Item(**strings)  # "**dict[str, str]"; declare it as "ItemAttrs"
@@ -83,7 +85,7 @@ input(
 )
 
 # The rest of the call is still checked
-div(id=1, **strings)  # "int"; expected "str | Template" && "**dict[str, str]"; declare it as "GlobalAttrs"
+div(id=1, **strings)  # "int"; expected "str | Template | None" && "**dict[str, str]"; declare it as "GlobalAttrs"
 div(style={"color": "red"}, **strings, **integers)  # "**dict[str, str]"; declare it as "GlobalAttrs" && "**dict[str, int]"; declare it as "GlobalAttrs"
 # The type of the theme is a type variable, so mypy reports it itself
 style({}, **strings)  # "**dict[str, str]"; expected "Theme | None" && "**dict[str, str]"; declare it as "StyleAttrs"

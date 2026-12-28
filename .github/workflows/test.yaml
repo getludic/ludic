@@ -4,9 +4,9 @@ name: Test
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "release/**" ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, "release/**" ]
 
 jobs:
 
@@ -58,6 +58,6 @@ jobs:
         pytest --cov --cov-report xml:coverage.xml
 
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v7.1.1
+      uses: codecov/codecov-action@v7.2.0
       with:
         token: ${{ secrets.CODECOV_TOKEN }}

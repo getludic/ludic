@@ -53,6 +53,8 @@ Link("here")
 # error: Missing named argument "to" for "Link"
 ```
 
+An attribute set to `None` is left out, so you can write `a("Home", href="/", aria_current="page" if active else None)`. So is a child of an element, as in `div(name, p(error) if error else None)`.
+
 This is not a full HTML validator. Elements such as `p` and `div` accept any children, so mypy does not report a `div` inside a `p`.
 
 ## Try It
@@ -154,7 +156,7 @@ During development, Ludic also warns when your code runs with an attribute that 
 app.py:12: UnknownAttributeWarning: Badge got an unknown attribute 'sicne'. Did you mean 'since'?
 ```
 
-It also checks whole pages, but not fragments for htmx: an `AccessibilityWarning` reports a form field without a label and a page without `lang`, because people who use a screen reader need them. A `ChildWarning` reports a child that is in the page as something else than you expect, such as a function that is not called or an element in an f-string.
+It also checks whole pages, but not fragments for htmx: an `AccessibilityWarning` reports a form field without a label and a page without `lang`, because people who use a screen reader need them. A `ChildWarning` reports a child that is in the page as something else than you expect, such as a function that is not called or an element in an f-string. An `InputValueWarning` reports a value that browsers do not show in an `input`, such as a `datetime` with a time zone in `datetime-local`. A `MissingFieldWarning` reports that `create_fields` left out a field because its value is missing or `None`, and a `FormEncodingWarning` that a form without `enctype` sent only the name of a file.
 
 `LudicApp(debug=True)` turns it on. It is also on in pytest, where a missing `lang` is reported only for a page with a title of its own. Elsewhere, for example in FastAPI and Django, use the development mode of Python, `python -X dev` or `PYTHONDEVMODE=1`, or call `ludic.checks.check_attributes()`. In production it is off and costs nothing. It is not a replacement for mypy: `div(foo="x")` can be valid, so in HTML elements it finds only names with one wrong letter, unknown `aria_*` names and names from other libraries, and it does not check data unpacked with `**`. To make your tests fail, add `"error::ludic.checks.LudicWarning"` to `filterwarnings` of pytest. To turn the warnings off there, add `"ignore::ludic.checks.LudicWarning"`.
 
@@ -199,6 +201,8 @@ def index(request: HttpRequest) -> LudicResponse:
 - **[htmx](https://getludic.dev/docs/htmx)**: typed `hx_*` attributes on every element and typed response headers. The [examples](https://getludic.dev/examples/) reimplement patterns from htmx.org, such as click to edit, infinite scroll and bulk update.
 - **[Strict components](https://getludic.dev/docs/components#strict-components)**: declare the exact types and order of the children, for example a table that needs a head and a body.
 - **[Escaping](https://getludic.dev/docs/components#using-t-strings)**: text is escaped by default. Mark trusted markup explicitly with `Safe` from `ludic.types`.
+- **Handlers**: in Starlette and FastAPI, a handler returns an element, a t-string or a list of elements, also with a status, as in `return [li("Pen")], 201`. The return type can be a union, such as `Form | RedirectResponse`.
+- **Addresses of handlers**: `request.url_path_for(users.detail, name="Who?")` returns `/users/Who%3F`. Path parameters are quoted, so a value always stays in its part of the path. Do not quote it yourself. A parameter can have slashes only if the route allows them, as in `/files/{name:path}`.
 - **[Styles](https://getludic.dev/docs/styles) and [themes](https://getludic.dev/docs/themes)**: components can declare their own CSS with typed properties and read colors, fonts and sizes from a theme.
 - **[Catalog](https://getludic.dev/catalog/)**: optional ready-made components for pages, forms, tables, navigation and typography, and responsive layouts based on the book [Every Layout](https://every-layout.dev/).
 - **[Web components](https://getludic.dev/docs/components#custom-html-elements)**: describe a custom element with a typed class, or [generate the classes](https://getludic.dev/docs/components#generating-classes-from-a-manifest) from a Custom Elements Manifest (experimental).

@@ -1,7 +1,7 @@
 """Warnings about unknown attributes during development, see ``check_attributes``.
 
 It also turns on the checks of whole pages in ``ludic.page_checks`` and of children in
-``ludic.child_checks``.
+``ludic.child_checks``, and of the values of inputs in ``ludic.value_checks``.
 
 It replaces the method that every element calls when it is created, so it costs nothing
 when it is off.
@@ -59,6 +59,42 @@ class UnknownAttributeWarning(LudicWarning):
 
 class AccessibilityWarning(LudicWarning):
     """A page does not work for people who use a screen reader."""
+
+
+class InputValueWarning(LudicWarning):
+    """Browsers do not accept the value of an ``input``, so they do not show it."""
+
+
+class MissingFieldWarning(LudicWarning):
+    """A form created from data has no field for a value that is missing."""
+
+
+class FormEncodingWarning(LudicWarning):
+    """A form sends only the name of a file, because it has no ``enctype``."""
+
+
+class SubmittedText(str):
+    """A text from a form. A wrong one is a mistake of a person, not of the code."""
+
+    __slots__ = ()
+
+
+def warn_caller(message: str, category: type[LudicWarning]) -> None:
+    """Warn at the line outside of Ludic that runs now, if the checks are on."""
+    if BaseElement._init_element is _init_element:
+        return
+    frame: FrameType | None = sys._getframe(1)
+    while frame and frame.f_globals.get("__name__", "").startswith("ludic."):
+        frame = frame.f_back
+    if frame:
+        warnings.warn_explicit(
+            message,
+            category,
+            frame.f_code.co_filename,
+            frame.f_lineno,
+            frame.f_globals.get("__name__"),
+            frame.f_globals.setdefault("__warningregistry__", {}),
+        )
 
 
 def _get_specs(cls: Any, args: tuple[Any, ...] = ()) -> Iterator[Any]:
@@ -171,7 +207,9 @@ def _get_message(cls: type[BaseElement], key: str) -> str | None:
         return None
     name = _get_html_name(key)
     names = {_get_html_name(item): item for item in sorted(known, reverse=True)}
-    if not name or name in {*names, *_VALID_NAMES} or name.startswith(_FREE_PREFIXES):
+    if not name.strip("_") or name in {*names, *_VALID_NAMES}:  # hyperscript has "_"
+        return None
+    if name.startswith(_FREE_PREFIXES):
         return None
     if name.startswith("aria-"):
         return _get_aria_message(cls, key, name)
@@ -237,6 +275,10 @@ def _init_checked(
         _check(self, attrs, sys._getframe(1))
     remember_place(self, sys._getframe(1))
     _init_element(self, children, attrs)
+    if self.html_name == "input":
+        from .value_checks import check_value
+
+        check_value(self, attrs, sys._getframe(1))
     if self.children and not self._is_component:
         check_children(self, sys._getframe(1))
 
@@ -269,10 +311,22 @@ def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> 
 def check_attributes(enabled: bool = True) -> None:
     """Warn about unknown attributes of elements and components during development.
 
+    That is an ``UnknownAttributeWarning``. All warnings inherit from ``LudicWarning``.
+
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
     reports a form field without a name for screen readers and a page without ``lang``.
     A ``ChildWarning`` reports a child that is in the page as something else than
-    expected, for example a dictionary or a function that is not called.
+    expected, for example a dictionary or a function that is not called. An
+    ``InputValueWarning`` reports a value that browsers do not show, for example a
+    ``datetime`` with a time zone in ``input(type="datetime-local")``. A
+    ``MissingFieldWarning`` reports that ``create_fields`` left out a field, and a
+    ``FormEncodingWarning`` that a form sent only the name of a file. A
+    ``PathValueWarning`` reports ``None`` or a query in a parameter of
+    ``url_path_for``.
+
+    About handlers, an ``UnfilledParameterWarning`` reports a query parameter that the
+    handler does not get, and a ``PathParameterWarning`` a parameter of the path that
+    is a text, although the handler declares another type.
 
     ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
     dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the

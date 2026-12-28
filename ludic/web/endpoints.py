@@ -11,6 +11,7 @@ from ludic.components import Component
 from ludic.types import AnyChildren, NoChildren, TAttrs
 from ludic.utils import get_element_generic_args
 
+from .addresses import select_params
 from .requests import Request
 from .responses import prepare_response
 
@@ -102,10 +103,10 @@ class Endpoint(Component[NoChildren, TAttrs]):
                 and self_generic_args
                 and endpoint_generic_args[-1] is self_generic_args[-1]
             ):
-                path_params = {
-                    key: value
-                    for key, value in {**self.attrs, **path_params}.items()
-                    if key in endpoint.route.param_convertors
-                }
+                path_params = select_params(
+                    self.request.scope["router"].routes,
+                    endpoint,
+                    {**self.attrs, **path_params},
+                )
 
         return self.request.url_for(endpoint, **path_params)

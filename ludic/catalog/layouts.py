@@ -1,6 +1,6 @@
 from typing import Unpack, override
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Block, ComponentStrict, Inline
 from ludic.html import div, style
 from ludic.types import AnyChildren
@@ -90,8 +90,9 @@ class Box(Block):
                 "border-radius": theme.rounding.more,
                 "background-color": theme.colors.light,
             },
-            # Buttons have their own background, so they keep their own color
-            ".box:not(.transparent) :where(:not(.btn))": {
+            # Buttons have their own background, so they keep their own color. Errors in
+            # forms are readable here too.
+            ".box:not(.transparent) :where(:not(.btn, .form-error))": {
                 "color": "inherit",
             },
             ".box.invert": {
@@ -238,7 +239,7 @@ class WithSidebar(ComponentStrict[AnyChildren, AnyChildren, GlobalAttrs]):
     def __init__(
         self,
         *children: *tuple[AnyChildren, AnyChildren],
-        **attrs: Unpack[GlobalAttrsOf[AttrText]],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 

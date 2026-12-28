@@ -48,8 +48,10 @@ def _get_attrs(cls: type[BaseElement]) -> tuple[Any, dict[str, Any]]:
 
 
 def _accepts_tstring(hint: Any) -> bool:
-    return isinstance(hint, TypeVar) or any(
-        isinstance(arg, TypeVar) for arg in get_args(hint)
+    # The other type variable, ``N``, is for ``None``.
+    return any(
+        isinstance(arg, TypeVar) and arg.__name__ == "T"
+        for arg in (hint, *get_args(hint))
     )
 
 

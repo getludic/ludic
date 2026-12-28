@@ -267,7 +267,7 @@ def test_choice_field() -> None:
         name="yes_no",
         label="Test",
     ).to_html() == (
-        '<div role="group" aria-labelledby="yes_no-label" class="form-field">'
+        '<div role="radiogroup" aria-labelledby="yes_no-label" class="form-field">'
             '<p id="yes_no-label" class="form-label">Test</p>'
             '<div class="choice-field">'
                 '<input '
@@ -286,7 +286,7 @@ def test_choice_field() -> None:
 def test_choice_field_label_id() -> None:
     html = ChoiceField(choices=[("a", "A")], name="x", id="y", label="L").to_html()
     assert html.startswith(
-        '<div id="y" role="group" aria-labelledby="y-label" class="form-field">'
+        '<div id="y" role="radiogroup" aria-labelledby="y-label" class="form-field">'
         '<p id="y-label" class="form-label">L</p>'
     )
     # Without a name, there is nothing to make the id from

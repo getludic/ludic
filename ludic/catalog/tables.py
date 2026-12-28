@@ -3,9 +3,9 @@
 from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar, Unpack, cast, override
+from typing import Any, Literal, Never, TypeVar, Unpack, cast, override
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs, _OrNone
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.html import div, style, table, tbody, td, th, thead, tr
@@ -18,7 +18,7 @@ from ludic.types import (
 )
 from ludic.utils import get_spec_metadata
 
-from .forms import FieldMeta
+from .forms import FieldMeta, SelectField, select_current
 from .utils import attr_to_camel
 
 
@@ -43,7 +43,7 @@ class ColumnMeta:
     identifier: bool = False
     label: str | None = None
     kind: Literal["text"] | FieldMeta = "text"
-    parser: Callable[[Any], PrimitiveChildren] | None = None
+    parser: Callable[[Any], Any] | None = None
 
     def format(self, key: str, value: Any) -> Any:
         if isinstance(self.kind, FieldMeta):
@@ -57,12 +57,12 @@ class ColumnMeta:
             return kind.format(key, value)
         return value
 
-    def parse(self, value: Any) -> PrimitiveChildren:
+    def parse(self, value: Any) -> Any:
         if isinstance(self.kind, FieldMeta) and (self.kind.parser or not self.parser):
             return self.kind(value)
         return value if self.parser is None else self.parser(value)
 
-    def __call__(self, value: Any) -> PrimitiveChildren:
+    def __call__(self, value: Any) -> Any:
         return self.parse(value)
 
 
@@ -70,7 +70,9 @@ class TableRow(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -95,7 +97,9 @@ class TableHead(Component[AnyChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``tr`` element."""
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -119,9 +123,13 @@ THead = TypeVar("THead", bound=BaseElement, default=TableHead)
 TRow = TypeVar("TRow", bound=BaseElement, default=TableRow)
 
 
-class TableAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
-    head_attrs: GlobalAttrs
-    body_attrs: GlobalAttrs
+class _TableAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
+    head_attrs: _OrNone[GlobalAttrs, N]
+    body_attrs: _OrNone[GlobalAttrs, N]
+
+
+class TableAttrsOf[T: AttrText](_TableAttrs[T, Never], total=False):
+    pass
 
 
 class TableAttrs(TableAttrsOf[str], total=False):
@@ -184,7 +192,7 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
     def __init__(
         self,
         *children: *tuple[THead, *tuple[TRow, ...]],
-        **attrs: Unpack[TableAttrsOf[AttrText]],
+        **attrs: Unpack[_TableAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -212,8 +220,8 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
     def render(self) -> div:
         return div(
             table(
-                thead(self.children[0], **self.attrs.get("head_attrs", {})),
-                tbody(*self.children[1:], **self.attrs.get("body_attrs", {})),
+                thead(self.children[0], **(self.attrs.get("head_attrs") or {})),
+                tbody(*self.children[1:], **(self.attrs.get("body_attrs") or {})),
                 **self.attrs_for(table),
             ),
         )
@@ -243,7 +251,9 @@ def create_rows(
         attrs_list (list[TAttrs]): The list of attributes to create table rows from.
         spec (type[TAttrs]): The specification of the attributes.
 
-    A key which is missing in a row has an empty cell.
+    A key which is missing in a row has an empty cell. A select in a row without
+    a value starts with an empty option, and a value that is not offered is added, so
+    saving the table does not change the row.
 
     Returns:
         tuple[TableHead, *tuple[TableRow, ...]]: list of table rows including header.
@@ -271,7 +281,10 @@ def create_rows(
             if key in attrs:
                 has_values = True
                 name = f"{key}:{id_col_name}:{attrs.get(id_col_name, str(idx))}"
-                cells.append(meta.format(name, attrs[key]))
+                cell = meta.format(name, attrs[key])
+                if isinstance(cell, SelectField):
+                    select_current(cell, attrs[key])
+                cells.append(cell)
             else:
                 cells.append("")
 

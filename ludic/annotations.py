@@ -1,11 +1,14 @@
 """Reads what the annotations of a ``TypedDict`` say about its keys."""
 
 from collections.abc import Callable, Mapping
-from functools import lru_cache
+from functools import lru_cache, reduce
+from operator import or_
 from types import MappingProxyType, NoneType, UnionType
 from typing import (
     Annotated,
     Any,
+    Final,
+    Literal,
     NamedTuple,
     NotRequired,
     ReadOnly,
@@ -15,6 +18,14 @@ from typing import (
     get_origin,
     get_type_hints,
 )
+
+TRUE_TEXTS: Final = ("true", "1", "on", "yes", "y", "t")
+FALSE_TEXTS: Final = ("false", "0", "off", "no", "n", "f")
+
+
+def is_true(text: str) -> bool:
+    """Read a text from a form as a ``bool``. An empty one is ``False``."""
+    return text.strip().lower() not in ("", *FALSE_TEXTS)
 
 
 class Field(NamedTuple):
@@ -40,12 +51,20 @@ class Field(NamedTuple):
         return self.is_optional or self.is_not_required
 
 
+def _is_never(annotation: Any) -> bool:
+    """Check if it is ``N`` of a class in ``ludic.attrs``.
+
+    The attributes of a component have ``Never`` there. Only elements have ``None``.
+    """
+    return getattr(annotation, "__bound__", None) == Literal[None]
+
+
 def read_field(annotation: Any) -> Field:
     """Get the type and the metadata, in any order of the qualifiers around them."""
     metadata: tuple[Any, ...] = ()
     is_not_required = False
     while True:
-        origin = get_origin(annotation)
+        origin: Any = get_origin(annotation)
         if origin is Annotated:
             metadata = (*annotation.__metadata__, *metadata)
             annotation = annotation.__origin__
@@ -54,6 +73,9 @@ def read_field(annotation: Any) -> Field:
             (annotation,) = get_args(annotation)
         elif isinstance(annotation, TypeAliasType):
             annotation = annotation.__value__
+        elif origin is UnionType and any(map(_is_never, get_args(annotation))):
+            types = [arg for arg in get_args(annotation) if not _is_never(arg)]
+            annotation = reduce(or_, types)
         else:
             break
 
@@ -64,6 +86,27 @@ def read_field(annotation: Any) -> Field:
             metadata = (*field.metadata, *metadata)
             return Field(field.type, metadata, True, is_not_required)
     return Field(annotation, metadata, False, is_not_required)
+
+
+def get_form_meta(field: Field) -> Any:
+    """Get the ``FieldMeta`` of a field, also from its ``ColumnMeta``, or ``None``.
+
+    The catalog is optional, so it is found by a mark and not by its class.
+    """
+    for item in field.metadata:
+        for meta in (item, getattr(item, "kind", None)):
+            if getattr(type(meta), "_is_ludic_field", None) is True:
+                return meta
+    return None
+
+
+def get_options(field: Field) -> list[str]:
+    """Get the values of the options if the field is a select."""
+    meta = get_form_meta(field)
+    if meta is None or meta.kind != "select":
+        return []
+    options = dict(meta.attrs or {}).get("options") or []
+    return [str(option.get("value")) for option in options]
 
 
 @lru_cache

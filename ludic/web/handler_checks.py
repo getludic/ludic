@@ -1,6 +1,7 @@
 """Warnings about handlers of requests, turned on by ``ludic.checks``."""
 
 import inspect
+import re
 import warnings
 from collections.abc import Callable, Container, Mapping
 from datetime import date, datetime, time
@@ -11,7 +12,7 @@ from uuid import UUID
 
 from starlette.convertors import Convertor, PathConvertor, StringConvertor
 
-from ludic.checks import LudicWarning
+from ludic.checks import LudicWarning, warn_caller
 
 
 class UnfilledParameterWarning(LudicWarning):
@@ -22,6 +23,11 @@ class PathParameterWarning(LudicWarning):
     """A handler declares a type, but it gets a text from the path."""
 
 
+class PathValueWarning(LudicWarning):
+    """A parameter of a path is probably a mistake: it is ``None`` or has a query."""
+
+
+_QUERY: Final = re.compile(r"\?[\w.\[\]-]+=")
 # What to write in the path. The other types have to be converted in the handler.
 _PATH_TYPES: Final = {int: "int", float: "float", UUID: "uuid"}
 _OTHER_TYPES: Final = (bool, Decimal, date, datetime, time)
@@ -110,3 +116,23 @@ def check_query(
             f"{result}. Write {name}: str | None = None and convert the text.",
             UnfilledParameterWarning,
         )
+
+
+def check_path_params(params: Mapping[str, Any]) -> None:
+    """Warn about ``None`` and about a query, which belongs after the address."""
+    for name, value in params.items():
+        if value is None:
+            message = (
+                f"The address has {name}=None, so its path has the text 'None'. Is it "
+                "an object that is not saved yet?"
+            )
+        elif isinstance(value, str) and (match := _QUERY.search(value)):
+            path, query = value[: match.start()], value[match.start() :]
+            message = (
+                f"The address has {name}={value!r}, where the '?' is quoted, because "
+                f"it is a part of the path. If {query!r} is a query, add it after the "
+                f'address: f"{{request.url_path_for(..., {name}={path!r})}}{query}".'
+            )
+        else:
+            continue
+        warn_caller(message, PathValueWarning)

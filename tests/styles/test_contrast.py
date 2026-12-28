@@ -157,6 +157,7 @@ def get_content() -> list[AnyChildren]:
         TableOfContents(H2("Title", id="title"), label="Title"),
         Form(
             InputField(label="Label", value="Text", placeholder="Placeholder"),
+            InputField(label="Label", error="Text"),
             TextAreaField("Text", label="Label", placeholder="Placeholder"),
             SelectField(Option("Text", value="1"), label="Label"),
             ChoiceField(label="Label", name="x", choices=[("1", "Text")]),

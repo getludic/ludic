@@ -12,7 +12,12 @@ from mypy.nodes import (
     ARG_STAR2,
     Argument,
     CallExpr,
+    ConditionalExpr,
+    DictExpr,
+    Expression,
     FuncDef,
+    OpExpr,
+    StrExpr,
     TypeInfo,
     Var,
 )
@@ -35,6 +40,7 @@ from mypy.types import (
     get_proper_type,
     has_type_vars,
 )
+from mypy.types_utils import remove_optional
 from mypy.typevars import fill_typevars
 
 T = TypeVar("T")
@@ -121,6 +127,42 @@ def _get_mapping_value_type(type_: Type) -> Type | None:
     return None
 
 
+def _get_written_dicts(expr: Expression) -> list[DictExpr]:
+    """Get the dictionaries written in a call, also with ``if`` or ``and``."""
+    if isinstance(expr, DictExpr):
+        return [expr]
+    if isinstance(expr, ConditionalExpr):
+        branches = [expr.if_expr, expr.else_expr]
+    elif isinstance(expr, OpExpr) and expr.op in ("and", "or"):
+        branches = [expr.left, expr.right]
+    else:
+        return []
+    return [found for branch in branches for found in _get_written_dicts(branch)]
+
+
+def _without_none(signature: CallableType, call: CallExpr) -> CallableType:
+    """Do not expect ``None`` where a dictionary with known keys is written.
+
+    For ``CSSProperties | None``, mypy only says that ``dict[str, str]`` is wrong. For
+    ``CSSProperties``, it says which key.
+    """
+    attrs = get_proper_type(signature.arg_types[-1])
+    assert isinstance(attrs, TypedDictType)
+    changed: dict[str, Type] = {}
+    for name, arg in zip(call.arg_names, call.args, strict=True):
+        if name in attrs.items and isinstance(arg, DictExpr):
+            expected = get_proper_type(attrs.items[name])
+            if isinstance(expected, UnionType):
+                rest = get_proper_type(remove_optional(expected))
+                if isinstance(rest, TypedDictType):
+                    changed[name] = rest
+    if not changed:
+        return signature
+    items = [changed.get(name, type_) for name, type_ in attrs.items.items()]
+    arg_types = [*signature.arg_types[:-1], attrs.copy_modified(item_types=items)]
+    return signature.copy_modified(arg_types=arg_types)
+
+
 class LudicPlugin(Plugin):
     def get_base_class_hook(self, fullname: str) -> CB[ClassDefContext]:
         sym = self.lookup_fully_qualified(fullname)
@@ -143,26 +185,33 @@ class LudicPlugin(Plugin):
         if sym is None or (
             isinstance(sym.node, TypeInfo) and sym.node.has_base(BASE_ELEMENT)
         ):
-            return self.check_unpacked_mappings
+            return self.check_dicts
         return None
 
-    def check_unpacked_mappings(self, ctx: FunctionSigContext) -> FunctionLike:
+    def check_dicts(self, ctx: FunctionSigContext) -> FunctionLike:
+        """Improve the messages about dictionaries in a call of an element."""
+        signature, call = ctx.default_signature, ctx.context
+        if (
+            not signature.unpack_kwargs
+            or not isinstance(call, CallExpr)
+            or not signature.is_type_obj()
+            or not signature.type_object().has_base(BASE_ELEMENT)
+        ):
+            return signature
+        signature = _without_none(signature, call)
+        if ARG_STAR2 in call.arg_kinds:
+            return self._check_unpacked_mappings(ctx, signature, call)
+        return signature
+
+    def _check_unpacked_mappings(
+        self, ctx: FunctionSigContext, signature: CallableType, call: CallExpr
+    ) -> CallableType:
         """Report a mapping unpacked with ``**`` once instead of for each attribute.
 
         mypy compares the type of its values with every attribute that the call does
         not pass in another way. The attributes with an incompatible type become
         ``Any`` for this call, so mypy still checks everything else in it.
         """
-        signature, call = ctx.default_signature, ctx.context
-        if (
-            not signature.unpack_kwargs
-            or not isinstance(call, CallExpr)
-            or ARG_STAR2 not in call.arg_kinds
-            or not signature.is_type_obj()
-            or not signature.type_object().has_base(BASE_ELEMENT)
-        ):
-            return signature
-
         # mypy needs the types of the unpacked arguments to know what they fill in.
         types = {
             index: ctx.api.get_expression_type(call.args[index])
@@ -195,7 +244,8 @@ class LudicPlugin(Plugin):
                 ctx.api.fail(
                     f'Argument {index + 1} to "{signature.type_object().name}" has '
                     f'incompatible type "**{format_type_bare(type_, self.options)}"; '
-                    f"declare it as {self._suggest_attrs(signature)}",
+                    f"declare it as {self._suggest_attrs(signature)}"
+                    f"{self._suggest_none(signature, call.args[index])}",
                     call.args[index],
                     code=ARG_TYPE,
                 )
@@ -210,7 +260,8 @@ class LudicPlugin(Plugin):
         assert isinstance(attrs, TypedDictType)
         name = attrs.fallback.type.name
         if attrs.fallback.type.fullname.startswith("ludic."):
-            name = name.removesuffix("Of")  # The same TypedDict without t-strings
+            # The same TypedDict without t-strings and None
+            name = name.removeprefix("_").removesuffix("Of")
         sym = self.lookup_fully_qualified(GLOBAL_ATTRS)
         if (
             name != "GlobalAttrs"
@@ -221,6 +272,27 @@ class LudicPlugin(Plugin):
         ):
             return f'"{name}", or as "GlobalAttrs" if all its attributes are global'
         return f'"{name}"'
+
+    def _suggest_none(self, signature: CallableType, arg: Expression) -> str:
+        """Suggest ``None`` instead of a dict that is only there to leave something out.
+
+        The attributes of a component do not have to accept it.
+        """
+        attrs = get_proper_type(signature.arg_types[-1])
+        assert isinstance(attrs, TypedDictType)
+        for written in _get_written_dicts(arg):
+            for key, value in written.items:
+                name = key.value if isinstance(key, StrExpr) else ""
+                expected = attrs.items.get(name)
+                if expected and is_subtype(NoneTyp(), expected, options=self.options):
+                    text = "..."
+                    if isinstance(value, StrExpr) and value.value.isidentifier():
+                        text = f'"{value.value}"'
+                    return (
+                        ", or leave an attribute out with None: "
+                        f"{name}={text} if ... else None"
+                    )
+        return ""
 
 
 def add_init_hook(ctx: ClassDefContext) -> None:

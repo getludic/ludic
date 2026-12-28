@@ -133,7 +133,7 @@ def test_rendering() -> None:
     assert button("Go", size="m", with_caret=True, title="Go").to_html() == (
         '<x-button size="m" with-caret="with-caret" title="Go">Go</x-button>'
     )
-    assert button(with_caret=False).to_html() == "<x-button ></x-button>"
+    assert button(with_caret=False).to_html() == "<x-button></x-button>"
 
 
 @pytest.mark.parametrize(

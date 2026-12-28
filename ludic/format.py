@@ -1,7 +1,7 @@
 import html
-import inspect
 import json
 import re
+from bisect import bisect_right
 from collections import deque
 from collections.abc import Iterable, Mapping
 from functools import lru_cache
@@ -18,7 +18,17 @@ _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'
 _TRUE_KEYWORDS: Final[Mapping[str, str]] = {"popover": "auto"}
 
 # These take the keywords "true" and "false", and leaving them out means something else.
-_BOOL_KEYWORD_ATTRS: Final = frozenset({"contenteditable", "draggable", "spellcheck"})
+# Without ``aria-expanded="false"``, a screen reader does not say that a menu is
+# collapsed. Other names stay out: ``aria_label=text or False`` leaves the label out.
+_BOOL_KEYWORD_ATTRS: Final = frozenset(
+    {
+        *("contenteditable", "draggable", "spellcheck"),
+        *("aria-checked", "aria-expanded", "aria-pressed", "aria-selected"),
+        # htmx would read "false" in others as a value: ``hx-get="false"`` asks for
+        # the page "/false". The last one is only known to htmx 4.
+        *("hx-boost", "hx-history", "hx-push-url", "hx-replace-url", "hx-validate"),
+    }
+)
 
 # htmx reads the values of these as JSON.
 _JSON_ATTRS: Final = frozenset({"hx-vals", "hx-headers"})
@@ -62,18 +72,21 @@ def _load_attrs_names() -> Mapping[str, str]:
     """Get the names in HTML of all attributes declared in :mod:`ludic.attrs`.
 
     Other attributes are not cached, because their names can come from user data.
+
+    Reading every ``Alias`` would take more time than the rest of the import, so the
+    few names that differ from the rule are here. A test compares them.
     """
     from ludic import attrs
 
-    names: dict[str, str] = {}
-    for class_name, cls in inspect.getmembers(attrs, inspect.isclass):
-        if not class_name.endswith("Attrs"):
-            continue
-        for key, annotation in cls.__annotations__.items():
-            names.setdefault(key, _to_attr_name(key))
-            for metadata in getattr(annotation, "__metadata__", ()):
-                if isinstance(metadata, attrs.Alias):
-                    names[key] = str(metadata)
+    keys: set[str] = set()
+    for class_name, spec in vars(attrs).items():
+        if class_name.endswith("Attrs"):
+            keys |= spec.__required_keys__ | spec.__optional_keys__
+    names = {
+        key: key.replace("_", "") if key.startswith("on_") else _to_attr_name(key)
+        for key in keys
+    }
+    names |= {"classes": "class", "view_box": "viewBox"}
 
     # These two are not written as attributes, see ``format_attrs``.
     del names["dataset"], names["attrs"]
@@ -84,7 +97,8 @@ def _load_attrs_names() -> Mapping[str, str]:
 
 def _to_attr_name(key: str) -> str:
     """Convert the name of an attribute which has no alias."""
-    return key.strip("_").replace("_", "-")
+    # A name with nothing else is not empty, "_" is what hyperscript uses.
+    return key.strip("_").replace("_", "-") or key
 
 
 def to_css_property(name: Any) -> Any:
@@ -112,6 +126,15 @@ def escape(text: str) -> str:
     return text
 
 
+def is_escaped(value: Any) -> bool:
+    """Check if the value is a text to escape, so it is not marked as ``Safe``.
+
+    Only the class can say that. A field ``escape`` of an object, such as a row of
+    a database or a dictionary with attributes, is data.
+    """
+    return bool(getattr(type(value), "escape", True))
+
+
 def _format_attr_text(value: Any, is_html: bool) -> str:
     if type(value) is str:  # The most common type, so it goes first
         return escape(value) if is_html else value
@@ -119,7 +142,7 @@ def _format_attr_text(value: Any, is_html: bool) -> str:
         return "".join(
             _format_attr_text(part, is_html) for part in process_template(value)
         )
-    if is_html and getattr(value, "escape", True):
+    if is_html and is_escaped(value):
         return html.escape(str(value), False)
     return str(value)
 
@@ -153,24 +176,24 @@ def _format_dict(key: str, value: dict[Any, Any], is_html: bool) -> str:
 def _format_list(key: str, value: list[Any], is_html: bool) -> str:
     if key == "class":
         value = [item for item in value if item is not False]
-    return " ".join(
-        [
-            (escape(item) if is_html else item)
-            if type(item) is str
-            else _format_attr_text(item, is_html)
-            for item in value
-            if item is not None
-        ]
-    )
+    texts = [
+        (escape(item) if is_html else item)
+        if type(item) is str
+        else _format_attr_text(item, is_html)
+        for item in value
+        if item is not None
+    ]
+    return " ".join(filter(None, texts) if key == "class" else texts)
 
 
 def _format_bool(key: str, value: bool, is_html: bool) -> str:
-    if not is_html or key.startswith("hx") or key in _BOOL_KEYWORD_ATTRS:
+    # htmx 4 has modifiers, such as ``hx-boost:inherited``.
+    if not is_html or key.partition(":")[0] in _BOOL_KEYWORD_ATTRS:
         return "true" if value else "false"
     if not value:
         return ""
-    # ARIA attributes are not boolean, so True is the keyword "true".
-    if key.startswith(("aria-", "aria_")):
+    # The attributes of ARIA and htmx are not boolean, so True is the keyword "true".
+    if key.startswith(("aria-", "aria_", "hx")):
         return "true"
     return html.escape(_TRUE_KEYWORDS.get(key, key), False)
 
@@ -179,7 +202,7 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     """Format an HTML attribute with the given key and value.
 
     None has no text of its own, so it is left out, also inside of lists and
-    dictionaries. False is left out in the list of classes, so that
+    dictionaries. False and empty texts are left out in the list of classes, so that
     ``classes=["btn", active and "active"]`` works.
 
     A dictionary has CSS properties, or the data of ``hx-vals`` and ``hx-headers``,
@@ -224,8 +247,10 @@ def check_attr_name(name: str) -> None:
         name (str): The name of the attribute as it appears in the HTML.
 
     Raises:
-        ValueError: If the name contains a character not allowed in a name.
+        ValueError: If the name is empty or contains a character not allowed in a name.
     """
+    if not name:  # Browsers would read the value as names of other attributes
+        raise ValueError("The name of an attribute is empty")
     if match := _INVALID_ATTR_NAME_RE.search(str(name)):
         raise ValueError(
             f"Invalid character {match.group()!r} in attribute name {name!r}"
@@ -321,8 +346,10 @@ def format_attrs(
         >>> format_attrs(attrs)
         >>> {"name": "John", "class": "person"}
 
-    Attributes set to None or False are left out, but ``hx_*`` attributes,
-    ``contenteditable``, ``draggable`` and ``spellcheck`` render False as ``false``.
+    Attributes set to None or False are left out, but ``contenteditable``,
+    ``draggable``, ``spellcheck``, ``aria_checked``, ``aria_expanded``,
+    ``aria_pressed``, ``aria_selected``, ``hx_boost``, ``hx_history``, ``hx_push_url``,
+    ``hx_replace_url`` and ``hx_validate`` render False as ``false``.
     Attributes with an empty value are left out too, except for the few where the HTML
     Standard gives the empty value a meaning of its own, such as ``alt`` of ``img``.
 
@@ -385,11 +412,7 @@ def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
                 break
             if type(value) is str:
                 text = escape(value)
-            elif value is None or (
-                value is False
-                and not name.startswith("hx")
-                and name not in _BOOL_KEYWORD_ATTRS
-            ):
+            elif value is None or (value is False and name not in _BOOL_KEYWORD_ATTRS):
                 continue
             else:
                 text = format_attr_value(name, value, is_html=True)
@@ -447,7 +470,7 @@ def format_element(child: Any) -> str:
         return child.to_html()  # type: ignore[no-any-return]
     elif hasattr(child, "__html__"):
         return str(child.__html__())
-    elif getattr(child, "escape", True):
+    elif is_escaped(child):
         return html.escape(str(child), False)
     else:
         return str(child)
@@ -482,6 +505,54 @@ def format_interpolation(
     return str.__str__(format(convert(value, conversion), format_spec))
 
 
+# A "<" that starts a tag, the end of one or a comment, with the backslashes before it
+_CSS_TAG_RE: Final = re.compile(r"(?<!\\)(\\*)<(?=[a-zA-Z/!?])(!--)?")
+# Strings and addresses without quotes in the first group. The others can have a quote
+# that starts no string. A string which is not closed ends with the line.
+_CSS_STRING_RE: Final = re.compile(
+    r"""
+    ( "(?:[^"\\\n\r\f]|\\(?:\r\n|.))*
+    | '(?:[^'\\\n\r\f]|\\(?:\r\n|.))*
+    | (?<![\w\x80-\U0010ffff-])url\(\s*(?!["'\s])(?:[^)\\]|\\.)* )["']?
+    | /\*.*?(?:\*/|\Z)
+    | \\.
+    """,
+    re.VERBOSE | re.DOTALL | re.IGNORECASE,
+)
+
+
+def escape_css(css: str) -> str:
+    """Escape CSS for the ``style`` element, so that it stays inside of the element.
+
+    Browsers do not decode HTML entities there, so escaping them would break
+    selectors such as ``a > b``. Only ``</`` can end the element, but inside of ``svg``
+    the content is read as HTML, so other tags must not be there either.
+
+    Every ``<`` before a letter, ``/``, ``!`` or ``?`` is changed. Only the way depends
+    on the CSS around it, so that the CSS means the same: strings and addresses get
+    a CSS escape and other places a space, as in ``(400px< width)``.
+    """
+    # Looking for one character is much faster, and most CSS has none.
+    if "<" not in css or not _CSS_TAG_RE.search(css):
+        return css
+    spans = [match.span(1) for match in _CSS_STRING_RE.finditer(css) if match[1]]
+    starts = [start for start, _ in spans]
+
+    def replace(match: re.Match[str]) -> str:
+        slashes, comment = match[1], match[2] or ""
+        position = match.end(1)
+        if len(slashes) % 2:  # The character is escaped already, as in ``.\\<md``
+            return f"{slashes[:-1]}\\3c {comment}"
+        index = bisect_right(starts, position) - 1
+        if index >= 0 and position < spans[index][1]:
+            is_end = css.startswith("/", match.end())
+            return f"{slashes}<\\" if is_end else f"{slashes}\\3c {comment}"
+        # CSS ignores ``<!--`` in the same places as ``-->``, which is no HTML
+        return f"{slashes} -->" if comment else f"{slashes}< "
+
+    return _CSS_TAG_RE.sub(replace, css)
+
+
 def format_css_template(template: Template) -> str:
     """Format a t-string used as CSS inside of the ``style`` element.
 
@@ -493,7 +564,7 @@ def format_css_template(template: Template) -> str:
         template: The Template object from a t-string literal.
     """
     text = "".join(str(part) for part in process_template(template))
-    return text.replace("</", "<\\/")
+    return escape_css(text)
 
 
 def is_expanded(cls: type) -> bool:

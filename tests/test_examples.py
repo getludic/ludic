@@ -12,8 +12,8 @@ from starlette.testclient import TestClient
 
 from .forms import submitted_data
 
-# People copy the examples, so their pages must work with a screen reader too.
-pytestmark = pytest.mark.filterwarnings("error::ludic.checks.AccessibilityWarning")
+# People copy the examples, so they must do what the checks want.
+pytestmark = pytest.mark.filterwarnings("error::ludic.checks.LudicWarning")
 
 EXAMPLES = sorted(
     path.stem
@@ -175,7 +175,9 @@ def test_delete_row() -> None:
     with ExampleClient(app) as client:
         assert client.get("/").status_code == 200
         assert client.get("/people/").status_code == 200
-        assert client.delete("/people/1").status_code == 204
+        response = client.delete("/people/1", headers={"HX-Request": "true"})
+        # With 204, htmx would leave the row in the page
+        assert (response.status_code, response.text) == (200, "")
         assert client.delete("/people/123").status_code == 404
         assert db.people.get("1") is None
 
@@ -187,7 +189,9 @@ def test_edit_row() -> None:
         assert client.get("/").status_code == 200
         assert client.get("/people/").status_code == 200
         assert client.get("/people/1").status_code == 200
-        assert client.get("/people/1/form/").status_code == 200
+        form = client.get("/people/1/form/")
+        assert form.status_code == 200
+        assert form.text.count("<input ") == form.text.count("aria-label=") == 2
         assert client.get("/people/123").status_code == 404
         assert client.get("/people/123/form/").status_code == 404
 
@@ -285,8 +289,13 @@ def test_fastapi_example() -> None:
 
     with ExampleClient(app) as client:
         assert client.get("/").status_code == 200
-        assert client.get("/cars/").status_code == 200
-        assert client.get("/models/?manufacturer=audi").status_code == 200
+        cars = client.get("/cars/").text
+        assert 'hx-target="#models" hx-select="#models"' in cars
+        # Only the element with this id replaces the old one, so the label stays
+        models = client.get("/models/?manufacturer=audi")
+        assert models.status_code == 200
+        for text in (cars, models.text):
+            assert text.count('id="models"') == text.count('<select id="models"') == 1
         assert client.get("/models/").status_code == 404
 
 

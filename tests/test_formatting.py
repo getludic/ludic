@@ -50,7 +50,8 @@ def test_format_attr_value() -> None:
     assert format_attr_value("hx-confirm", True, is_html=True) == "true"
 
     assert format_attr_value("hx-confirm", False) == "false"
-    assert format_attr_value("hx-confirm", False, is_html=True) == "false"
+    assert format_attr_value("hx-confirm", False, is_html=True) == ""
+    assert format_attr_value("hx-boost", False, is_html=True) == "false"
 
     assert (
         format_attr_value("style", {"color": "red", "background": "blue"})
@@ -583,8 +584,24 @@ def test_none_is_not_rendered_on_elements() -> None:
     assert "None" not in InputField(name="query", **none).to_html()
 
 
-def test_false_still_renders_in_htmx_attributes() -> None:
-    assert div("x", hx_boost=False).to_html() == '<div hx-boost="false">x</div>'
+def test_false_renders_only_where_htmx_knows_it() -> None:
+    for name in ("boost", "history", "push_url", "replace_url", "validate"):
+        attrs: dict[str, Any] = {f"hx_{name}": False}
+        expected = f'<div hx-{name.replace("_", "-")}="false">x</div>'
+        assert div("x", **attrs).to_html() == expected
+    inherited = div("x", attrs={"hx-boost:inherited": False})
+    assert inherited.to_html() == '<div hx-boost:inherited="false">x</div>'
+
+    # htmx would ask for the page "/false"
+    others: dict[str, Any] = {
+        "hx_get": False,
+        "hx_swap_oob": False,
+    }
+    assert div("x", **others).to_html() == "<div>x</div>"
+    custom: dict[str, Any] = {"custom": "1"}
+    assert div("x", **others, **custom).to_html() == '<div custom="1">x</div>'
+    assert div("x", attrs={"hx-get:inherited": False}).to_html() == "<div>x</div>"
+    assert div("x", hx_swap_oob=True).to_html() == '<div hx-swap-oob="true">x</div>'
 
 
 def test_css_properties_with_underscores() -> None:
@@ -624,7 +641,7 @@ def test_htmx_values_are_json() -> None:
     assert button("x", hx_headers={"X-A": "ž"}).aliased_attrs == {
         "hx-headers": '{"X-A": "\\u017e"}'
     }
-    assert button("x", hx_vals={}, hx_headers={}).to_html() == "<button >x</button>"
+    assert button("x", hx_vals={}, hx_headers={}).to_html() == "<button>x</button>"
 
 
 def test_htmx_values_in_a_text_stay_as_they_are() -> None:
@@ -654,19 +671,37 @@ def test_false_in_classes_is_left_out() -> None:
     assert p(class_="a", classes=classes).to_html() == '<p class="a btn big"></p>'
     assert Paragraph("x", classes=classes).to_html() == '<p class="btn big">x</p>'
     assert classes == ["btn", False, None, "big"]
+    empty: list[Any] = ["", t"", Safe(""), False, None]
+    assert p(classes=["a", *empty]).to_html() == '<p class="a"></p>'
+    assert Paragraph("x", classes=["", "a"]).to_html() == '<p class="a">x</p>'
+    assert p(classes=empty).to_html() == "<p></p>"
     # It can be a value elsewhere
     assert format_attr_value("data-x", [True, False]) == "True False"
 
 
-@pytest.mark.parametrize("name", ["contenteditable", "draggable", "spellcheck"])
-def test_attributes_with_true_and_false_as_keywords(name: str) -> None:
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [
+        *((name, name) for name in ("contenteditable", "draggable", "spellcheck")),
+        *(
+            (f"aria_{name}", f"aria-{name}")
+            for name in ("checked", "expanded", "pressed", "selected")
+        ),
+    ],
+)
+def test_attributes_with_true_and_false_as_keywords(key: str, name: str) -> None:
     for value, text in ((True, "true"), (False, "false")):
         expected = f'<div {name}="{text}"></div>'
-        attrs: dict[str, Any] = {name: value}
+        attrs: dict[str, Any] = {key: value}
         custom: dict[str, Any] = {"custom": ""}
         assert div(**attrs).to_html() == expected
-        assert div(attrs=attrs).to_html() == expected
+        assert div(attrs={name: value}).to_html() == expected
         assert div(**attrs, **custom).to_html() == expected
         assert div(**attrs).aliased_attrs == {name: text}
-    none: dict[str, Any] = {name: None}
-    assert div(**none).to_html() == "<div ></div>"
+    none: dict[str, Any] = {key: None}
+    assert div(**none).to_html() == "<div></div>"
+
+
+def test_false_leaves_out_other_aria_attributes() -> None:
+    attrs: Any = {"aria_label": False, "aria_hidden": False, "aria_current": False}
+    assert div(**attrs).to_html() == "<div></div>"

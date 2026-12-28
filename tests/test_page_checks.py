@@ -163,8 +163,10 @@ def test_page_without_lang(monkeypatch: pytest.MonkeyPatch) -> None:
     assert get_warnings(lambda: HtmlPage(Head(), Body(), lang="")) == []
 
 
-def test_page_without_lang_in_pytest() -> None:
+def test_page_without_lang_in_pytest(monkeypatch: pytest.MonkeyPatch) -> None:
     """Short pages of tests are silent, a page with a title of its own is not."""
+    # It is False if a program imports Ludic and then calls ``pytest.main()``
+    monkeypatch.setattr("ludic.page_checks.IS_PYTEST", True)
     drawing = h.svg(Safe("<title>Drawing</title>"))
     for page in (
         lambda: h.html(h.head(), h.body("x")),

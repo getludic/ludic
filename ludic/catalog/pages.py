@@ -1,14 +1,14 @@
 import json
-from typing import Any, Unpack, override
+from typing import Any, Literal, Never, Unpack, override
 from urllib.parse import urlencode
 
 from ludic.attrs import (
     Attrs,
     AttrText,
     GlobalAttrs,
-    GlobalAttrsOf,
     HtmlTagAttrs,
-    HtmlTagAttrsOf,
+    _GlobalAttrs,
+    _HtmlTagAttrs,
 )
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
@@ -61,15 +61,19 @@ _SUN_ICON = Safe(
 )
 
 
-class HtmlHeadAttrsOf[T: AttrText](Attrs, total=False):
-    title: T
-    favicon: T
-    charset: T
-    load_styles: bool
-    styles_url: str  # changed as a text, so it cannot be a t-string
-    htmx_config: dict[str, Any]
-    theme: Theme
-    dark_theme: Theme
+class _HtmlHeadAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
+    title: T | N
+    favicon: T | N
+    charset: T | N
+    load_styles: bool | N
+    styles_url: str | N  # changed as a text, so it cannot be a t-string
+    htmx_config: dict[str, Any] | N
+    theme: Theme | N
+    dark_theme: Theme | N
+
+
+class HtmlHeadAttrsOf[T: AttrText](_HtmlHeadAttrs[T, Never], total=False):
+    pass
 
 
 class HtmlHeadAttrs(HtmlHeadAttrsOf[str], total=False):
@@ -81,14 +85,31 @@ class _StylesAttrs(Attrs, total=False):
     media: str
 
 
-class HtmlBodyAttrs(Attrs, total=False):
-    htmx_path: str
-    htmx_enabled: bool
-    htmx_version: str
+class _HtmlBodyAttrs[N: Literal[None]](Attrs, total=False):
+    htmx_path: str | N
+    htmx_enabled: bool | N
+    htmx_version: str | N
+
+
+class HtmlBodyAttrs(_HtmlBodyAttrs[Never], total=False):
+    pass
 
 
 class Head(Component[AnyChildren, HtmlHeadAttrs]):
     """The head of an HTML page with the styles of all loaded components.
+
+    It contains, in this order:
+
+    - ``title``, by default "Ludic App"
+    - a link to the ``favicon``, if there is one
+    - ``charset``, by default "utf-8"
+    - ``htmx_config``. By default, htmx replaces the whole target (``outerHTML``) if an
+      element has no ``hx_swap``. ``htmx_config={}`` leaves it out.
+    - the styles
+    - with ``dark_theme``, its styles and a script that restores the color scheme
+      which the visitor picked. There is no other script.
+    - the children, for example ``meta(name="viewport", content="width=device-width")``,
+      which is not there by itself
 
     The styles of every imported component are included, whether the page uses it
     or not. ``load_styles=False`` leaves them out, for a page with its own
@@ -99,6 +120,11 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     apply when the visitor's system is in dark mode. A
     :class:`ColorSchemeToggle` lets the visitor switch the scheme by hand,
     and the choice is remembered in the browser.
+
+    Other elements and components take ``None`` like an attribute that is not given.
+    Here, it leaves out what the attribute adds: ``charset=None`` and
+    ``htmx_config=None`` write no ``meta``, ``load_styles=None`` no styles, and
+    ``title=None`` leaves the title empty.
 
     Inline styles computed from ``self.theme`` in a component use the default
     theme in both schemes.
@@ -145,7 +171,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     """
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[HtmlHeadAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_HtmlHeadAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -194,18 +222,37 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):
+    """The body of an HTML page, with htmx if you ask for it.
+
+    Without attributes, there is no script. One of these adds htmx after the children:
+
+    - ``htmx_version="2.0.4"`` loads this version from unpkg.com.
+    - ``htmx_enabled=True`` loads the newest htmx 2 from there. With ``htmx_version``,
+      ``htmx_enabled=False`` turns it off.
+    - ``htmx_path="/static/htmx.js"`` loads your own file and wins over the others.
+
+    Other scripts are children: ``Body(..., script(src="/static/app.js"))``.
+    """
+
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[HtmlBodyAttrs]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_HtmlBodyAttrs[None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> body:
         scripts = []
+        htmx_version = self.attrs.get("htmx_version")
+        htmx_enabled = self.attrs.get("htmx_enabled")
+        if htmx_enabled is None:
+            htmx_enabled = htmx_version is not None
+
         if htmx_path := self.attrs.get("htmx_path"):
             scripts.append(script(src=htmx_path))
-        elif self.attrs.get("htmx_enabled", "htmx_version" in self.attrs):
-            htmx_version = self.attrs.get("htmx_version", "2")
+        elif htmx_enabled:
+            htmx_version = "2" if htmx_version is None else htmx_version
             scripts.append(script(src=f"https://unpkg.com/htmx.org@{htmx_version}"))
         return body(*self.children, *scripts)
 
@@ -230,12 +277,28 @@ def _important(value: str) -> Any:
 class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     """A whole HTML page, starting with the doctype.
 
+    It has exactly two children, :class:`Head` with the title and the styles, and
+    :class:`Body` with the content and htmx. It adds the basic styles of elements such
+    as headings and links, and the utility classes such as ``text-align-center``.
+
     The attributes are passed to the ``html`` element. Set ``lang`` to the language
     of the page, so that screen readers pronounce it right. It has no default.
 
     Example usage:
 
         HtmlPage(Head(title="My App"), Body("Hello!"), lang="en")
+
+    With ``load_styles=False`` in the head, this is all of its HTML:
+
+        <!doctype html>
+        <html lang="en">
+          <head>
+            <title>My App</title>
+            <meta charset="utf-8">
+            <meta name="htmx-config" content="{...}">
+          </head>
+          <body>Hello!</body>
+        </html>
     """
 
     styles = style.use(
@@ -406,7 +469,9 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     )
 
     def __init__(
-        self, *children: *tuple[Head, Body], **attrs: Unpack[HtmlTagAttrsOf[AttrText]]
+        self,
+        *children: *tuple[Head, Body],
+        **attrs: Unpack[_HtmlTagAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -461,17 +526,23 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> button:
-        self.attrs.setdefault("aria_label", "Switch between light and dark theme")
-        self.attrs.setdefault("title", self.attrs["aria_label"])
+        if self.attrs.get("aria_label") is None:
+            self.attrs["aria_label"] = "Switch between light and dark theme"
+        if self.attrs.get("title") is None:
+            self.attrs["title"] = self.attrs["aria_label"]
         content = self.children or (
             span(_MOON_ICON, classes=["when-light"]),
             span(_SUN_ICON, classes=["when-dark"]),
         )
         attrs: GlobalAttrs = {"on_click": _TOGGLE_COLOR_SCHEME, **self.attrs}
+        if attrs["on_click"] is None:
+            attrs["on_click"] = _TOGGLE_COLOR_SCHEME
         return button(*content, type="button", **attrs)

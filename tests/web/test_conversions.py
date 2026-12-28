@@ -8,7 +8,8 @@ from uuid import UUID
 import pytest
 from starlette.datastructures import FormData
 
-from ludic.attrs import Attrs
+from ludic.annotations import get_fields
+from ludic.attrs import Attrs, GlobalAttrs, InputAttrs
 from ludic.catalog.forms import FieldMeta, create_fields
 from ludic.catalog.tables import ColumnMeta
 from ludic.web.parsers import ListParser, Parser, ValidationError
@@ -105,7 +106,7 @@ def test_checkbox(is_list: bool) -> None:
     for text in ("on", "true", "1", "yes", "anything"):
         assert read(bool, text, is_list) is True
         assert read(bool | None, text, is_list) is True
-    for text in ("false", "False", "0", "off", "OFF"):
+    for text in ("false", "False", "0", "off", "OFF", "no", "No", "n", "f"):
         assert read(bool, text, is_list) is False
         assert read(bool | None, text, is_list) is False
     assert read(bool, "", is_list) is False
@@ -137,13 +138,29 @@ def test_checkbox_in_optional_attributes() -> None:
 def test_types_that_are_not_converted() -> None:
     assert read(str, "5") == "5"
     assert read(str, "") == ""
-    assert read(str | None, "") == ""
+    assert read(NotRequired[str], "") == ""
     assert read(int | str, "5") == "5"
     assert read(Any, "5") == "5"
     assert read(Number, "5") == 5
-    for annotation in (list[int], int | float, bytes):
+    for annotation in (list, dict[str, str], int | float, bytes):
         with pytest.raises(ValidationError):
             read(annotation, "5")
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_empty_optional_text_is_none(is_list: bool) -> None:
+    for annotation in (
+        str | None,
+        NotRequired[str | None],
+        Annotated[str, FieldMeta()] | None,
+        Annotated[str | None, FieldMeta(kind="textarea")],
+        Annotated[str | None, str.strip],
+    ):
+        assert read(annotation, "", is_list) is None
+        assert read(annotation, "x", is_list) == "x"
+    assert read(Annotated[str | None, str.strip], " ", is_list) is None
+    assert read(str | None, " ", is_list) == " "
+    assert read(str, "", is_list) == ""
 
 
 def double(text: str) -> int:
@@ -288,3 +305,20 @@ def test_generated_form_sends_the_same_values() -> None:
         if "value" in field.attrs
     }
     assert Parser[PlanAttrs](FormData(form)).validate() == plan
+
+
+def test_attributes_of_ludic() -> None:
+    """The type variable for ``None`` is not a part of the types."""
+
+    class Spec(GlobalAttrs, total=False):
+        name: str
+
+    for name, field in get_fields(InputAttrs).items():
+        assert "N" not in str(field.type).split(" | "), name
+        assert not field.is_optional, name
+
+    data = FormData({"tabindex": "3", "inert": "on", "name": "x"})
+    assert Parser[Spec](data).validate() == {"tabindex": 3, "inert": True, "name": "x"}
+    for name in ("tabindex", "hidden"):
+        with pytest.raises(ValidationError):
+            Parser[Spec](FormData({name: "wrong"})).validate()

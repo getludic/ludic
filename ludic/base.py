@@ -163,12 +163,12 @@ def _write_base_element(
         out.append("")
         write_children(element, out, context)
 
+    formatted_attrs = ""
     if attrs:
-        tag = f"<{name} {format_html_attrs(attrs, name)}>"
+        formatted_attrs = format_html_attrs(attrs, name)
     elif element.attrs:
-        tag = f"<{name} {element._format_attributes(is_html=True)}>"
-    else:
-        tag = f"<{name}>"
+        formatted_attrs = element._format_attributes(is_html=True)
+    tag = f"<{name} {formatted_attrs}>" if formatted_attrs else f"<{name}>"
 
     if element.void_element:
         out[start:] = [tag]
@@ -305,7 +305,10 @@ class BaseElement(metaclass=ABCMeta):
             return format_html_attrs(self.attrs, self.html_name)
         attrs = format_attrs(self.attrs, html_name=self.html_name)
         return " ".join(
-            [f'{key}="{value.replace('"', "&quot;")}"' for key, value in attrs.items()]
+            [
+                f'{key}="{escape(value).replace('"', "&quot;")}"'
+                for key, value in attrs.items()
+            ]
         )
 
     def _format_children(self) -> str:
@@ -346,6 +349,9 @@ class BaseElement(metaclass=ABCMeta):
     def to_string(self, pretty: bool = True, _level: int = 0) -> str:
         """Convert the element tree to a string representation.
 
+        This is for people and shows the names of components. Use ``to_html()`` for
+        a page. Texts are escaped here too, in case that somebody mistakes the two.
+
         Args:
             pretty (bool, optional): Whether to indent the string. Defaults to True.
 
@@ -368,7 +374,7 @@ class BaseElement(metaclass=ABCMeta):
             children_str = sep.join(
                 child.to_string(pretty=pretty, _level=_level + 1)
                 if isinstance(child, BaseElement)
-                else str(child)
+                else format_element(child)
                 for child in children
             )
 

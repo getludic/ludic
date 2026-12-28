@@ -1,4 +1,4 @@
-from typing import Literal, NotRequired, Unpack, override
+from typing import Literal, Never, NotRequired, Unpack, override
 
 try:
     from pygments import highlight
@@ -9,7 +9,7 @@ try:
 except ImportError:
     pygments_loaded = False
 
-from ludic.attrs import Attrs, AttrText, GlobalAttrs, GlobalAttrsOf, HyperlinkAttrs
+from ludic.attrs import Attrs, AttrText, GlobalAttrs, HyperlinkAttrs, _GlobalAttrs
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
 from ludic.html import a, button, code, div, p, pre, span, style
@@ -23,13 +23,17 @@ from ludic.types import (
 from .utils import add_line_numbers, remove_whitespaces
 
 
-class LinkAttrsOf[T: AttrText](Attrs):
+class _LinkAttrs[T: AttrText, N: Literal[None]](Attrs):
     to: T
-    external: NotRequired[bool]
-    classes: NotRequired[list[str]]
+    external: NotRequired[bool | N]
+    classes: NotRequired[list[str] | N]
     aria_current: NotRequired[
-        Literal["page", "step", "location", "date", "time", "true", "false"]
+        Literal["page", "step", "location", "date", "time", "true", "false"] | N
     ]
+
+
+class LinkAttrsOf[T: AttrText](_LinkAttrs[T, Never]):
+    pass
 
 
 class LinkAttrs(LinkAttrsOf[str]):
@@ -57,19 +61,21 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
     def __init__(
         self,
         *children: *tuple[PrimitiveChildren],
-        **attrs: Unpack[LinkAttrsOf[AttrText]],
+        **attrs: Unpack[_LinkAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> a:
-        attrs: HyperlinkAttrs = {"href": self.attrs.get("to", "#")}
+        to = self.attrs.get("to")
+        attrs: HyperlinkAttrs = {"href": "#" if to is None else to}
         if "classes" in self.attrs:
             attrs["classes"] = self.attrs["classes"]
         if "aria_current" in self.attrs:
             attrs["aria_current"] = self.attrs["aria_current"]
 
-        match self.attrs.get("external", "auto"):
+        external = self.attrs.get("external")
+        match "auto" if external is None else external:
             case True:
                 attrs["target"] = "_blank"
             case False:
@@ -92,7 +98,9 @@ class Paragraph(Component[AnyChildren, GlobalAttrs]):
     """
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -123,7 +131,9 @@ class Code(Component[str, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[str], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[str | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -142,12 +152,16 @@ _COPY_CODE = (
 )
 
 
-class CodeBlockAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
-    language: str
-    line_numbers: bool
-    remove_whitespaces: bool
-    copy_button: bool
-    label: T
+class _CodeBlockAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
+    language: str | N
+    line_numbers: bool | N
+    remove_whitespaces: bool | N
+    copy_button: bool | N
+    label: T | N
+
+
+class CodeBlockAttrsOf[T: AttrText](_CodeBlockAttrs[T, Never], total=False):
+    pass
 
 
 class CodeBlockAttrs(CodeBlockAttrsOf[str], total=False):
@@ -242,7 +256,9 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[str], **attrs: Unpack[CodeBlockAttrsOf[AttrText]]
+        self,
+        *children: Nested[str | None],
+        **attrs: Unpack[_CodeBlockAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -260,12 +276,12 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
 
     @override
     def render(self) -> pre | div:
-        content = "".join(self.children)
-        append_line_numbers = self.attrs.get(
-            "line_numbers", self.theme.code.line_numbers
-        )
+        content = "".join(child for child in self.children if child is not None)
+        append_line_numbers = self.attrs.get("line_numbers")
+        if append_line_numbers is None:
+            append_line_numbers = self.theme.code.line_numbers
 
-        if self.attrs.get("remove_whitespaces", True):
+        if self.attrs.get("remove_whitespaces") in (None, True):
             content = remove_whitespaces(content)
 
         if pygments_loaded and (language := self.attrs.get("language")):

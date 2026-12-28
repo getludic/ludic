@@ -1,6 +1,6 @@
 from typing import Unpack, override
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf, OlAttrs, OlAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, OlAttrs, _GlobalAttrs, _OlAttrs
 from ludic.components import Component
 from ludic.html import li, ol, ul
 from ludic.types import AnyChildren, Nested
@@ -15,7 +15,9 @@ class Item(Component[AnyChildren, GlobalAttrs]):
     """
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -39,7 +41,9 @@ class List(Component[AnyChildren, GlobalAttrs]):
     template_wrap_in = Item
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -48,6 +52,7 @@ class List(Component[AnyChildren, GlobalAttrs]):
         children = (
             child if isinstance(child, Item | li) else Item(child)
             for child in self.children
+            if child is not None
         )
         return ul(*children, **self.attrs_for(ul))
 
@@ -67,7 +72,9 @@ class NumberedList(Component[AnyChildren, OlAttrs]):
     template_wrap_in = Item
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[OlAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_OlAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -76,5 +83,6 @@ class NumberedList(Component[AnyChildren, OlAttrs]):
         children = (
             child if isinstance(child, Item | li) else Item(child)
             for child in self.children
+            if child is not None
         )
         return ol(*children, **self.attrs_for(ol))
