@@ -32,7 +32,9 @@ class Tab(Component[AnyChildren, TabAttrs]):
     classes = ["tab-panel"]
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_TabAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_TabAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -128,15 +130,19 @@ class Tabs(Component[Tab, TabsAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[Tab], **attrs: Unpack[_TabsAttrs[AttrText, None]]
+        self, *children: Nested[Tab | None], **attrs: Unpack[_TabsAttrs[AttrText, None]]
     ) -> None:
         self._init_element(children, attrs)
+
+    @property
+    def _tabs(self) -> list[Tab]:
+        return [tab for tab in self.children if tab is not None]
 
     @override
     def render(self) -> div:
         name = self.attrs.get("name") or self.attrs.get("id") or self._default_name()
         parts: list[AnyChildren] = []
-        for index, tab in enumerate(self.children):
+        for index, tab in enumerate(self._tabs):
             input_id = f"{format_attr_value('id', name)}-{index}"
             parts.append(
                 html.input(
@@ -155,6 +161,6 @@ class Tabs(Component[Tab, TabsAttrs]):
 
     def _default_name(self) -> str:
         labels = "\x00".join(
-            format_attr_value("label", tab.attrs["label"]) for tab in self.children
+            format_attr_value("label", tab.attrs["label"]) for tab in self._tabs
         )
         return f"tabs-{hashlib.sha256(labels.encode()).hexdigest()[:8]}"

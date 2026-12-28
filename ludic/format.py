@@ -1,5 +1,4 @@
 import html
-import inspect
 import json
 import re
 from bisect import bisect_right
@@ -73,19 +72,21 @@ def _load_attrs_names() -> Mapping[str, str]:
     """Get the names in HTML of all attributes declared in :mod:`ludic.attrs`.
 
     Other attributes are not cached, because their names can come from user data.
+
+    Reading every ``Alias`` would take more time than the rest of the import, so the
+    few names that differ from the rule are here. A test compares them.
     """
     from ludic import attrs
 
-    names: dict[str, str] = {}
-    for class_name, cls in inspect.getmembers(attrs, inspect.isclass):
-        # The fields are in the private classes, the others only inherit from them.
-        if not (class_name.startswith("_") and class_name.endswith("Attrs")):
-            continue
-        for key, annotation in cls.__annotations__.items():
-            names.setdefault(key, _to_attr_name(key))
-            for metadata in getattr(annotation, "__metadata__", ()):
-                if isinstance(metadata, attrs.Alias):
-                    names[key] = str(metadata)
+    keys: set[str] = set()
+    for class_name, spec in vars(attrs).items():
+        if class_name.endswith("Attrs"):
+            keys |= spec.__required_keys__ | spec.__optional_keys__
+    names = {
+        key: key.replace("_", "") if key.startswith("on_") else _to_attr_name(key)
+        for key in keys
+    }
+    names |= {"classes": "class", "view_box": "viewBox"}
 
     # These two are not written as attributes, see ``format_attrs``.
     del names["dataset"], names["attrs"]

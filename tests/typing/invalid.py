@@ -135,7 +135,9 @@ ul(reversed(["x"]))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-typ
 title([b("x")])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 br([])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 p({"x"})  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-p([None])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+TextCard("x", None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Link(None, to="/")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+p([None, {"a": 1}])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 html(body())  # type: ignore[call-arg, arg-type]  # ty: ignore[missing-argument]
 html(head(), body(), p())  # type: ignore[call-arg, arg-type]  # ty: ignore[too-many-positional-arguments]
 

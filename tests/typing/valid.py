@@ -510,6 +510,17 @@ unset = input(
     hx_get=None,
     aria_invalid="true" if is_active else None,
 )
+with_error = div(
+    "x",
+    p("Wrong") if is_active else None,
+    [b(name) if name else None for name in ("a", "")],
+)
+with_none = [
+    Blank("x", None),
+    Stack(None, "x"),
+    title("x", None),
+    Form(input(name="x"), p("Wrong") if is_active else None),
+]
 styled = div(style={"color": "red"} if is_active else None, dataset=None)
 unset_in_catalog = [
     Link("x", to="/", external=None, aria_current=None),

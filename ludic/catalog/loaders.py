@@ -73,7 +73,7 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -111,7 +111,7 @@ class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_LazyLoaderAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)

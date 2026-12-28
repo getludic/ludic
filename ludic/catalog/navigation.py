@@ -75,7 +75,7 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
+        *children: Nested[PrimitiveChildren | None],
         **attrs: Unpack[_NavItemAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -166,7 +166,7 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[NavItem | NavSection],
+        *children: Nested[NavItem | NavSection | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -247,7 +247,7 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_TableOfContentsAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -345,7 +345,7 @@ class NavBar(Component[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)

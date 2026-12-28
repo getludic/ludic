@@ -172,7 +172,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_HtmlHeadAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -235,7 +235,9 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
     """
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_HtmlBodyAttrs[None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_HtmlBodyAttrs[None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -525,7 +527,7 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)

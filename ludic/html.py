@@ -137,7 +137,7 @@ class div(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -148,7 +148,7 @@ class span(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -159,7 +159,7 @@ class main(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -170,7 +170,7 @@ class p(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -181,7 +181,7 @@ class a(Element[AnyChildren, HyperlinkAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_HyperlinkAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -202,7 +202,7 @@ class button(Element[AnyChildren, ButtonAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_ButtonAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -213,7 +213,7 @@ class label(Element[AnyChildren, LabelAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_LabelAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -223,7 +223,9 @@ class td(Element[AnyChildren, TdAttrs]):
     html_name = "td"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_TdAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_TdAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -232,7 +234,9 @@ class th(Element[AnyChildren, ThAttrs]):
     html_name = "th"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_ThAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_ThAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -242,7 +246,7 @@ class tr(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -253,7 +257,7 @@ class thead(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -264,7 +268,7 @@ class tbody(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -275,7 +279,7 @@ class tfoot(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -286,7 +290,7 @@ class table(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -296,7 +300,9 @@ class li(Element[AnyChildren, LiAttrs]):
     html_name = "li"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_LiAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_LiAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -306,7 +312,7 @@ class ul(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -317,7 +323,7 @@ class ol(Element[ComplexChildren, OlAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_OlAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -328,7 +334,7 @@ class dt(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -339,7 +345,7 @@ class dd(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -350,7 +356,7 @@ class dl(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -361,7 +367,7 @@ class section(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -382,7 +388,7 @@ class output(Element[AnyChildren, OutputAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_OutputAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -393,7 +399,7 @@ class legend(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -404,7 +410,7 @@ class option(Element[AnyChildren, OptionAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_OptionAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -429,7 +435,7 @@ class optgroup(Element[AnyChildren, OptgroupAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_OptgroupAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -440,7 +446,7 @@ class select(Element[AnyChildren, SelectAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_SelectAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -457,7 +463,7 @@ class textarea(Element[PrimitiveChildren | Template, TextAreaAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren | Template],
+        *children: Nested[PrimitiveChildren | Template | None],
         **attrs: Unpack[_TextAreaAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -468,7 +474,7 @@ class fieldset(Element[AnyChildren, FieldsetAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_FieldsetAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -479,7 +485,7 @@ class form(Element[AnyChildren, FormAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_FormAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -499,7 +505,9 @@ class svg(Element[AnyChildren, SvgAttrs]):
     html_name = "svg"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_SvgAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_SvgAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -509,7 +517,7 @@ class circle(Element[AnyChildren, CircleAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_CircleAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -520,7 +528,7 @@ class line(Element[AnyChildren, LineAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_LineAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -531,7 +539,7 @@ class path(Element[AnyChildren, PathAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_PathAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -542,7 +550,7 @@ class polyline(Element[AnyChildren, PolylineAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_PolylineAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -553,7 +561,7 @@ class b(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -564,7 +572,7 @@ class i(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -575,7 +583,7 @@ class s(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -586,7 +594,7 @@ class u(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -597,7 +605,7 @@ class strong(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -608,7 +616,7 @@ class em(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -619,7 +627,7 @@ class mark(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -629,7 +637,9 @@ class del_(Element[AnyChildren, DelAttrs]):
     html_name = "del"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_DelAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_DelAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -638,7 +648,9 @@ class ins(Element[AnyChildren, InsAttrs]):
     html_name = "ins"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_InsAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_InsAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -648,7 +660,7 @@ class header(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -659,7 +671,7 @@ class big(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -670,7 +682,7 @@ class small(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -681,7 +693,7 @@ class code(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -692,7 +704,7 @@ class pre(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -703,7 +715,7 @@ class cite(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -714,7 +726,7 @@ class blockquote(Element[AnyChildren, BlockquoteAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_BlockquoteAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -725,7 +737,7 @@ class abbr(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -736,7 +748,7 @@ class h1(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -747,7 +759,7 @@ class h2(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -758,7 +770,7 @@ class h3(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -769,7 +781,7 @@ class h4(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -780,7 +792,7 @@ class h5(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -791,7 +803,7 @@ class h6(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -807,7 +819,9 @@ class title(Element[PrimitiveChildren | Template, NoAttrs]):
     html_name = "title"
 
     def __init__(
-        self, *children: Nested[PrimitiveChildren | Template], **attrs: Unpack[NoAttrs]
+        self,
+        *children: Nested[PrimitiveChildren | Template | None],
+        **attrs: Unpack[NoAttrs],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -861,7 +875,8 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
             theme: The theme to render the styles with, the default theme if None.
             **attrs: Attributes of the style element, e.g. ``media`` or ``id``.
         """
-        attrs.setdefault("type", "text/css")
+        if attrs.get("type") is None:
+            attrs["type"] = "text/css"
         return cls(from_components(*components, theme=theme), **attrs)
 
     @classmethod
@@ -880,7 +895,8 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
                 ``style.load(theme=dark, media="(prefers-color-scheme: dark)")``
                 renders a stylesheet that applies only in dark mode.
         """
-        attrs.setdefault("type", "text/css")
+        if attrs.get("type") is None:
+            attrs["type"] = "text/css"
         return cls(from_loaded(cache=cache, theme=theme), **attrs)
 
     def __getitem__(self, key: str | tuple[str, ...]) -> CSSProperties | GlobalStyles:
@@ -930,7 +946,7 @@ class script(Element[PrimitiveChildren, ScriptAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
+        *children: Nested[PrimitiveChildren | None],
         **attrs: Unpack[_ScriptAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -941,7 +957,7 @@ class noscript(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -961,7 +977,7 @@ class head(Element[AnyChildren, NoAttrs]):
     html_name = "head"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[NoAttrs]
+        self, *children: Nested[AnyChildren | None], **attrs: Unpack[NoAttrs]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -971,7 +987,7 @@ class body(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -982,7 +998,7 @@ class footer(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1014,7 +1030,7 @@ class article(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1025,7 +1041,7 @@ class address(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1036,7 +1052,7 @@ class caption(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1057,7 +1073,7 @@ class colgroup(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1078,7 +1094,7 @@ class aside(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1099,7 +1115,7 @@ class audio(Element[AnyChildren, AudioAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_AudioAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1120,7 +1136,7 @@ class bdi(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1131,7 +1147,7 @@ class bdo(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1142,7 +1158,7 @@ class canvas(Element[AnyChildren, CanvasAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_CanvasAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1153,7 +1169,7 @@ class data(Element[AnyChildren, DataAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_DataAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1164,7 +1180,7 @@ class datalist(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1175,7 +1191,7 @@ class details(Element[AnyChildren, DetailsAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_DetailsAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1186,7 +1202,7 @@ class dfn(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1197,7 +1213,7 @@ class dialog(Element[AnyChildren, DialogAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_DialogAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1218,7 +1234,7 @@ class figcaption(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1229,7 +1245,7 @@ class figure(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1240,7 +1256,7 @@ class hgroup(Element[ComplexChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1253,7 +1269,7 @@ class hrgroup(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         warnings.warn(
@@ -1280,7 +1296,7 @@ class kbd(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1290,7 +1306,9 @@ class map(Element[AnyChildren, MapAttrs]):
     html_name = "map"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_MapAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_MapAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -1300,7 +1318,7 @@ class menu(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1311,7 +1329,7 @@ class meter(Element[AnyChildren, MeterAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_MeterAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1322,7 +1340,7 @@ class nav(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1333,7 +1351,7 @@ class object(Element[AnyChildren, ObjectAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_ObjectAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1354,7 +1372,7 @@ class picture(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1365,7 +1383,7 @@ class progress(Element[AnyChildren, ProgressAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_ProgressAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1375,7 +1393,9 @@ class q(Element[AnyChildren, QAttrs]):
     html_name = "q"
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[_QAttrs[AttrText, None]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_QAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -1385,7 +1405,7 @@ class rp(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1396,7 +1416,7 @@ class rt(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1407,7 +1427,7 @@ class ruby(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1418,7 +1438,7 @@ class samp(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1429,7 +1449,7 @@ class search(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1440,7 +1460,7 @@ class slot(Element[AnyChildren, SlotAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_SlotAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1451,7 +1471,7 @@ class sub(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1462,7 +1482,7 @@ class summary(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1473,7 +1493,7 @@ class sup(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1484,7 +1504,7 @@ class template(Element[AnyChildren, HtmlAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_HtmlAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1495,7 +1515,7 @@ class time(Element[AnyChildren, TimeAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_TimeAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1516,7 +1536,7 @@ class var(Element[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -1527,7 +1547,7 @@ class video(Element[AnyChildren, VideoAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_VideoAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)

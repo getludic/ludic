@@ -629,7 +629,7 @@ def test_render_can_return_any_object_with_to_html() -> None:
 
 def test_none_renders_nothing() -> None:
     def rows(name: Any, phone: Any) -> div:
-        return div(b("a"), name, p(phone), t" {phone}", None, id=name or "x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        return div(b("a"), name, p(phone), t" {phone}", None, id=name or "x")
 
     for row in (rows, compiled(rows)):
         assert row(None, None).to_html() == '<div id="x"><b>a</b><p></p> </div>'

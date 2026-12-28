@@ -54,7 +54,7 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_QuoteAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -71,7 +71,7 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
                     if text:
                         # Keep the type of the text, e.g. Safe stays Safe.
                         paragraphs[-1].append(type(child)(text))
-            else:
+            elif child is not None:
                 paragraphs[-1].append(child)
 
         children: list[BaseElement] = [

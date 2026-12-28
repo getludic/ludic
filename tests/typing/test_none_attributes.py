@@ -1,13 +1,16 @@
-"""``None`` must mean the same as an attribute that is not given."""
+"""``None`` must mean the same as an attribute or a child that is not given."""
 
+import inspect
 import warnings
 from collections.abc import Callable
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, get_origin
+from typing import Any, get_origin, get_type_hints
 
 import pytest
 
+from ludic import attrs
+from ludic.attrs import Alias
 from ludic.catalog import (
     buttons,
     forms,
@@ -18,11 +21,14 @@ from ludic.catalog import (
     pages,
     quotes,
     tables,
+    tabs,
     typography,
 )
 from ludic.compiler import compiled
+from ludic.format import _load_attrs_names, _to_attr_name
 from ludic.html import a, div, h2
 from ludic.html import input as html_input
+from ludic.types import Nested
 
 from .test_tstring_attributes import CHILDREN, CLASSES, REQUIRED, _get_attrs
 
@@ -121,6 +127,43 @@ def test_none_with_other_attributes(
     create: Callable[[Any], Any], expected: Any
 ) -> None:
     assert Tags(create(None).to_html()).found == Tags(expected.to_html()).found
+
+
+@pytest.mark.filterwarnings("ignore:The hrgroup element:DeprecationWarning")
+@pytest.mark.parametrize("name", CLASSES)
+def test_none_leaves_a_child_out(name: str) -> None:
+    cls: Any = CLASSES[name]
+    annotation = inspect.signature(cls.__init__).parameters["children"].annotation
+    if get_origin(annotation) is not Nested:
+        return  # It has no children, or their positions have a meaning
+    spec, _ = _get_attrs(cls)
+    required = {
+        key: REQUIRED[key] for key in (get_origin(spec) or spec).__required_keys__
+    }
+    child: Any = tabs.Tab("x", label="x") if cls is tabs.Tabs else "x"
+
+    expected = cls(child, **required).to_html()
+    if cls in (tables.TableRow, tables.TableHead):
+        html = cls(child, None).to_html()
+        assert html.count("<t") == expected.count("<t") + 1  # An empty cell
+        return
+    assert cls(child, None, **required).to_html() == expected
+    assert cls([None, child], **required).to_html() == expected
+
+
+def test_names_of_attributes() -> None:
+    """The names are not read from ``Alias``, because that takes too much time."""
+    names = _load_attrs_names()
+    found = set()
+    for class_name, spec in vars(attrs).items():
+        if class_name.endswith("Attrs"):
+            for key, hint in get_type_hints(spec, include_extras=True).items():
+                metadata = getattr(hint, "__metadata__", ())
+                aliases = [str(item) for item in metadata if isinstance(item, Alias)]
+                if key not in ("dataset", "attrs"):
+                    assert [names[key]] == (aliases or [_to_attr_name(key)]), key
+                found.add(key)
+    assert found == names.keys() | {"dataset", "attrs"}
 
 
 SOURCE = """

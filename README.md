@@ -53,7 +53,7 @@ Link("here")
 # error: Missing named argument "to" for "Link"
 ```
 
-An attribute set to `None` is left out, so you can write `a("Home", href="/", aria_current="page" if active else None)`.
+An attribute set to `None` is left out, so you can write `a("Home", href="/", aria_current="page" if active else None)`. So is a child of an element, as in `div(name, p(error) if error else None)`.
 
 This is not a full HTML validator. Elements such as `p` and `div` accept any children, so mypy does not report a `div` inside a `p`.
 

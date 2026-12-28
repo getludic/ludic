@@ -171,11 +171,11 @@ class _HtmlAttrs[T: AttrText, N: None](Attrs, total=False):
     # Special attributes
     classes: Annotated[list[str] | N, Alias("class")]  # merged with class_
     dataset: Mapping[str, T | int | bool | float] | N  # renders data-* attributes
-    attrs: Mapping[str, T | int | bool | float | list[str]] | N
+    attrs: Mapping[str, T | int | bool | float | list[str]] | N  # raw attributes
 
 
 class HtmlAttrsOf[T: AttrText](_HtmlAttrs[T, Never], total=False):
-    """Common attributes for HTML elements."""  # raw attributes
+    """Common attributes for HTML elements."""
 
 
 class HtmlAttrs(HtmlAttrsOf[str], total=False):

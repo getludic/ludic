@@ -99,7 +99,7 @@ class Paragraph(Component[AnyChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -131,7 +131,9 @@ class Code(Component[str, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[str], **attrs: Unpack[_GlobalAttrs[AttrText, None]]
+        self,
+        *children: Nested[str | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -254,7 +256,9 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[str], **attrs: Unpack[_CodeBlockAttrs[AttrText, None]]
+        self,
+        *children: Nested[str | None],
+        **attrs: Unpack[_CodeBlockAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -272,7 +276,7 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
 
     @override
     def render(self) -> pre | div:
-        content = "".join(self.children)
+        content = "".join(child for child in self.children if child is not None)
         append_line_numbers = self.attrs.get("line_numbers")
         if append_line_numbers is None:
             append_line_numbers = self.theme.code.line_numbers

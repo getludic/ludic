@@ -71,7 +71,7 @@ class Card(Component[AnyChildren, CardAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_CardAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)

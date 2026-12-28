@@ -15,6 +15,7 @@ import pytest
 import ludic.catalog
 from ludic.attrs import AttrText
 from ludic.base import BaseElement
+from ludic.catalog.tables import TableHead, TableRow
 from ludic.elements import ElementStrict
 from ludic.types import Nested, NoChildren
 
@@ -63,9 +64,12 @@ def test_init_matches_declaration(
         assert annotation.__unpacked__
         assert get_args(annotation) == tuple(children)
     else:
-        (child,) = children
+        child: Any = children[0]
         nested: Any = Nested
-        assert annotation == (child if child is NoChildren else nested[child])
+        # An empty cell keeps the others in their columns, so None is not left out.
+        is_row = cls in (TableRow, TableHead)
+        expected = child if child is NoChildren else nested[child | None]
+        assert annotation == (nested[child] if is_row else expected)
 
     annotation = parameters["attrs"].annotation
     assert get_origin(annotation) is Unpack

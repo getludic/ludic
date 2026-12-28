@@ -433,7 +433,7 @@ class Option(Component[AnyChildren, OptionAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_OptionAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -471,7 +471,7 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
 
     def __init__(
         self,
-        *children: Nested[Option],
+        *children: Nested[Option | None],
         **attrs: Unpack[_SelectFieldAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -649,7 +649,7 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
+        *children: Nested[PrimitiveChildren | None],
         **attrs: Unpack[_TextAreaFieldAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -679,7 +679,7 @@ class Form(Component[ComplexChildren, FormAttrs]):
 
     def __init__(
         self,
-        *children: Nested[ComplexChildren],
+        *children: Nested[ComplexChildren | None],
         **attrs: Unpack[_FormAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)

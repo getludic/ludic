@@ -44,7 +44,9 @@ class Anchor(Component[str, AnchorAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[str], **attrs: Unpack[_AnchorAttrs[AttrText, None]]
+        self,
+        *children: Nested[str | None],
+        **attrs: Unpack[_AnchorAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 

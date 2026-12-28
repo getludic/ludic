@@ -14,7 +14,7 @@ class Key(Component[PrimitiveChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
+        *children: Nested[PrimitiveChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -29,7 +29,7 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
+        *children: Nested[PrimitiveChildren | None],
         **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -80,7 +80,7 @@ class Pairs(Component[Key | Value, PairsAttrs]):
 
     def __init__(
         self,
-        *children: Nested[Key | Value],
+        *children: Nested[Key | Value | None],
         **attrs: Unpack[_PairsAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
