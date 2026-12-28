@@ -5,6 +5,7 @@ from types import NoneType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints
 
 from starlette._utils import is_async_callable
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, Headers, QueryParams
 from starlette.requests import Request
@@ -21,10 +22,11 @@ from starlette.websockets import WebSocket
 
 from ludic import checks
 from ludic.base import BaseElement, call_with_context, render_element
+from ludic.contexts import is_javascript
 from ludic.elements import Blank
-from ludic.format import is_expanded
+from ludic.format import RenderedHTML, format_source, get_source_language, is_expanded
 from ludic.styles.linked import rendering_response
-from ludic.types import AnyChildren, JavaScript, Nested, Safe
+from ludic.types import AnyChildren, Nested, Safe
 from ludic.web import datastructures as ds
 from ludic.web.parsers import BaseParser
 
@@ -52,8 +54,10 @@ async def run_in_threadpool_safe[T, **P](
     return response
 
 
-def _read_iterator(content: Any) -> Any:
-    """Change a generator or another iterator to a list, so it can be read twice."""
+def _read_content(content: Any) -> Any:
+    """Change an iterator to a list, so it can be read twice, and mark finished HTML."""
+    if isinstance(content, RenderedHTML):
+        return Safe(content)
     is_iterator = hasattr(type(content), "__next__") and is_expanded(type(content))
     return list(content) if is_iterator else content
 
@@ -66,11 +70,11 @@ async def call_handler(handler: Callable[..., Any], *args: Any, **kwargs: Any) -
 
     def read(response: Any) -> Any:
         if isinstance(response, tuple) and response:
-            content = _read_iterator(response[0])
+            content = _read_content(response[0])
             # A named tuple stays as it is if there is nothing to read
             is_same = content is response[0]
             return response if is_same else (content, *response[1:])
-        return _read_iterator(response)
+        return _read_content(response)
 
     if is_async_callable(handler):
         return read(await handler(*args, **kwargs))
@@ -81,9 +85,34 @@ def has_element(content: Any) -> bool:
     """Check if it is an element, a t-string or finished HTML, or a list with one."""
     if isinstance(content, list | tuple):
         return any(map(has_element, content))
-    if isinstance(content, JavaScript):  # It is safe, but it is not HTML
+    if is_javascript(content):  # It is safe, but it is not HTML
         return False
     return isinstance(content, BaseElement | Template | Safe)
+
+
+def _read_items(content: Any) -> Any:
+    """Change generators and other collections in the content to lists, at any depth."""
+    if is_expanded(type(content)) and not isinstance(content, Template):
+        return [_read_items(item) for item in content]
+    return content
+
+
+class _Content(Blank[Any]):
+    """What a handler returned, kept as it is for a response with JavaScript or CSS."""
+
+    def __init__(self, content: Any) -> None:
+        content = _read_items(content)
+        super().__init__(content)
+        self.content = content
+
+
+def has_template(content: Any) -> bool:
+    """Check if there is a t-string in what a handler returned, also in a list."""
+    if isinstance(content, _Content):
+        content = content.content
+    if isinstance(content, list):
+        return any(map(has_template, content))
+    return isinstance(content, Template)
 
 
 def get_element(content: Any, accepts_empty: bool = True) -> BaseElement | None:
@@ -106,7 +135,7 @@ def get_element(content: Any, accepts_empty: bool = True) -> BaseElement | None:
     if is_empty or (
         isinstance(content, list | Template | Safe) and has_element(content)
     ):
-        return Blank(content)
+        return _Content(content)
     return None
 
 
@@ -292,13 +321,40 @@ async def extract_from_request(  # noqa
 class LudicResponse(HTMLResponse):
     """Response with an element, a t-string, a text or a list of them.
 
-    A text is escaped, like among the children of an element. Bytes are sent as they
-    are, because they are already encoded.
+    A text is escaped, like among the children of an element. The result of
+    ``to_html()`` is HTML. Bytes are sent as they are, because they are already encoded.
+
+    With a content type of JavaScript, JSON or CSS, the values of a t-string are data
+    in this language. With others, they are escaped for HTML, which is not safe in a
+    script. Browsers would run such a response in ``<script src>`` if somebody forgot
+    the type, so it has the header ``X-Content-Type-Options: nosniff``.
     """
+
+    def __init__(
+        self,
+        content: Nested[AnyChildren | None] | bytes | memoryview = None,
+        status_code: int = 200,
+        headers: Mapping[str, str] | None = None,
+        media_type: str | None = None,
+        background: BackgroundTask | None = None,
+    ) -> None:
+        type_ = Headers(headers).get("content-type") or media_type or self.media_type
+        self._type = type_ or ""
+        content = _read_items(content)
+        super().__init__(content, status_code, headers, media_type, background)
+        if has_template(content) and get_source_language(self._type) is None:
+            self.headers.setdefault("x-content-type-options", "nosniff")
 
     def render(self, content: Nested[AnyChildren | None] | bytes | memoryview) -> bytes:
         if isinstance(content, bytes | memoryview):
             return bytes(content)
+        if isinstance(content, RenderedHTML):
+            return content.encode("utf-8")
+        source = content.content if isinstance(content, _Content) else content
+        if is_expanded(type(source)):
+            text = format_source(source, self._type)
+            if text is not None:
+                return text.encode("utf-8")
         element: Any = content if hasattr(content, "to_html") else Blank(content)
         with rendering_response():
             return render_element(element).encode("utf-8")

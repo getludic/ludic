@@ -7,6 +7,7 @@ from typing import Any, ClassVar, Final
 from .format import (
     PLAIN,
     ElementHTML,
+    RenderedHTML,
     Template,
     escape,
     expand,
@@ -403,10 +404,14 @@ class BaseElement(metaclass=ABCMeta):
         return element
 
     def to_html(self) -> str:
-        """Convert an element tree to an HTML string."""
+        """Convert an element tree to an HTML string.
+
+        It is a string anywhere, so templates escape it. Pass the element itself to
+        them. Only the responses know it, see :class:`RenderedHTML`.
+        """
         out: list[str] = []
         _write_base_element(self, out, _INHERITED.contexts.get(id(self)))
-        return "".join(out)
+        return RenderedHTML("".join(out))
 
 
 WRITERS[BaseElement.to_html] = _write_base_element

@@ -35,7 +35,7 @@ from .base import (
 from .checks import check_call
 from .contexts import SCRIPT_URL_START, URL_ATTRS, is_script_url
 from .elements import Blank
-from .format import PLAIN, escape, expand, format_html_attrs
+from .format import PLAIN, RenderedHTML, escape, expand, format_html_attrs
 from .types import Safe
 
 # Constants with this prefix are replaced by objects in the compiled code.
@@ -128,7 +128,7 @@ def _get_compiled_class(cls: Any) -> Any:
     def to_html(self: Any) -> str:
         out: list[str] = []
         _write_compiled(self, out, _INHERITED.contexts.get(id(self)))
-        return "".join(out)
+        return RenderedHTML("".join(out))
 
     def get_property(name: str) -> property:
         return property(

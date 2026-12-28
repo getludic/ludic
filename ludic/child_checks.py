@@ -22,7 +22,7 @@ from typing import Any, Final
 
 from .base import WRITERS, BaseElement
 from .checks import ChildWarning, _get_caller
-from .format import ENDLESS, ElementHTML
+from .format import ENDLESS, RenderedHTML
 from .page_checks import _find_place, warn_at
 from .utils import has_only_repr
 
@@ -90,7 +90,7 @@ def _get_message(name: str, child: Any) -> str | None:
         return 'A dictionary is in the script as its repr(). Write t"{data}" as JSON.'
     if name in _SOURCES:
         return None
-    if cls is ElementHTML:
+    if isinstance(child, RenderedHTML):
         return (
             "An element was converted to a string, so its tags are in the page as a "
             "text. Pass it as a child."

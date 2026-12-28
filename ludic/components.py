@@ -16,7 +16,7 @@ from .base import (
 )
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
-from .format import format_html_attrs
+from .format import RenderedHTML, format_html_attrs
 from .html import div, span
 from .styles import Theme
 from .styles.themes import get_context_theme
@@ -89,7 +89,7 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
     def to_html(self) -> str:
         out: list[str] = []
         _write_component(self, out, _INHERITED.contexts.get(id(self)))
-        return "".join(out)
+        return RenderedHTML("".join(out))
 
     @abstractmethod
     def render(self) -> BaseElement:

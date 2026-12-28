@@ -27,7 +27,7 @@ from .contexts import (
     is_javascript,
     read_template,
 )
-from .format import ElementHTML, format_attr_value, format_code, to_css_property
+from .format import RenderedHTML, format_attr_value, format_code, to_css_property
 from .page_checks import _find_place, warn_at
 from .style_checks import CONDITIONS, get_text_message
 from .styles.collect import CollectedStyles
@@ -79,7 +79,7 @@ def _check_js(name: str, value: Any, report: Report) -> None:
 
 def _check_srcdoc(_: str, value: Template, report: Report) -> None:
     parts = [part for _, part in read_template(value, is_javascript) if part]
-    if any(isinstance(part.value, ElementHTML) for part in parts):
+    if any(isinstance(part.value, RenderedHTML) for part in parts):
         report(
             "An element was converted to a string, so its tags are in the document as "
             "a text. Pass the element itself."
