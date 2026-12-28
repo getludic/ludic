@@ -26,26 +26,6 @@ ROUNDS = 3
 BUDGET_NS = 200_000_000
 
 
-def create_app() -> LudicApp:
-    """Create an app with every page, both rendered and as a finished string."""
-    app = LudicApp()
-
-    def add_routes(name: str) -> None:
-        html = CASES[name]().to_html()
-
-        @app.get(f"/ludic/{name}")
-        async def rendered() -> Any:
-            return CASES[name]()
-
-        @app.get(f"/static/{name}")
-        async def static() -> HTMLResponse:
-            return HTMLResponse(html)
-
-    for name in CASES:
-        add_routes(name)
-    return app
-
-
 async def request(app: LudicApp, path: str) -> bytes:
     """Send a GET request to the app and return the body of the response."""
     body = bytearray()
@@ -74,9 +54,30 @@ async def request(app: LudicApp, path: str) -> bytes:
     return bytes(body)
 
 
+async def create_app() -> LudicApp:
+    """Create an app with every page, both rendered and as a finished string."""
+    app = LudicApp()
+
+    async def add_routes(name: str) -> None:
+        @app.get(f"/ludic/{name}")
+        async def rendered() -> Any:
+            return CASES[name]()
+
+        # Rendered by the app, because only its pages link to the styles
+        html = (await request(app, f"/ludic/{name}")).decode()
+
+        @app.get(f"/static/{name}")
+        async def static() -> HTMLResponse:
+            return HTMLResponse(html)
+
+    for name in CASES:
+        await add_routes(name)
+    return app
+
+
 async def measure() -> dict[str, dict[str, float]]:
     """Get the best times of the requests in nanoseconds."""
-    app = create_app()
+    app = await create_app()
     result: dict[str, dict[str, float]] = {}
     for name in CASES:
         expected = await request(app, f"/static/{name}")
