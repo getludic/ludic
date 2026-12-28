@@ -46,7 +46,7 @@ class Request(BaseRequest):
             The URL path.
         """
         return quote_address(
-            lambda params: self._find_path(endpoint, params), path_params
+            endpoint, lambda params: self._find_path(endpoint, params), path_params
         )
 
     def _find_path(

@@ -339,7 +339,7 @@ class LudicApp(Starlette):
                 return find_address(self.routes, endpoint, params)
             return self.router.url_path_for(endpoint, **params)
 
-        return quote_address(find, path_params)
+        return quote_address(endpoint, find, path_params)
 
     def add_exception_handler[TCallable: Callable[..., Any]](
         self,

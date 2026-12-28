@@ -233,8 +233,10 @@ async def extract_from_request(  # noqa
     handler_kwargs: dict[str, Any] = {}
     type_hints = get_type_hints(handler)
 
-    if all(key in parameters for key in request.path_params):
-        handler_kwargs.update(request.path_params)
+    # Only those that the handler declares. ``**kwargs`` does not get the others.
+    for key, value in request.path_params.items():
+        if key in parameters:
+            handler_kwargs[key] = value
 
     for name, param in parameters.items():
         annotation = type_hints.get(name, param.annotation)

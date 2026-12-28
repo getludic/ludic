@@ -156,6 +156,13 @@ def test_text_in_the_path(annotation: Any, advice: str) -> None:
     assert TestClient(app).get("/items/5").text == "<p>'5'</p>"
 
 
+def test_text_in_the_path_with_other_parameters() -> None:
+    app = LudicApp()
+    with pytest.warns(PathParameterWarning, match=r"Write \{id:int\} in the path"):
+        app.get("/x/{other}/{id}")(create_handler(int))
+    assert TestClient(app).get("/x/a/5").text == "<p>'5'</p>"
+
+
 def test_text_in_the_path_of_an_endpoint() -> None:
     class Room(Endpoint[NoAttrs]):
         @classmethod
@@ -205,7 +212,7 @@ def test_no_false_alarm_about_the_path() -> None:
         app.get("/converted/{id}")(converted)
         for annotation in (str, str | None, int | str, Any, object, list[int], "str"):
             app.get("/items/{id}")(create_handler(annotation))
-        for path in ("/x/{id:int}", "/x", "/x/{other}", "/x/{id}/{other}"):
+        for path in ("/x/{id:int}", "/x", "/x/{other}", "/x/{id:int}/{other}"):
             app.get(path)(create_handler(int))
         app.get("/x/{id:uuid}")(create_handler(UUID))
         app.get("/later/{id}")(later)

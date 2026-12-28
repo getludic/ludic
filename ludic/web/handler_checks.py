@@ -71,10 +71,9 @@ def check_path(
         hints = get_type_hints(function, include_extras=True)
     except Exception:  # For example a class that is defined later
         return
-    if any(name not in parameters for name in convertors):
-        return  # The handler does not get any of them
-
     for name, convertor in convertors.items():
+        if name not in parameters:
+            continue
         type_ = _get_type(hints.get(name))
         if type(convertor) not in (StringConvertor, PathConvertor):
             continue
