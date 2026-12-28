@@ -1,8 +1,9 @@
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from string.templatelib import Template
 from typing import Annotated, Any
 
+import httpx
 import pytest
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Response, WebSocket
 from fastapi.routing import APIRoute
@@ -702,3 +703,184 @@ def test_status_200_from_the_handler_for_htmx() -> None:
 
     response = TestClient(app).post("/", headers={"HX-Request": "true"})
     assert (response.status_code, response.text) == (200, "")
+
+
+type Nothing = Annotated[tuple[None, int], "Nothing"]
+TRIGGER = {"HX-Trigger": "x"}
+
+
+@pytest.mark.parametrize(
+    ("annotation", "result", "for_htmx", "for_others"),
+    [
+        (tuple[None, int], (None, 204), (204, ""), (204, "")),
+        (tuple[None, int, dict[str, str]], (None, 202, TRIGGER), (202, ""), (202, "")),
+        (tuple[None, dict[str, str]], (None, TRIGGER), (204, ""), (204, "")),
+        (Nothing, (None, 404), (404, ""), (404, "")),
+        (dict[str, int] | Nothing, (None, 404), (404, ""), (404, "")),
+        (tuple[p | None, int], (None, 404), (404, ""), (404, "")),
+        # Without a type, it can be data
+        ("missing", (None, 404), (404, ""), (200, "[null,404]")),
+        (Any, (None, 404), (404, ""), (200, "[null,404]")),
+        (Any, (None, 202, TRIGGER), (202, ""), (200, '[null,202,{"HX-Trigger":"x"}]')),
+        (Any, (None, TRIGGER), (204, ""), (200, '[null,{"HX-Trigger":"x"}]')),
+        (Any, (None, 5), (200, "[null,5]"), (200, "[null,5]")),
+        (Any, (None, 600), (200, "[null,600]"), (200, "[null,600]")),
+        (Any, (None, "a"), (200, '[null,"a"]'), (200, '[null,"a"]')),
+        (Any, (None,), (200, "[null]"), (200, "[null]")),
+        (Any, (), (200, "[]"), (200, "[]")),
+        # The type says that it is data
+        (dict[str, int] | Nothing, {"a": 1}, (200, '{"a":1}'), (200, '{"a":1}')),
+        (tuple[int | None, int], (None, 204), (200, "[null,204]"), (200, "[null,204]")),
+        (tuple[None], (None,), (200, "[null]"), (200, "[null]")),
+    ],
+)
+def test_none_in_a_tuple(
+    annotation: Any, result: Any, for_htmx: tuple[int, str], for_others: tuple[int, str]
+) -> None:
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+
+    def handler(response: Response):  # type: ignore[no-untyped-def]
+        response.set_cookie("a", "1")
+        response.headers["HX-Trigger"] = "other"
+        return result
+
+    if annotation != "missing":
+        handler.__annotations__["return"] = annotation
+    router.get("/")(handler)
+    app.include_router(router, prefix="/in")
+    client = TestClient(app)
+    for headers, expected in (({"HX-Request": "true"}, for_htmx), ({}, for_others)):
+        response = client.get("/in/", headers=headers)
+        assert (response.status_code, response.text) == expected
+        assert response.cookies["a"] == "1"
+        is_returned = not response.text and TRIGGER in result
+        trigger = "x" if is_returned else "other"
+        assert response.headers.get_list("HX-Trigger") == [trigger]
+
+
+def test_none_in_a_tuple_is_not_described_as_json() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    @app.get("/none")
+    def none() -> tuple[None, int]:
+        return None, 204
+
+    @app.get("/data")
+    def data() -> tuple[int | None, int]:
+        return None, 204
+
+    paths = app.openapi()["paths"]
+    assert "content" not in paths["/none"]["get"]["responses"]["200"]
+    assert "content" in paths["/data"]["get"]["responses"]["200"]
+
+
+def test_none_and_status_of_the_parameter_response_and_the_route() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    @app.get("/", status_code=202)
+    def handler(response: Response, status: int = 0) -> tuple[None, dict[str, str]]:
+        if status:
+            response.status_code = status
+        return None, TRIGGER
+
+    client = TestClient(app)
+    assert client.get("/").status_code == 202
+    assert client.get("/?status=201").status_code == 201
+
+
+def test_returned_json_null_stays_for_htmx() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+    app.get("/")(lambda: JSONResponse(None))
+    response = TestClient(app).get("/", headers={"HX-Request": "true"})
+    assert (response.status_code, response.text) == (200, "null")
+
+
+def test_app_called_by_a_dependency_does_not_change_the_request() -> None:
+    inner, app = FastAPI(), FastAPI()
+    inner.router.route_class = app.router.route_class = LudicRoute
+
+    @inner.get("/")
+    def get_inner() -> p:
+        return p("inner")
+
+    async def call_inner() -> Any:
+        transport = httpx.ASGITransport(app=inner)
+        async with httpx.AsyncClient(transport=transport, base_url="http://a") as c:
+            return (await c.get("/")).text
+
+    @app.delete("/", dependencies=[Depends(call_inner)])
+    async def delete() -> None:
+        await call_inner()
+
+    response = TestClient(app).delete("/", headers={"HX-Request": "true"})
+    assert (response.status_code, response.text) == (200, "")
+
+
+class Hello:
+    def __call__(self, name: str = "x") -> p:
+        return p(name)
+
+
+class AsyncHello:
+    __slots__ = ()
+
+    async def __call__(self, name: str = "x") -> p | None:
+        return p(name)
+
+
+def hello(tag: str, name: str = "x") -> p:
+    return p(name, id=tag)
+
+
+async def async_hello(tag: str, name: str = "x") -> tuple[p, int]:
+    return p(name, id=tag), 200
+
+
+@pytest.mark.parametrize("is_included", [False, True])
+@pytest.mark.parametrize(
+    ("handler", "text"),
+    [
+        (Hello(), "<p>a</p>"),
+        (AsyncHello(), "<p>a</p>"),
+        (Hello().__call__, "<p>a</p>"),
+        (functools.partial(hello, "1"), '<p id="1">a</p>'),
+        (functools.partial(hello, tag="1"), '<p id="1">a</p>'),
+        (functools.partial(async_hello, "1"), '<p id="1">a</p>'),
+        (functools.partial(Hello()), "<p>a</p>"),
+    ],
+)
+def test_handler_that_is_an_object(handler: Any, text: str, is_included: bool) -> None:
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+    router.add_api_route("/hello", handler, name="hello")
+    if is_included:
+        app.include_router(router)
+    else:
+        app.router.routes.extend(router.routes)
+    response = TestClient(app).get("/hello?name=a")
+    assert (response.status_code, response.text) == (200, text)
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert find_address(app.routes, handler, {}) == "/hello"
+    (parameter, *_) = app.openapi()["paths"]["/hello"]["get"]["parameters"][-1:]
+    assert parameter["name"] == "name"
+
+
+def test_object_that_returns_data() -> None:
+    class Items:
+        def __call__(self) -> list[Item]:
+            return [Item(name="x")]
+
+    class Stream:
+        def __call__(self) -> Iterator[Item]:
+            yield Item(name="x")
+
+    app, plain = FastAPI(), FastAPI()
+    app.router.route_class = LudicRoute
+    for path, handler in (("/items", Items()), ("/stream", Stream())):
+        app.add_api_route(path, handler, response_model=None)
+        plain.add_api_route(path, handler, response_model=None)
+        response, expected = (TestClient(a).get(path) for a in (app, plain))
+        assert response.text == expected.text
+        assert response.headers == expected.headers
