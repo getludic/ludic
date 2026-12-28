@@ -1,9 +1,12 @@
+import asyncio
+
 import pytest
 
 from benchmarks.__main__ import CASES as CASE_NAMES
 from benchmarks.__main__ import check_same_content, normalize, start_worker
 from benchmarks.check_output import random_outputs
 from benchmarks.ludic_cases import CASES
+from benchmarks.request import create_app, request
 
 
 def test_case_names() -> None:
@@ -37,3 +40,14 @@ def test_normalize_ignores_only_the_syntax() -> None:
 @pytest.mark.filterwarnings("ignore:The hrgroup element")
 def test_random_trees_are_reproducible() -> None:
     assert list(random_outputs(50)) == list(random_outputs(50))
+
+
+def test_requests_get_the_same_page_rendered_and_finished() -> None:
+    async def check() -> None:
+        app = await create_app()
+        for name in CASES:
+            rendered = await request(app, f"/ludic/{name}")
+            assert b"</" in rendered
+            assert await request(app, f"/static/{name}") == rendered
+
+    asyncio.run(check())
