@@ -1,3 +1,4 @@
+import asyncio
 import functools
 from collections.abc import Callable, Iterator
 from string.templatelib import Template
@@ -6,11 +7,17 @@ from typing import Annotated, Any
 import httpx
 import pytest
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Response, WebSocket
+from fastapi.exceptions import ResponseValidationError
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from starlette.datastructures import URLPath
-from starlette.responses import JSONResponse, RedirectResponse
+from starlette.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+)
 from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from ludic.attrs import GlobalAttrs
@@ -884,3 +891,70 @@ def test_object_that_returns_data() -> None:
         response, expected = (TestClient(a).get(path) for a in (app, plain))
         assert response.text == expected.text
         assert response.headers == expected.headers
+
+
+@pytest.mark.parametrize("is_default", [False, True])
+@pytest.mark.parametrize("cls", [HTMLResponse, PlainTextResponse, Response])
+def test_none_with_another_response_class(cls: Any, is_default: bool) -> None:
+    kwargs: Any = {"default_response_class" if is_default else "response_class": cls}
+    app = FastAPI(**(kwargs if is_default else {}))
+    router = APIRouter(route_class=LudicRoute)
+
+    @router.post("/clear", **({} if is_default else kwargs))
+    def clear(status: int | None = None):  # type: ignore[no-untyped-def]
+        return (None, status) if status else None
+
+    app.include_router(router)
+    client = TestClient(app, headers={"HX-Request": "true"})
+    response = client.post("/clear")
+    assert (response.status_code, response.text) == (200, "")
+    assert client.post("/clear?status=204").status_code == 204
+
+
+@pytest.mark.parametrize("cls", [None, HTMLResponse])
+def test_forgotten_return_is_an_error(cls: Any) -> None:
+    app = FastAPI(**({"default_response_class": cls} if cls else {}))
+    app.router.route_class = LudicRoute
+
+    @app.post("/type")
+    def with_type() -> Item:
+        return None  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
+
+    app.post("/model", response_model=Item)(lambda: None)
+    client = TestClient(app, headers={"HX-Request": "true"})
+    for path in ("/type", "/model"):
+        with pytest.raises(ResponseValidationError):
+            client.post(path)
+
+
+class RouteWithItsOwnHandler(LudicRoute):
+    def get_route_handler(self) -> Any:
+        return APIRoute.get_route_handler(self)
+
+
+def test_handler_without_the_request() -> None:
+    app = FastAPI()
+    app.router.route_class = RouteWithItsOwnHandler
+
+    def show(name: str) -> Any:
+        contents = {"p": p("x"), "error": (p("x"), 409), "none": (None, 404)}
+        return contents.get(name)
+
+    def nothing() -> p | None:
+        return None
+
+    app.get("/nothing")(nothing)
+    app.get("/{name}", status_code=202)(show)
+    client = TestClient(app, headers={"HX-Request": "true"})
+    for path, status, text in (
+        ("/p", 202, "<p>x</p>"),
+        ("/error", 409, "<p>x</p>"),
+        ("/nothing", 204, ""),
+        ("/none", 202, "[null,404]"),
+    ):
+        response = client.get(path)
+        assert (response.status_code, response.text) == (status, text)
+
+    route: Any = app.routes[-1]
+    assert asyncio.run(route.endpoint("p")).body == b"<p>x</p>"
+    assert asyncio.run(route.endpoint("other")) is None

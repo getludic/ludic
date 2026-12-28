@@ -42,11 +42,12 @@ _REMEMBER_RESPONSE = Depends(_remember_response)
 
 
 # The request of the route, which FastAPI does not give to the handler
-_REQUEST: ContextVar[Request] = ContextVar("request")
+_REQUEST: ContextVar[Request | None] = ContextVar("request", default=None)
+_IS_NONE = "ludic.is_none"
 
 
 def _create_response(
-    request: Request,
+    request: Request | None,
     element: BaseElement | None,
     status_code: int | None,
     headers: Headers | None,
@@ -58,6 +59,12 @@ def _create_response(
     the parameter ``response``. FastAPI adds them only to data. What the handler
     returned in a tuple wins over them.
     """
+    if request is None:  # Called in a test, or by a route class with its own handler
+        status_code = status_code or route_status
+        if element is None:
+            return Response(status_code=status_code or 204, headers=headers)
+        return LudicResponse(element, status_code or 200, headers)
+
     given: Response = request.scope[_RESPONSE]
     status_code = status_code or given.status_code or route_status
     result: Response
@@ -142,9 +149,9 @@ def function_wrapper[**P](
     tuple with a status code, headers or both, like in a LudicApp.
 
     An empty list is JSON and ``None`` is ``null``, as usual in FastAPI, unless the
-    return type of the handler says that it returns HTML. For a request from htmx,
-    ``None`` is always an empty response, see `LudicRoute`. So is ``None, 204`` if the
-    handler has no return type.
+    return type of the handler says that it returns HTML. For a request from htmx, an
+    empty response replaces ``null``, see `LudicRoute`, and also ``None, 204`` of a
+    handler without a return type.
 
     Args:
         handler (Callable[..., Any]): The FastAPI endpoint handler function.
@@ -160,7 +167,7 @@ def function_wrapper[**P](
     returns_none = any(map(_is_none_with_status, _get_members(annotation)))
     has_no_type = annotation in (None, Any)
 
-    def is_response(result: tuple[Any, ...], request: Request) -> bool:
+    def is_response(result: tuple[Any, ...], is_htmx: bool) -> bool:
         """Check if a tuple is a response with a status or headers, and not data."""
         if has_element(result):
             return True
@@ -171,9 +178,7 @@ def function_wrapper[**P](
         return (
             returns_html
             or returns_none
-            or (
-                has_no_type and is_from_htmx(request) and _has_status_or_headers(result)
-            )
+            or (has_no_type and is_htmx and _has_status_or_headers(result))
         )
 
     @functools.wraps(handler)
@@ -181,13 +186,16 @@ def function_wrapper[**P](
         request = _REQUEST.get()
         content = raw_response = await call_handler(handler, *args, **kwargs)
         status = headers = None
-        is_empty = content is None and (returns_html or is_from_htmx(request))
-        if isinstance(raw_response, tuple) and is_response(raw_response, request):
+        is_htmx = request is not None and is_from_htmx(request)
+        is_empty = content is None and returns_html
+        if isinstance(raw_response, tuple) and is_response(raw_response, is_htmx):
             content, status, headers = extract_response_status_headers(raw_response)
             is_empty = content is None
 
         element = get_element(content, accepts_empty=returns_list)
         if element is None and not is_empty:
+            if request is not None and is_htmx and raw_response is None:
+                request.scope[_IS_NONE] = True  # See `LudicRoute.get_route_handler`
             return raw_response
         return _create_response(request, element, status, headers, status_code)
 
@@ -293,8 +301,15 @@ class LudicRoute(APIRoute):
             request = LudicRequest(request.scope, request.receive)
             token = _REQUEST.set(request)
             try:
-                return await original_route_handler(request)
+                response = await original_route_handler(request)
             finally:
                 _REQUEST.reset(token)
+
+            # FastAPI checked the model, and another class than JSON has no ``null``
+            if request.scope.get(_IS_NONE) and response.body == b"null":
+                background = response.background
+                response = _create_response(request, None, None, None, self.status_code)
+                response.background = background
+            return response
 
         return custom_route_handler
