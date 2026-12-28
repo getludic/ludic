@@ -43,13 +43,14 @@ Blank(*(li(name) for name in names))
 ```
 
 - **`None`** for an attribute is left out, but mypy and ty report it. In `TableRow`, it shows the word `None`.
-- **Handlers:** for `None`, also from `DELETE`, htmx changes nothing. To remove the target, return `Blank()`. Handlers of exceptions cannot return a status.
+- **Handlers:** for `None`, also from `DELETE`, htmx changes nothing. To remove the target, return `Blank()`. Handlers of exceptions cannot return a status. A handler has to take all parameters of the path, otherwise it gets none of them.
 - **Addresses** are found by the name of the handler, so two handlers with the same name get the same one. The parameters are not quoted, so use `urllib.parse.quote(value, safe="")` for texts from users.
 - **Phones:** `Head` has no viewport. Add `meta(name="viewport", content="width=device-width, initial-scale=1")` to its children.
 - **Errors of a form:** `Parser` stops at the first one and has no `error.errors`. `create_fields` has no `errors` and `all_fields`, and makes no fields without data, so pass empty texts: `dict.fromkeys(Book.__annotations__, "")`. The fields ignore `error=`. Take the values as `str`, check them in the handler, and put the message into a `p` after the field.
 - **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]` or `color: Annotated[Color, Color]`. For more values with one name, use `form.getlist("color")` of `form: FormData`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored. The message of a `ValidationError` in a function is not shown.
 - **Files:** `Form` needs `enctype="multipart/form-data"`. Those in a parameter of the type `FormData` are closed. Read them in `async with request.form() as form:`.
 - **`create_fields`** has no field for `NotRequired[Annotated[...]]`, write `Annotated[NotRequired[str], FieldMeta()]`. Type checkers know only the types `text`, `email`, `password` and `hidden` in `FieldMeta`, so write `InputField(type="number")` for others.
+- **`create_rows`** shows a text such as "Name:Id:1" above each input. Write `FieldMeta(label=None, attrs={"aria_label": "Name"})`. Type checkers accept only a list of rows, `[*plants.values()]`.
 - **`List(li("One"))`** puts the `li` into another one. Use `Item` from `ludic.catalog.lists`.
 - `style={"background_color": "red"}` does nothing, write `"background-color"`.
 - `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.

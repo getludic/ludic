@@ -19,7 +19,7 @@ app = LudicApp()
 
 class Plant(Attrs):
     id: Annotated[int, ColumnMeta(identifier=True)]
-    name: Annotated[str, ColumnMeta(label="Name", kind=FieldMeta(label=None))]
+    name: Annotated[str, ColumnMeta(kind=FieldMeta())]
 
 
 PLANTS: dict[int, Plant] = {1: {"id": 1, "name": "Fern"}, 2: {"id": 2, "name": "Ivy"}}
@@ -27,7 +27,7 @@ PLANTS: dict[int, Plant] = {1: {"id": 1, "name": "Fern"}, 2: {"id": 2, "name": "
 
 @app.get("/plants")
 def plants(request: Request) -> Form:
-    rows = create_rows([*PLANTS.values()], spec=Plant, include_id_column=False)
+    rows = create_rows(PLANTS.values(), spec=Plant, include_id_column=False)
     url = request.url_path_for(save_plants)
     return Form(Table(*rows), ButtonPrimary("Save"), hx_put=url)
 

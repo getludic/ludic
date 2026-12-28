@@ -226,7 +226,7 @@ from starlette.responses import RedirectResponse
 
 | Parameter | Value |
 |---|---|
-| `id: int` for `/books/{id:int}` | from the path. Take all of its parameters or none |
+| `id: int` for `/books/{id:int}` | from the path |
 | `page: str \| None = None` | `?page=2`, as a text |
 | `params: QueryParams` | the whole query, `params.get("tag")`, `params.getlist("tag")` |
 | `request: Request`, `headers: Headers` | as in Starlette |
