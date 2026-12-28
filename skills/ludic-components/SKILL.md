@@ -443,7 +443,7 @@ themes.set_default_theme(BrandTheme())
 
 What the fields change:
 
-- `colors`: `primary` colors links and `ButtonPrimary`; `secondary`, `success`, `info`, `warning` and `danger` color the button and message variants; `white` is the page background, `dark` the text, `light` the background of default buttons and inline code. A `ColorRange` lists the shades from the darkest to the lightest, and `darken()` / `lighten()` step through them.
+- `colors`: `primary` colors links and `ButtonPrimary`; `secondary`, `success`, `info`, `warning` and `danger` color the button and message variants; `white` is the page background, `dark` the text, `light` the background of default buttons and inline code. A `ColorRange` lists the shades from the darkest to the lightest, and `darken()` / `lighten()` step through them. The color itself is the middle shade, and it is also the color of links. If it has less contrast than 4.5:1 on `white` or `light`, give links another shade: `ColorRange(["#276662", "#4ecdc4", "#dbf5f3"], text="#237a74")` (newer than Ludic 1.5.1).
 - `fonts`: `primary` for text, `secondary` for headings, `monospace` for code, `size` for the base font size.
 - `layouts`: `sidebar.side_width`, `switcher.threshold`, `grid.cell_size`, `cover.min_height` and the other settings of the catalog layouts.
 - `code`: the colors, line numbers and Pygments `style` of `CodeBlock`. Import the theme's class through the module, as `themes.CodeBlock`, because the catalog's `CodeBlock` has the same name.

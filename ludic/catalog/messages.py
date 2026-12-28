@@ -37,6 +37,14 @@ class Message(Component[AnyChildren, GlobalAttrs]):
                 "color": theme.colors.light.readable(),
                 "background-color": theme.colors.light,
             },
+            # The color of the title is made for its background, so use it for elements
+            # in the title too. Buttons and code have their own background.
+            ".message > .title :where(:not(.btn))": {
+                "color": "inherit",
+            },
+            ".message > .title .code": {
+                "color": theme.colors.primary.darken(1),
+            },
             ".message > .content": {
                 "padding-inline": theme.sizes.l,
                 "padding-block": theme.sizes.s,

@@ -100,6 +100,23 @@ class Box(Block):
                 "border": f"{theme.borders.thin} solid {theme.colors.dark}",
                 "border-radius": theme.rounding.more,
             },
+            # Components with their own background need the color that belongs to it
+            ".box.invert .code": {
+                "color": theme.colors.primary.darken(1),
+            },
+            ".box.invert .code-block": {
+                "color": theme.code.color,
+            },
+            (
+                ".box.invert .box:not(.invert, .transparent)",
+                ".box.invert :where(.card, .message, .navbar, .quote blockquote)",
+                ".box.invert :where(thead, input, select, textarea)",
+            ): {
+                "color": theme.colors.dark,
+            },
+            ".box.invert :where(.anchor, .table-of-contents a):hover": {
+                "color": "inherit",
+            },
         }
     )
 

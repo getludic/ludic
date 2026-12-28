@@ -122,3 +122,70 @@ class LudicDark(Style):
         Generic.Traceback: "#518eb5",
         Error: "#bc5f54 bg:#e35d6f",
     }
+
+
+class LudicLightReadable(LudicLight):
+    """The style of ``LightTheme``, readable on the background of its code blocks."""
+
+    name = "ludic-light-readable"
+
+    styles = {
+        **LudicLight.styles,
+        Whitespace: "#6e6e6e",
+        Comment: "#6e6e6e",
+        Comment.Preproc: "#517192",
+        Keyword: "bold #008000",
+        Name.Namespace: "bold #0d76a2",
+        Name.Exception: "bold #df0000",
+        Name.Variable: "#966432",
+        Name.Variable.Global: "bold #a85b00",
+        Name.Label: "bold #896b00",
+        String.Interpol: "bold #a15875",
+        String.Escape: "bold #a75b1e",
+        String.Regex: "#a15875",
+        Generic.Inserted: "#008000",
+        Generic.Error: "#df0000",
+        Generic.Prompt: "bold #b25408",
+        Generic.Output: "#6e6e6e",
+        Error: "#a30000 bg:#FAA",
+    }
+
+
+class LudicDarkReadable(LudicDark):
+    """The style of ``DarkTheme``, readable on the background of its code blocks."""
+
+    name = "ludic-dark-readable"
+
+    styles = {
+        **LudicDark.styles,
+        Comment.Preproc: "#6098bb",
+        Comment.Special: "bold #c97d74",
+        Keyword.Pseudo: "#6098bb",
+        Keyword.Type: "#6098bb",
+        Name.Function: "bold #6098bb",
+        Name.Class: "bold #e56a7a",
+        Name.Namespace: "bold #109bd4",
+        Name.Exception: "bold #c97d74",
+        Name.Variable.Instance: "#6098bb",
+        Name.Variable.Class: "#6098bb",
+        Name.Constant: "bold #6098bb",
+        Name.Entity: "bold #c97d74",
+        Name.Attribute: "#6098bb",
+        String: "#c97d74",
+        String.Interpol: "bold #e56a7a",
+        String.Escape: "bold #d8792c",
+        String.Regex: "#e56a7a",
+        String.Symbol: "#6098bb",
+        Number: "bold #6098bb",
+        Number.Integer: "bold #6098bb",
+        Number.Float: "bold #6098bb",
+        Number.Hex: "bold #6098bb",
+        Number.Oct: "bold #6098bb",
+        Generic.Heading: "bold #6098bb",
+        Generic.Subheading: "bold #cc74cc",
+        Generic.Deleted: "#c97d74",
+        Generic.Error: "#c97d74",
+        Generic.Prompt: "bold #c97d74",
+        Generic.Traceback: "#6098bb",
+        Error: "#3a1a17 bg:#e35d6f",
+    }

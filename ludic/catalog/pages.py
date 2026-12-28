@@ -276,7 +276,7 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
                 "line-height": round(theme.line_height * 0.9, 2),
             },
             "a": {
-                "color": theme.colors.primary,
+                "color": theme.colors.primary.text,
                 "text-decoration": "none",
             },
             "a:hover": {

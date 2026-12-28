@@ -188,6 +188,20 @@ class FormField(Component[TChildren, TAttrs]):
                 "height": theme.sizes.m,
                 "width": theme.sizes.m,
             },
+            # The placeholders of browsers are gray, which is not readable on dark.
+            **(
+                {
+                    ".form-field ::placeholder": {
+                        "color": (
+                            f"color-mix(in srgb, {theme.colors.dark} 80%, "
+                            f"{theme.colors.white})"
+                        ),
+                        "opacity": "1",
+                    }
+                }
+                if theme.color_scheme == "dark"
+                else {}
+            ),
             (
                 ".form-field input:focus",
                 ".form-field textarea:focus",

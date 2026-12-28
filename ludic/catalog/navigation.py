@@ -152,6 +152,9 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
                 "color": theme.colors.primary.darken(1),
                 "font-weight": "600",
             },
+            (".box.invert .nav-item:not(.active) > .btn:not(:hover, :focus-visible)"): {
+                "color": "inherit",
+            },
         }
     )
 
@@ -203,6 +206,9 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
                 "font-weight": "600",
                 "text-transform": "uppercase",
                 "letter-spacing": "0.05em",
+            },
+            ".box.invert .table-of-contents .toc-title": {
+                "color": "inherit",
             },
             ".table-of-contents ul": {
                 "list-style": "none",
