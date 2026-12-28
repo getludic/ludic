@@ -386,3 +386,21 @@ def test_content_of_ludic_response() -> None:
     assert LudicResponse(5).body == b"5"
     assert LudicResponse([li("a"), None, li("b")]).body == b"<li>a</li><li>b</li>"
     assert LudicResponse(None).body == LudicResponse("").body == b""
+
+
+@pytest.mark.parametrize(
+    ("result", "status"),
+    [
+        (None, 204),
+        ((None, 404), 404),
+        ((None, 200), 200),
+        ((None, {"X-A": "b"}), 204),
+        ((None, 404, {"X-A": "b"}), 404),
+    ],
+)
+def test_status_of_none(result: Any, status: int) -> None:
+    app = LudicApp()
+    app.get("/")(lambda: result)
+    response = TestClient(app).get("/")
+    assert (response.status_code, response.text) == (status, "")
+    assert response.headers.get("X-A") == ("b" if "X-A" in str(result) else None)

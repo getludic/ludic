@@ -57,7 +57,7 @@ def is_base_element(type_: Any) -> bool:
 
 
 def function_wrapper[**P](
-    handler: Callable[..., Any], status_code: int = 200
+    handler: Callable[..., Any], status_code: int | None = None
 ) -> Callable[P, Any]:
     """Wraps endpoints to ensure responses are formatted as LudicResponse objects.
 
@@ -71,8 +71,8 @@ def function_wrapper[**P](
 
     Args:
         handler (Callable[..., Any]): The FastAPI endpoint handler function.
-        status_code (int, optional): The HTTP status code for the response.
-            Defaults to 200.
+        status_code (int | None, optional): The HTTP status code of the route.
+            Defaults to 200, or to 204 for an empty response.
 
     Returns:
         Callable[P, Any]: A wrapped function that ensures proper response handling.
@@ -93,9 +93,9 @@ def function_wrapper[**P](
 
         element = get_element(content, accepts_empty=returns_list)
         if element is not None:
-            return LudicResponse(element, status or status_code, headers)
+            return LudicResponse(element, status or status_code or 200, headers)
         if content is None and returns_html:
-            return Response(status_code=204, headers=headers)
+            return Response(status_code=status or status_code or 204, headers=headers)
         return raw_response
 
     # ``__wrapped__`` can also come from a decorator of the user.
@@ -146,7 +146,7 @@ class LudicRoute(APIRoute):
 
         is_method = inspect.ismethod(endpoint)  # It cannot have attributes
         if inspect.isfunction(endpoint) or is_method:
-            wrapped_route = function_wrapper(endpoint, status_code=status_code or 200)
+            wrapped_route = function_wrapper(endpoint, status_code=status_code)
         if getattr(endpoint, "route", None) is None and not is_method:
             endpoint.route = self  # type: ignore
 

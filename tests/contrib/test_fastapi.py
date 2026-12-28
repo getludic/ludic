@@ -426,6 +426,7 @@ REDIRECT = RedirectResponse("/a", 303)
         (div | None, None, 204, ""),
         (tuple[div | p, int], (p("x"), 422), 422, "<p>x</p>"),
         (tuple[div | None, dict[str, str]], (None, {"X-A": "b"}), 204, ""),
+        (tuple[div | None, int], (None, 404), 404, ""),
         (tuple[div, int] | p, (div("x"), 201), 201, "<div>x</div>"),
         (list[div], [div("x"), div("y")], 200, "<div>x</div><div>y</div>"),
         (list[div | p], [p("x")], 200, "<p>x</p>"),
