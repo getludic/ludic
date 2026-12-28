@@ -15,6 +15,7 @@ from ludic.format import format_attr_value
 from ludic.html import a, button, code, div, p, pre, span, style
 from ludic.types import (
     AnyChildren,
+    Nested,
     PrimitiveChildren,
     Safe,
 )
@@ -91,7 +92,7 @@ class Paragraph(Component[AnyChildren, GlobalAttrs]):
     """
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -122,7 +123,7 @@ class Code(Component[str, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: str, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[str], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -241,7 +242,7 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
     )
 
     def __init__(
-        self, *children: str, **attrs: Unpack[CodeBlockAttrsOf[AttrText]]
+        self, *children: Nested[str], **attrs: Unpack[CodeBlockAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

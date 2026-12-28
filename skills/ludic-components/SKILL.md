@@ -151,8 +151,8 @@ A few rules the Ludic mypy plugin enforces — make sure your app's `pyproject.t
 
 ### Children
 
-- Unpack lists: `ul(*(li(item) for item in items))`. A list passed as one child renders as its Python text. The same goes for a list inside of a t-string.
-- `None` and `False` render as the text `None` and `False`. For an optional child, write `error or ""` or unpack `*([p(error)] if error else [])`.
+- A list, a tuple or a generator as a child renders its items, also inside of a t-string: `ul(li(item) for item in items)`. In Ludic 1.5 and older, unpack it: `ul(*(li(item) for item in items))`. A `ComponentStrict` gets it as one child.
+- `None` renders nothing, but type checkers report it. In Ludic 1.5 and older, it renders as the text `None`. `False` renders as the text `False`. For an optional child, write `error or ""` or `p(error) if error else ""`.
 
 ### Attributes and styles from a helper or a variable
 

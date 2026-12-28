@@ -26,6 +26,7 @@ from ludic.html import div, form, input, label, option, select, style, textarea
 from ludic.types import (
     AnyChildren,
     ComplexChildren,
+    Nested,
     NoChildren,
     PrimitiveChildren,
     TAttrs,
@@ -269,7 +270,7 @@ class Option(Component[AnyChildren, OptionAttrs]):
     """Represents the HTML ``option`` element."""
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[OptionAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[OptionAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -282,7 +283,7 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
     """Represents the HTML ``input`` element with an optional ``label`` element."""
 
     def __init__(
-        self, *children: Option, **attrs: Unpack[SelectFieldAttrsOf[AttrText]]
+        self, *children: Nested[Option], **attrs: Unpack[SelectFieldAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -397,7 +398,7 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
 
     def __init__(
         self,
-        *children: PrimitiveChildren,
+        *children: Nested[PrimitiveChildren],
         **attrs: Unpack[TextAreaFieldAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
@@ -420,7 +421,7 @@ class Form(Component[ComplexChildren, FormAttrs]):
     classes = ["form", "stack"]
 
     def __init__(
-        self, *children: ComplexChildren, **attrs: Unpack[FormAttrsOf[AttrText]]
+        self, *children: Nested[ComplexChildren], **attrs: Unpack[FormAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

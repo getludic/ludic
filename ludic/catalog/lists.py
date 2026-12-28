@@ -3,7 +3,7 @@ from typing import Unpack, override
 from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf, OlAttrs, OlAttrsOf
 from ludic.components import Component
 from ludic.html import li, ol, ul
-from ludic.types import AnyChildren
+from ludic.types import AnyChildren, Nested
 
 
 class Item(Component[AnyChildren, GlobalAttrs]):
@@ -15,7 +15,7 @@ class Item(Component[AnyChildren, GlobalAttrs]):
     """
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -39,7 +39,7 @@ class List(Component[AnyChildren, GlobalAttrs]):
     template_wrap_in = Item
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -66,7 +66,7 @@ class NumberedList(Component[AnyChildren, OlAttrs]):
     template_wrap_in = Item
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[OlAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[OlAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

@@ -122,6 +122,12 @@ selectedcontent("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-ty
 slot(name=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 script(t"let name = '{'x'}'")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+ul(["x"])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+ul(name for name in "ab")  # type: ignore[misc]  # ty: ignore[invalid-argument-type]
+title([b("x")])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+br([])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+p({"x"})  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+p([None])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 html(body())  # type: ignore[call-arg, arg-type]  # ty: ignore[missing-argument]
 html(head(), body(), p())  # type: ignore[call-arg, arg-type]  # ty: ignore[too-many-positional-arguments]
 

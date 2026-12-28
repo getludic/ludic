@@ -8,7 +8,7 @@ import inspect
 import pkgutil
 from collections.abc import Iterator
 from importlib import import_module
-from typing import TypeVar, Unpack, get_args, get_origin
+from typing import Any, TypeVar, Unpack, get_args, get_origin
 
 import pytest
 
@@ -16,6 +16,7 @@ import ludic.catalog
 from ludic.attrs import AttrText
 from ludic.base import BaseElement
 from ludic.elements import ElementStrict
+from ludic.types import Nested, NoChildren
 
 MODULES = [
     "ludic.components",
@@ -62,7 +63,9 @@ def test_init_matches_declaration(
         assert annotation.__unpacked__
         assert get_args(annotation) == tuple(children)
     else:
-        assert [annotation] == children
+        (child,) = children
+        nested: Any = Nested
+        assert annotation == (child if child is NoChildren else nested[child])
 
     annotation = parameters["attrs"].annotation
     assert get_origin(annotation) is Unpack

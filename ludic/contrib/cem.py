@@ -93,11 +93,14 @@ def _sentence(text: Any) -> str:
     return re.sub(r"(?<=[^.!?:])$", ".", _clean(text))
 
 
-def _wrap(before: str, inner: str, after: str) -> str:
-    """Put what is inside the brackets on its own line if the line is too long."""
+def _wrap(before: str, items: list[str], after: str) -> str:
+    """Put what is inside the brackets on its own lines if the line is too long."""
+    inner = ", ".join(items)
     if len(before + inner + after) <= WIDTH:
         return f"{before}{inner}{after}\n"
     indent = " " * (len(before) - len(before.lstrip()))
+    if len(f"{indent}    {inner}") > WIDTH:
+        inner = f",\n{indent}    ".join(items) + ","
     return f"{before}\n{indent}    {inner}\n{indent}{after}\n"
 
 
@@ -126,7 +129,7 @@ class Generator:
         self.mapped = 0
         self.unmapped = 0
         # Names of the generated classes must not hide each other or the imports.
-        self.taken = {"AnyChildren", "GlobalAttrs"}
+        self.taken = {"AnyChildren", "GlobalAttrs", "Nested"}
 
         for module in manifest.get("modules") or []:
             for declaration in module.get("declarations") or []:
@@ -212,10 +215,11 @@ class Generator:
             code = f"class {attrs}(GlobalAttrs, total=False):\n"
             code += "".join(fields.values()) + "\n\n"
 
-        signature = f"self, *children: AnyChildren, **attrs: Unpack[{attrs}]"
+        children = "*children: Nested[AnyChildren]"
+        signature = ["self", children, f"**attrs: Unpack[{attrs}]"]
         return (
             code
-            + _wrap(f"class {name}(", f"Element[AnyChildren, {attrs}]", "):")
+            + _wrap(f"class {name}(", [f"Element[AnyChildren, {attrs}]"], "):")
             + f'{_docstring(*filter(None, doc))}\n    html_name = "{tag}"\n\n'
             + _wrap("    def __init__(", signature, ") -> None:")
             + "        super().__init__(*children, **attrs)\n"
@@ -231,7 +235,7 @@ class Generator:
             f"{_HEADER}\n\nfrom typing import {typing}\n\n"
             "from ludic.attrs import GlobalAttrs\n"
             "from ludic.elements import Element\n"
-            "from ludic.types import AnyChildren\n\n"
+            "from ludic.types import AnyChildren, Nested\n\n"
             f"{unmapped}{code}"
         )
 

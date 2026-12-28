@@ -5,7 +5,7 @@ from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
 from ludic.html import a, div, h2, h3, h4, header, li, nav, p, style, ul
-from ludic.types import AnyChildren, PrimitiveChildren
+from ludic.types import AnyChildren, Nested, PrimitiveChildren
 
 from .buttons import ButtonLink
 from .headers import H2, H3, H4
@@ -70,7 +70,9 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
     )
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[NavItemAttrsOf[AttrText]]
+        self,
+        *children: Nested[PrimitiveChildren],
+        **attrs: Unpack[NavItemAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -158,7 +160,9 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: NavItem | NavSection, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[NavItem | NavSection],
+        **attrs: Unpack[GlobalAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -233,7 +237,9 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
     )
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[TableOfContentsAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[TableOfContentsAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -326,7 +332,7 @@ class NavBar(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

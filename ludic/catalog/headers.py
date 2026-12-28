@@ -5,6 +5,7 @@ from ludic.attrs import Attrs, AttrText, GlobalAttrsOf
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
 from ludic.html import a, div, h1, h2, h3, h4, style
+from ludic.types import Nested
 
 from .utils import text_to_kebab
 
@@ -39,7 +40,7 @@ class Anchor(Component[str, AnchorAttrs]):
     )
 
     def __init__(
-        self, *children: str, **attrs: Unpack[AnchorAttrsOf[AttrText]]
+        self, *children: Nested[str], **attrs: Unpack[AnchorAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

@@ -6,7 +6,7 @@ from ludic.attrs import AttrText, GlobalAttrsOf
 from ludic.components import Component
 from ludic.format import format_attr_value
 from ludic.html import div, style
-from ludic.types import AnyChildren
+from ludic.types import AnyChildren, Nested
 
 
 class TabAttrsOf[T: AttrText](GlobalAttrsOf[T]):
@@ -28,7 +28,7 @@ class Tab(Component[AnyChildren, TabAttrs]):
     classes = ["tab-panel"]
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[TabAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[TabAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -119,7 +119,9 @@ class Tabs(Component[Tab, TabsAttrs]):
         }
     )
 
-    def __init__(self, *children: Tab, **attrs: Unpack[TabsAttrsOf[AttrText]]) -> None:
+    def __init__(
+        self, *children: Nested[Tab], **attrs: Unpack[TabsAttrsOf[AttrText]]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override

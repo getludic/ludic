@@ -34,7 +34,7 @@ from .base import (
 )
 from .checks import check_call
 from .elements import Blank
-from .format import Template, escape, format_html_attrs, process_template
+from .format import EXPANDED, escape, expand, format_html_attrs
 from .types import Safe
 
 # Constants with this prefix are replaced by objects in the compiled code.
@@ -45,7 +45,7 @@ _NOT_CONSTANT: Final = object()
 
 
 class _Parts(tuple[Any, ...]):
-    """More children from one expression: a t-string or unpacked ``*children``."""
+    """More children from one expression: a t-string, a list or ``*children``."""
 
 
 @dataclass
@@ -149,12 +149,12 @@ def _get_compiled_class(cls: Any) -> Any:
 
 
 def _finish(value: Any) -> Any:
-    """Do with a child what an element does when it is created: format t-strings."""
-    if type(value) is Template:
-        value = _Parts(process_template(value))
+    """Do with a child what an element does when it is created: expand it."""
+    if type(value) in EXPANDED:
+        value = _Parts(expand((value,)))
         return value[0] if len(value) == 1 else value
-    if type(value) is _Parts and Template in map(type, value):
-        return _Parts(Blank(*value).children)
+    if type(value) is _Parts and not EXPANDED.isdisjoint(map(type, value)):
+        return _Parts(expand(value))
     return value
 
 
@@ -325,7 +325,7 @@ def _get_fill(tag: _Tag, args: list[str], call: _Call) -> Callable[..., Any]:
 
 
 # An expression, the name to which the generated function assigns it, and whether it can
-# be a t-string that the element has to format.
+# be a t-string or a list that the element has to expand.
 type _Arguments = list[tuple[ast.expr, str, bool]]
 
 
@@ -417,8 +417,8 @@ class _Compiler(ast.NodeTransformer):
     ) -> _Tag:
         """Add the expressions in an element to the arguments of its parent.
 
-        An element formats the t-strings in its children after all its arguments are
-        evaluated and before the next element is.
+        An element expands the t-strings and lists in its children after all its
+        arguments are evaluated and before the next element is.
         """
         keys = [keyword.arg for keyword in node.keywords if keyword.arg]
         check_call(cls, keys, self.file, node.lineno, self.globals)

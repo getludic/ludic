@@ -18,7 +18,7 @@ from .elements import Element, ElementStrict
 from .html import div, span
 from .styles import Theme, get_default_theme
 from .styles.types import GlobalStyles
-from .types import AnyChildren, TAttrs, TChildren, TChildrenArgs
+from .types import AnyChildren, Nested, TAttrs, TChildren, TChildrenArgs
 from .utils import get_element_attrs_annotations
 
 COMPONENT_REGISTRY: MutableMapping[str, list[type[BaseComponent]]] = {}
@@ -224,12 +224,15 @@ class ComponentStrict(ElementStrict[*TChildrenArgs, TAttrs], BaseComponent):
     We also specify age as an optional key-word argument.
     """
 
+    # The position and the type of each child are declared, so a list is one child.
+    _keeps_lists = True
+
 
 class Block(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a div."""
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -242,7 +245,7 @@ class Inline(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a span."""
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
