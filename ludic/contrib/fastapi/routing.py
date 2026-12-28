@@ -306,10 +306,18 @@ class LudicRoute(APIRoute):
                 _REQUEST.reset(token)
 
             # FastAPI checked the model, and another class than JSON has no ``null``
-            if request.scope.get(_IS_NONE) and response.body == b"null":
-                background = response.background
-                response = _create_response(request, None, None, None, self.status_code)
-                response.background = background
-            return response
+            is_null = getattr(response, "body", None) == b"null"  # A stream has no body
+            if not (is_null and request.scope.get(_IS_NONE)):
+                return response
+
+            status = request.scope[_RESPONSE].status_code or self.status_code
+            empty = get_empty_response(request, status)
+            empty.raw_headers += [
+                item
+                for item in response.raw_headers
+                if item[0] not in (b"content-length", b"content-type")
+            ]
+            empty.background = response.background
+            return empty
 
         return custom_route_handler
