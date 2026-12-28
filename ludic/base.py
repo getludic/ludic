@@ -1,3 +1,4 @@
+import sys
 import threading
 from abc import ABCMeta
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -22,6 +23,21 @@ WRITERS: Final[dict[Any, Writer]] = {}
 Joining one list at the end is faster than joining the HTML of every element again in
 each of its parents. The key is the method and not the class, so an element with its own
 ``to_html`` has no writer and the method is called.
+"""
+
+RESPONSE_MODULES: Final = frozenset(
+    {
+        "bottle",  # An element returned from a handler
+        "django.http.response",
+        "flask.helpers",  # stream_with_context
+        "quart.wrappers.response",
+        "starlette.concurrency",  # StreamingResponse iterates there, also in FastAPI
+        "werkzeug.wrappers.response",  # Also the responses of Flask
+    }
+)
+"""Modules of web frameworks that iterate over the content of a response.
+
+They get the HTML of an element as the only item, see ``BaseElement.__iter__``.
 """
 
 
@@ -259,7 +275,16 @@ class BaseElement(metaclass=ABCMeta):
         return len(self.children)
 
     def __iter__(self) -> Iterator[Any]:
-        return iter(self.children)
+        """Iterate over the children, or over the whole HTML in a response class.
+
+        ``HttpResponse(element)`` and similar classes iterate over their content and
+        send the items. Nothing but the caller tells them from ``*element``.
+        """
+        try:
+            is_response = sys._getframemodulename(1) in RESPONSE_MODULES
+        except Exception:  # Not every Python has the function
+            is_response = False
+        return iter((render_element(self),) if is_response else self.children)
 
     def __repr__(self) -> str:
         return self.to_string(pretty=False)
