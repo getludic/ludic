@@ -25,7 +25,7 @@ class ExampleOptional(TypedDict, total=False):
 
 
 class InvalidExample(TypedDict):
-    sample_invalid: Annotated[int, FieldMeta()]  # missing parser=int
+    sample_invalid: Annotated[list[int], FieldMeta()]  # missing parser
 
 
 def test_parse_form_data() -> None:

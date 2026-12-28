@@ -41,8 +41,11 @@ class _FunctionHandler:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope, receive)
-        response = await prepare_response(self.handler, request)
-        await response(scope, receive, send)
+        try:
+            response = await prepare_response(self.handler, request)
+            await response(scope, receive, send)
+        finally:
+            await request.close()  # The uploaded files
 
 
 class _EndpointHandler:
@@ -64,8 +67,11 @@ class _EndpointHandler:
         handler: Callable[..., Any] = getattr(
             self.handler, handler_name, self.method_not_allowed(scope)
         )
-        response = await prepare_response(handler, request)
-        await response(scope, receive, send)
+        try:
+            response = await prepare_response(handler, request)
+            await response(scope, receive, send)
+        finally:
+            await request.close()  # The uploaded files
 
     def method_not_allowed(self, scope: Scope) -> Callable[..., Any]:
         # If we're running inside a starlette application then raise an

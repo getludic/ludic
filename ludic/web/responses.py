@@ -158,8 +158,8 @@ async def extract_from_request(  # noqa
                 and isinstance(origin, type)
                 and issubclass(origin, BaseParser)
             ):
-                async with request.form() as form:
-                    handler_kwargs[name] = annotation(form)
+                # The request is closed with its files after the response is sent.
+                handler_kwargs[name] = annotation(await request.form())
             elif isinstance(annotation, UnionType):
                 args = get_args(annotation)
                 # Defensive: Only allow Optional[X] (X | NoneType)
@@ -174,8 +174,7 @@ async def extract_from_request(  # noqa
                 ):
                     handler_kwargs[name] = request.query_params.get(name)
             elif isinstance(annotation, type) and issubclass(annotation, FormData):
-                async with request.form() as form:
-                    handler_kwargs[name] = form
+                handler_kwargs[name] = await request.form()
             elif isinstance(annotation, type) and issubclass(annotation, Request):
                 handler_kwargs[name] = request
             elif isinstance(annotation, type) and issubclass(annotation, QueryParams):
