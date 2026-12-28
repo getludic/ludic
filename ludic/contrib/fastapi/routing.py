@@ -5,11 +5,13 @@ from string.templatelib import Template
 from types import UnionType
 from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 
-from fastapi import Request
+from fastapi import Depends, Request
 from fastapi._compat import lenient_issubclass
 from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import get_typed_return_annotation
 from fastapi.routing import APIRoute
+from fastapi.utils import is_body_allowed_for_status_code
+from starlette.datastructures import Headers
 from starlette.responses import Response
 from starlette.routing import get_name
 
@@ -26,9 +28,32 @@ from ludic.web.responses import (
     is_from_htmx,
 )
 
+_RESPONSE = "ludic.response"
 
-class _NoneResponse(Response):
-    """None without a status. The route changes it, because it knows the request."""
+
+async def _remember_response(request: Request, response: Response) -> None:
+    """Remember the response in which the handler and dependencies set headers."""
+    request.scope[_RESPONSE] = response
+
+
+_REMEMBER_RESPONSE = Depends(_remember_response)
+
+
+class _HandlerResponse(LudicResponse):
+    """HTML or None from a handler, which is completed in ``LudicRoute._complete``."""
+
+    def __init__(
+        self,
+        element: BaseElement | None,
+        status_code: int | None,
+        headers: Headers | None,
+        default_status: int | None,
+    ) -> None:
+        self.is_none = element is None
+        self.returned_status = status_code
+        self.returned_headers = headers
+        default_status = default_status or (204 if self.is_none else 200)
+        super().__init__(element, status_code or default_status, headers)
 
 
 def _get_types(annotation: Any) -> Iterator[Any]:
@@ -101,12 +126,8 @@ def function_wrapper[**P](
             content, status, headers = extract_response_status_headers(raw_response)
 
         element = get_element(content, accepts_empty=returns_list)
-        if element is not None:
-            return LudicResponse(element, status or status_code or 200, headers)
-        if content is None and returns_html:
-            if status := status or status_code:
-                return Response(status_code=status, headers=headers)
-            return _NoneResponse(headers=headers)
+        if element is not None or (content is None and returns_html):
+            return _HandlerResponse(element, status, headers, status_code)
         return raw_response
 
     # ``__wrapped__`` can also come from a decorator of the user.
@@ -125,6 +146,10 @@ class LudicRoute(APIRoute):
     For a request from htmx, ``None`` is an empty response and not ``null``, which htmx
     would write into the page. Its status is 200 for ``DELETE``, so that htmx removes
     what was deleted, and 204 otherwise, unless the route has its own status.
+
+    Headers, cookies and a status that the handler or a dependency sets in a parameter
+    ``response: Response`` are in the response, as for data. What the handler returns in
+    a tuple wins over them.
 
     Args:
         path (str): The API route path.
@@ -165,12 +190,17 @@ class LudicRoute(APIRoute):
         if getattr(endpoint, "route", None) is None and not is_method:
             endpoint.route = self  # type: ignore
 
+        dependencies = list(kwargs.pop("dependencies", None) or [])
+        if _REMEMBER_RESPONSE not in dependencies:  # It is there in included routers
+            dependencies.append(_REMEMBER_RESPONSE)
+
         super().__init__(
             path,
             wrapped_route,
             response_model=response_model,
             name=name,
             status_code=status_code,
+            dependencies=dependencies,
             **kwargs,
         )
 
@@ -179,27 +209,44 @@ class LudicRoute(APIRoute):
 
         async def custom_route_handler(request: Request) -> Response:
             request = LudicRequest(request.scope, request.receive)
-            return self._replace_none(request, await original_route_handler(request))
+            return self._complete(request, await original_route_handler(request))
 
         return custom_route_handler
 
-    def _replace_none(self, request: Request, response: Response) -> Response:
-        """Get an empty response if the handler returned None and htmx would show it."""
-        status: int | None = None
-        if not isinstance(response, _NoneResponse):
+    def _complete(self, request: Request, response: Response) -> Response:
+        """Add what the handler and dependencies set in the parameter ``response``.
+
+        FastAPI does that only for data. This also gets an empty response if the handler
+        returned None and htmx would show ``null``.
+        """
+        given: Response = request.scope[_RESPONSE]
+        given_headers = given.raw_headers
+        result: Response = response
+
+        if isinstance(response, _HandlerResponse):
+            headers = response.returned_headers
+            status = response.returned_status or given.status_code or self.status_code
+            if response.is_none or not is_body_allowed_for_status_code(status):
+                result = get_empty_response(request, status, headers)
+            else:
+                result.status_code = status or 200
+                content_type = given.headers.get("content-type")
+                if content_type and "content-type" not in (headers or {}):
+                    result.headers["content-type"] = content_type
+        else:
             is_null = getattr(response, "body", None) == b"null"
             is_json = response.headers.get("content-type") == "application/json"
             if not (is_null and is_json and is_from_htmx(request)):
                 return response
-            # The handler can also set a status in a parameter with the response
-            if self.status_code or response.status_code != 200:
-                status = response.status_code
+            has_status = given.status_code or self.status_code
+            is_default = not has_status and response.status_code == 200
+            result = get_empty_response(
+                request, None if is_default else response.status_code
+            )
+            given_headers = response.raw_headers  # They are already there
 
-        empty = get_empty_response(request, status)
-        empty.background = response.background
-        empty.raw_headers += [
-            (name, value)
-            for name, value in response.raw_headers
-            if name not in (b"content-length", b"content-type")
-        ]
-        return empty
+        names = {name for name, _ in result.raw_headers} - {b"set-cookie"}
+        names |= {b"content-length", b"content-type"}
+        result.raw_headers += [item for item in given_headers if item[0] not in names]
+        result.background = response.background
+        return result
