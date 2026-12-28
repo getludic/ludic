@@ -116,7 +116,7 @@ async def prepare_response(
     elif isinstance(raw_response, Response):
         response = raw_response
     elif raw_response is None:
-        response = Response(status_code=204, headers=headers)
+        response = Response(status_code=status_code or 204, headers=headers)
     else:
         raise ValueError(f"Invalid response type: {type(raw_response)}")
 

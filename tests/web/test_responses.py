@@ -14,6 +14,7 @@ from starlette.testclient import TestClient
 from starlette.websockets import WebSocket
 
 from ludic.base import BaseElement
+from ludic.web import LudicApp
 from ludic.web.parsers import BaseParser
 from ludic.web.responses import (
     LudicResponse,
@@ -249,3 +250,21 @@ def test_prepare_response_handler_exception() -> None:
 
     with pytest.raises(RuntimeError):
         client.get("/fail")
+
+
+@pytest.mark.parametrize(
+    ("result", "status"),
+    [
+        (None, 204),
+        ((None, 404), 404),
+        ((None, 200), 200),
+        ((None, {"X-A": "b"}), 204),
+        ((None, 404, {"X-A": "b"}), 404),
+    ],
+)
+def test_status_of_none(result: Any, status: int) -> None:
+    app = LudicApp()
+    app.get("/")(lambda: result)
+    response = TestClient(app).get("/")
+    assert (response.status_code, response.text) == (status, "")
+    assert response.headers.get("X-A") == ("b" if "X-A" in str(result) else None)
