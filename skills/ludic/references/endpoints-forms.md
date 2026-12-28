@@ -100,7 +100,7 @@ htmx 4 shows them without this. A `raise ClientError("Taken", status_code=409)` 
 
 ```python
 from datetime import date
-from typing import NotRequired
+from enum import StrEnum
 
 from starlette.datastructures import UploadFile
 from starlette.testclient import TestClient
@@ -108,46 +108,45 @@ from starlette.testclient import TestClient
 from ludic.attrs import Attrs
 from ludic.html import p
 from ludic.web import LudicApp
-from ludic.web.datastructures import FormData
 from ludic.web.parsers import Parser
 
 app = LudicApp()
+
+
+class Color(StrEnum):
+    RED = "red"
+    BLUE = "blue"
 
 
 class OrderForm(Attrs):
     amount: int
     gift: bool
     until: date | None
-    note: NotRequired[str]
+    colors: list[Color]
+    photo: UploadFile | None
 
 
 @app.post("/orders")
-async def create_order(data: Parser[OrderForm], form: FormData) -> p:
+async def create_order(data: Parser[OrderForm]) -> p:
     order = data.validate()
     until = order["until"] or "any day"
-    colors = len(form.getlist("color"))
-    photo = form.get("photo")
-    size = len(await photo.read()) if isinstance(photo, UploadFile) else 0
-    text = f"gift: {order['gift']}, {colors} colors, {size} bytes"
+    size = len(await order["photo"].read()) if order["photo"] else 0
+    text = f"gift: {order['gift']}, {len(order['colors'])} colors, {size} bytes"
     return p(t"{order['amount']} until {until}, {text}")
 
 
 def test_order() -> None:
     client = TestClient(app)
-    form = {"amount": "2", "until": "", "color": ["red", "blue"]}
+    form = {"amount": "2", "until": "", "colors": ["red", "blue"]}
     response = client.post("/orders", data=form, files={"photo": ("a.png", b"123")})
     assert response.text == "<p>2 until any day, gift: False, 2 colors, 3 bytes</p>"
-    form = {"amount": "2", "until": "2030-01-31", "gift": "on"}
-    response = client.post("/orders", data=form)
-    assert "2 until 2030-01-31, gift: True" in response.text
     assert client.post("/orders", data={"amount": "two"}).status_code == 400
 ```
 
-- **Types:** `str`, `int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `time` and `UUID`. For another type or a check of your own, add a function that gets the text: `Annotated[Color, Color]`.
-- **Checkboxes:** the browser sends nothing for one that is not ticked. `bool` is `False` then.
-- **Empty fields:** `int | None` or `date | None` gives `None`. A `str` stays `""`, so check it yourself.
-- **Keys that are missing in the form** answer with the status 400, except `bool`. Use `NotRequired` for the others.
-- **More values with one name**, such as checkboxes or `select(multiple=True)`, and **files** are in `form: FormData`. `Parser` gives only the last value. A form with files needs `enctype="multipart/form-data"`, or `hx_encoding="multipart/form-data"` with htmx.
+- **Types:** `str`, `int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `time`, `UUID`, `Enum`, `Literal`, `UploadFile` and lists of them. For another conversion or a check, add a function that gets the text: `Annotated[str, check_email]`.
+- **Empty fields** are `None` with `| None`, and left out with `NotRequired`. Otherwise they answer with the status 400, but a `str` is always `""`, so check it yourself.
+- **Nothing chosen:** browsers send nothing for it, so `bool` is `False` and a list is `[]`. Other keys that are missing in the form answer with the status 400, except with `NotRequired`.
+- **Files** need `enctype="multipart/form-data"` in the form, or `hx_encoding="multipart/form-data"` with htmx.
 - A wrong value is a `ValidationError`, which answers with a plain text. To show it in the form, take the values as `str` and check them in the handler.
 
 ## Fields from a `TypedDict`
@@ -195,7 +194,7 @@ def test_update() -> None:
     assert 'name="name:id:2"' in response.text
 ```
 
-- `create_fields` leaves out keys that are missing or `None`. Pass `""` for an empty field.
+- A value that is missing or `None` has an empty field if the type allows it, with `NotRequired` or `| None`. Otherwise it has no field. Give a `select` an option with the value `""`, because browsers choose the first one.
 - `FieldMeta(kind=...)` is `input`, `textarea`, `checkbox` or `select`, the last one with `attrs={"options": [{"value": "r", "label": "Red"}]}`.
-- `ListParser` reads a form that edits many rows, with names such as `name:id:1`, as `create_rows` writes them.
+- `ListParser` reads a form that edits many rows, with names such as `name:id:1`, as `create_rows` writes them. It does not read lists and files.
 - The `id` of a field is its `name`. If the page has more fields with one name, give them an `id`, and the label follows it.

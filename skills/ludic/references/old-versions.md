@@ -36,8 +36,9 @@ a("Logo", draggable="false")
 # → <a draggable="false">Logo</a>
 ```
 
-- **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored.
+- **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]` or `color: Annotated[Color, Color]`. For more values with one name, use `form.getlist("color")` of `form: FormData`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored.
 - **Files** in a parameter of the type `FormData` are closed. Read them in `async with request.form() as form:`.
+- **`create_fields`** has no field for `NotRequired[Annotated[...]]`, write `Annotated[NotRequired[str], FieldMeta()]`. A value that is missing or `None` has no field either, so pass `""`.
 - **`List(li("One"))`** puts the `li` into another one. Use `Item` from `ludic.catalog.lists`.
 - `style={"background_color": "red"}` does nothing, write `"background-color"`.
 - `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.
@@ -46,7 +47,7 @@ a("Logo", draggable="false")
 - **Django:** in 1.5.0 and older, a template needs `{{ element|safe }}`.
 - **Lists of classes:** in 1.5.0 and older, rendering adds classes to the list in `classes=SMALL`. Pass a copy, `classes=[*SMALL]`.
 - **Colors:** `ColorRange` has no `text=`, and the links of `LightTheme` are hard to read, so set a darker `primary`.
-- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings fields without a label, or `id: int` for the path `/items/{id}`, where the value is a text.
+- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings, fields without a label, or `id: int` for the path `/items/{id}`, where the value is a text.
 
 ## 1.4
 

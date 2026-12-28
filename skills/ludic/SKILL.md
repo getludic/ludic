@@ -206,7 +206,7 @@ A handler gets its arguments by their name and type:
 |---|---|
 | `id: str` for the path `/items/{id}` | the part of the path. It is a text, `/items/{id:int}` makes it a number. Take all parameters of the path or none |
 | `page: str \| None = None` | `?page=2` from the query, always a text. Only the type `str \| None` works, so convert it in the handler |
-| `data: Parser[BookForm]` | the form. `data.validate()` returns a dictionary with the types of `BookForm`, such as `int`, `bool` or `date`, or answers with the status 400 |
+| `data: Parser[BookForm]` | the form. `data.validate()` returns a dictionary with the types of `BookForm`, also numbers, lists and files, or answers with the status 400 |
 | `request: Request` | the request, from `ludic.web` |
 | `params: QueryParams`, `headers: Headers` | the whole query and the headers, from `ludic.web.datastructures` |
 
@@ -244,7 +244,7 @@ A handler gets its arguments by their name and type:
 |---|---|
 | [themes.md](references/themes.md) | you change colors, fonts or sizes, or add a dark mode |
 | [layout-classes.md](references/layout-classes.md) | the spacing, alignment or border of a catalog component is not what you want |
-| [endpoints-forms.md](references/endpoints-forms.md) | you write an `Endpoint` class, show errors of a form, or read optional values, checkboxes, files or many rows |
+| [endpoints-forms.md](references/endpoints-forms.md) | you write an `Endpoint` class, show errors of a form, or read empty fields, checkboxes, files or many rows |
 | [fastapi-django.md](references/fastapi-django.md) | the application is not a `LudicApp` |
 | [security.md](references/security.md) | you need absolute URLs, deploy behind a proxy, or show HTML from users |
 | [htmx-4.md](references/htmx-4.md) | the page uses htmx 4 or moves to it |
