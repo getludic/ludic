@@ -475,3 +475,30 @@ def test_returned_generators() -> None:
     client = TestClient(app)
     assert client.get("/html").text == "<p>0</p><p>1</p>"
     assert client.get("/json").json() == [{"a": 0}, {"a": 1}]
+
+
+def test_status_code_of_the_route() -> None:
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+    app.router.route_class = LudicRoute
+
+    def create() -> dict[str, int]:
+        return {"a": 1}
+
+    def delete() -> None: ...
+
+    def element() -> div:
+        return div("x")
+
+    app.post("/create", status_code=201)(create)
+    app.post("/delete", status_code=204)(delete)
+    router.post("/element", status_code=202)(element)
+    app.include_router(router)
+    client, paths = TestClient(app), app.openapi()["paths"]
+    for path, status, text in (
+        ("/create", 201, '{"a":1}'),
+        ("/delete", 204, ""),
+        ("/element", 202, "<div>x</div>"),
+    ):
+        response = client.post(path)
+        assert (response.status_code, response.text) == (status, text)
+        assert list(paths[path]["post"]["responses"]) == [str(status)]

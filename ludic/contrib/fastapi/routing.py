@@ -151,7 +151,12 @@ class LudicRoute(APIRoute):
             endpoint.route = self  # type: ignore
 
         super().__init__(
-            path, wrapped_route, response_model=response_model, name=name, **kwargs
+            path,
+            wrapped_route,
+            response_model=response_model,
+            name=name,
+            status_code=status_code,
+            **kwargs,
         )
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
