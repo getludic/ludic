@@ -28,7 +28,7 @@ p(t"Hello {b('Stranger')}! Click {Link('here', to='/home')}.").to_html()
 # <p>Hello <b>Stranger</b>! Click <a href="/home">here</a>.</p>
 ```
 
-The `t"..."` is a [template string](https://docs.python.org/3.14/library/string.templatelib.html), new in Python 3.14. It looks like an f-string, but Ludic receives the interpolated values as objects: elements stay elements and any other value is escaped.
+The `t"..."` is a [template string](https://docs.python.org/3.14/library/string.templatelib.html) ([PEP 750](https://peps.python.org/pep-0750/)), new in Python 3.14. It looks like an f-string, but Ludic receives the interpolated values as objects: elements stay elements and any other value is escaped.
 
 Invalid markup is a type error. This is what [mypy](https://mypy-lang.org/) reports with the Ludic plugin:
 
