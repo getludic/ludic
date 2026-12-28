@@ -369,3 +369,36 @@ def test_change_in_fastapi_does_not_break_addresses(contexts: Any) -> None:
     assert TestClient(app).get("/links").text == "<div>/first /changed</div>"
     with pytest.raises(NoMatchFound, match="blank_component from .* is not registered"):
         find_address(app.routes, blank_component, {})
+
+
+def test_parameters_of_paths_are_quoted() -> None:
+    """In routes of the app, of an included router and of a mounted app."""
+
+    def item(id: str) -> span:
+        return span(id)
+
+    def file(path: str) -> span:
+        return span(path)
+
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+    app.router.route_class = LudicRoute
+    router.get("/items/{id}", name="item")(item)
+    app.include_router(router, prefix="/in")
+    app.get("/files/{path:path}")(file)
+    app.mount("/static", LudicApp(), name="static")
+
+    @app.get("/links")
+    def links(request: Request, x: str) -> div:
+        urls = [
+            request.url_path_for(item, id=x),
+            request.url_path_for("item", id=x),
+            request.url_path_for(file, path=x),
+            request.url_path_for("static", path=x),
+        ]
+        return div(" ".join(urls))
+
+    client = TestClient(app)
+    for value, quoted in {"1?a=b#": "1%3Fa=b%23", "..": "%252E%252E"}.items():
+        urls = client.get("/links", params={"x": value}).text[5:-6].split()
+        paths = ("/in/items/", "/in/items/", "/files/", "/static/")
+        assert urls == [f"{path}{quoted}" for path in paths]

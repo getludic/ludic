@@ -6,7 +6,7 @@ from starlette.datastructures import URL, URLPath
 from starlette.requests import Request as BaseRequest
 from starlette.routing import NoMatchFound, Router
 
-from .addresses import find_address
+from .addresses import find_address, quote_address
 
 
 def join_mounts(prefix: str, suffix: str) -> str:
@@ -35,6 +35,9 @@ class Request(BaseRequest):
         A function, a method or a class gets its own address, also if it is in another
         app that is mounted together with this one. A name works as in Starlette.
 
+        The parameters are quoted, so a value always stays in its part of the path. Add
+        a query after the address: ``f"{request.url_path_for(items)}?page=2"``.
+
         Args:
             endpoint: The registered function, method or class, or the name of a route.
             **path_params: URL path parameters.
@@ -42,6 +45,13 @@ class Request(BaseRequest):
         Returns:
             The URL path.
         """
+        return quote_address(
+            lambda params: self._find_path(endpoint, params), path_params
+        )
+
+    def _find_path(
+        self, endpoint: str | Callable[..., Any], path_params: dict[str, Any]
+    ) -> URLPath:
         router: Router = self.scope["router"]
 
         if not isinstance(endpoint, str):

@@ -246,7 +246,7 @@ Head(
 **Mitigations:**
 
 - **Prefer `request.url_path_for(...)`**, or the `.path` of a URL from `request.url_for(...)` / `self.url_for(...)`, for in-app links and htmx attributes. Relative paths cannot be poisoned.
-- **Add a query string after the path**, because `.path` drops it: `f"{self.url_for(Items).path}?page={page}"`, not `self.url_for(Items).include_query_params(page=page)`, which is still absolute. Encode values that come from users with `urllib.parse.urlencode`.
+- **Add a query string after the path**, because `.path` drops it: `f"{self.url_for(Items).path}?page={page}"`, not `self.url_for(Items).include_query_params(page=page)`, which is still absolute. Encode values that come from users with `urllib.parse.urlencode`. Since Ludic 1.6, the parameters of the path are quoted, so do not quote them yourself and do not put a query in them.
 - **Install `starlette.middleware.trustedhost.TrustedHostMiddleware`** with an explicit `allowed_hosts` list so the app rejects requests with a forged `Host` header before any handler runs.
 - **Behind a reverse proxy or CDN**, configure `ProxyHeadersMiddleware` (or an equivalent) with a trusted-proxy allowlist so `X-Forwarded-Host` / `X-Forwarded-Proto` are only honored from your own infrastructure.
 
