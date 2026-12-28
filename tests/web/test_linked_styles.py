@@ -84,7 +84,7 @@ def late_component() -> Iterator[Callable[[], None]]:
 
 
 def page(**attrs: Any) -> HtmlPage:
-    return HtmlPage(Head(**attrs), Body("Hi"))
+    return HtmlPage(Head(**attrs), Body("Hi"), lang="en")
 
 
 def create_app(theme: Callable[[], Theme] | None = None, **kwargs: Any) -> LudicApp:
@@ -221,6 +221,28 @@ def test_default_theme_with_arguments(
     response = TestClient(create_app()).get(url)
     assert "max-inline-size: 12ch" in response.text
     assert response.headers["cache-control"] == IMMUTABLE
+
+
+def test_themes_with_the_same_name(default_theme: None) -> None:
+    changed = LightTheme(measure=Size(12, "ch"))
+    set_default_theme(changed)
+    app = LudicApp()
+    app.get("/default")(page)
+    app.get("/light")(lambda: page(theme=LightTheme()))
+    app.get("/other")(lambda: page(theme=LightTheme(measure=Size(7, "ch"))))
+
+    with TestClient(app) as client:
+        urls = [stylesheets(client.get(p).text)[0] for p in ("/default", "/light")]
+        responses = [client.get(url) for url in urls]
+        other = client.get("/other").text
+
+    assert urls[0] != urls[1]
+    for response, theme in zip(responses, (changed, LightTheme()), strict=True):
+        assert response.text == format_styles(from_loaded(theme=theme))
+        assert response.headers["cache-control"] == IMMUTABLE
+    # Other processes might not have this one
+    assert is_inline(other)
+    assert "max-inline-size: 7ch" in other
 
 
 def test_theme_unknown_to_other_processes_stays_in_the_page() -> None:

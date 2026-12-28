@@ -1,0 +1,21 @@
+{% extends "moved.html" %}
+
+{% block redirect %}
+    <script>
+      // Targets come only from this list, never from the text of the address.
+      const pages = new Map([
+        ["getting-started", "https://getludic.dev/docs/getting-started"],
+        ["components", "https://getludic.dev/docs/components"],
+        ["styles", "https://getludic.dev/docs/styles"],
+        ["htmx", "https://getludic.dev/docs/htmx"],
+        ["web-framework", "https://getludic.dev/docs/web-framework"],
+        ["web", "https://getludic.dev/docs/web-framework"],
+        ["catalog", "https://getludic.dev/catalog/"],
+        ["examples", "https://getludic.dev/examples/"],
+      ]);
+      // "/en/stable/components/", also without the version, the last slash or
+      // with "index.html"
+      const page = location.pathname.match(/^\/(?:en\/[^/]+\/)?([^/]+)(?:\/(?:index\.html)?)?$/);
+      location.replace(pages.get(page?.[1]) ?? "https://getludic.dev/docs/");
+    </script>
+{%- endblock %}

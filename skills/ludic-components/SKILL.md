@@ -338,9 +338,9 @@ Before composing a layout out of `div`s, check `ludic.catalog`:
 
 - `catalog.pages` — `HtmlPage`, `Head`, `Body`: a whole HTML document, see [What a page contains](#what-a-page-contains). `Head(dark_theme=...)` and `ColorSchemeToggle` add a dark mode (see [Theming and styles](#theming-and-styles)).
 - `catalog.layouts` — `Stack`, `Box`, `Center`, `Cluster`, `Sidebar`, `WithSidebar`, `Switcher`, `Cover`, `Grid`, `Frame` (adapted from *Every Layout*).
-- `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict. `create_fields(values, spec=...)` leaves out the fields whose value is missing or `None`; pass `""` for an empty field. The `id` of a field is its `name`; pass `id=` when the page has more fields with that name, and the label follows it. In `ChoiceField`, the ids are the values of the choices, or `{id}-{value}` with `id=`. Ludic 1.3 and older do not support `id=` here.
+- `catalog.forms` — `Form`, `FormField`, `InputField`, `TextAreaField`, `SelectField` with `Option`, `ChoiceField`, and `create_fields` with `FieldMeta`, which builds form fields from an `Attrs` TypedDict. `create_fields(values, spec=...)` leaves out the fields whose value is missing or `None`; pass `""` for an empty field. The `id` of a field is its `name`; pass `id=` when the page has more fields with that name, and the label follows it. With `FieldMeta(label=None)`, for example in a table, the field has no visible label and screen readers read the name of the attribute; `attrs={"aria_label": "..."}` changes it. In `ChoiceField`, the ids are the values of the choices, or `{id}-{value}` with `id=`. Ludic 1.3 and older do not support `id=` here.
 - `catalog.tables` — `Table`, `TableHead`, `TableRow`. The rows wrap their children in `td` or `th`; pass a `td(...)` or `th(...)` to set its attributes. For rows made of `tr`, write the return type as `Table[TableHead, tr]`, because a plain `Table` means `Table[TableHead, TableRow]`.
-- `catalog.navigation` — `Navigation` with `NavItem` for a menu, `NavBar` for a sticky bar at the top of the page, and `TableOfContents(*page_elements)`, which links to the `H2` headings among the elements.
+- `catalog.navigation` — `Navigation` with `NavItem` for a menu (`active=True` marks the current page), `NavBar` for a sticky bar at the top of the page, and `TableOfContents(*page_elements)`, which links to the `H2` headings among the elements.
 - `catalog.tabs` — `Tabs` with `Tab(content, label="...")`, which switch without JavaScript.
 - `catalog.cards` — `Card`, a framed box for short content; put cards in a `Grid` for responsive columns, and pass `to="/url"` to make a card a link.
 - `catalog.typography` — `Paragraph`, `Link`, `Code`, and `CodeBlock`, which takes `language=`, a `label=` such as a file name, and `copy_button=True`.
@@ -403,7 +403,7 @@ page = HtmlPage(
 )
 ```
 
-Every theme needs its own `name`, because the styles are cached per name. Put colors in `styles` rather than in inline `style={...}` attributes, because inline styles do not switch with the theme.
+Give every theme its own `name`: the URL that `styles_url` links to finds the theme by its name. Put colors in `styles` rather than in inline `style={...}` attributes, because inline styles do not switch with the theme.
 
 In FastAPI and Django, `Head(styles_url="/styles.css")` links to the styles instead of repeating them in every page. Serve them there as the docstring of `Head` shows.
 
@@ -505,7 +505,7 @@ Greeting("Welcome to Ludic.", name="Ada").to_html()
 
 ## Check your work
 
-While you run the code, use `LudicApp(debug=True)` or `python -X dev` (not in Ludic 1.4 and older): a misspelled or renamed attribute gives an `UnknownAttributeWarning` with its file and line. It finds less than mypy.
+While you run the code, use `LudicApp(debug=True)` or `python -X dev` (not in Ludic 1.4 and older): a misspelled or renamed attribute gives an `UnknownAttributeWarning` with its file and line. It finds less than mypy. Versions newer than 1.5.1 also give an `AccessibilityWarning` when a whole page is rendered without `lang` or with a form field that has no label, `aria_label`, `aria_labelledby`, `title` or `placeholder`. Prefer a visible label. Fix the page instead of hiding the warning.
 
 Run mypy with the Ludic plugin after writing or changing components, and fix what it reports before you finish:
 

@@ -1,3 +1,4 @@
+import re
 from typing import Annotated, Any
 
 import pytest
@@ -27,7 +28,7 @@ from ludic.catalog.messages import (
 )
 from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.quotes import Quote
-from ludic.catalog.tables import Table, TableHead, TableRow
+from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow, create_rows
 from ludic.catalog.typography import Code, Link, Paragraph
 from ludic.html import b, span
 from ludic.styles import themes
@@ -266,8 +267,8 @@ def test_choice_field() -> None:
         name="yes_no",
         label="Test",
     ).to_html() == (
-        '<div class="form-field">'
-            '<p class="form-label">Test</p>'
+        '<div role="group" aria-labelledby="yes_no-label" class="form-field">'
+            '<p id="yes_no-label" class="form-label">Test</p>'
             '<div class="choice-field">'
                 '<input '
                     'id="yes" value="yes" checked="checked" name="yes_no" type="radio"'
@@ -280,6 +281,64 @@ def test_choice_field() -> None:
             '</div>'
         '</div>'
     )  # fmt: skip
+
+
+def test_choice_field_label_id() -> None:
+    html = ChoiceField(choices=[("a", "A")], name="x", id="y", label="L").to_html()
+    assert html.startswith(
+        '<div id="y" role="group" aria-labelledby="y-label" class="form-field">'
+        '<p id="y-label" class="form-label">L</p>'
+    )
+    # Without a name, there is nothing to make the id from
+    html = ChoiceField(choices=[("a", "A")], label="L").to_html()
+    assert html.startswith('<div class="form-field"><p class="form-label">L</p>')
+
+
+def test_field_without_label_has_a_name() -> None:
+    def render(meta: FieldMeta, key: str = "is_active:id:1") -> str:
+        return meta.format(key, "").to_html()
+
+    kinds: list[Any] = ["input", "textarea", "checkbox", "select"]
+    for kind in kinds:
+        assert 'aria-label="Is Active"' in render(FieldMeta(kind=kind, label=None))
+        assert "aria-label" not in render(FieldMeta(kind=kind))
+    assert "aria-label" not in render(FieldMeta(type="hidden", label=None))
+
+    own: list[Any] = [
+        {"aria_label": "Own"},
+        {"aria_labelledby": "heading"},
+        {"title": "Own"},
+        {"aria_hidden": "true"},
+    ]
+    for attrs in own:
+        html = render(FieldMeta(label=None, attrs=attrs))
+        assert "Is Active" not in html
+        assert attrs.popitem()[1] in html
+
+
+def test_field_in_a_row_is_called_like_its_column() -> None:
+    checkbox = FieldMeta(kind="checkbox", label=None)
+    own = FieldMeta(kind="checkbox", label=None, attrs={"aria_label": "Own"})
+
+    class RowAttrs(Attrs):
+        is_active: Annotated[bool, ColumnMeta(kind=checkbox)]
+        admin: Annotated[bool, ColumnMeta(kind=checkbox, label="Administrator")]
+        other: Annotated[bool, ColumnMeta(kind=own, label="Other")]
+
+    row = RowAttrs(is_active=True, admin=True, other=True)
+    html = Table(*create_rows([row], spec=RowAttrs)).to_html()
+    assert re.findall("<th>(.*?)</th>", html) == ["Is Active", "Administrator", "Other"]
+    names = re.findall('aria-label="(.*?)"', html)
+    assert names == ["Is Active", "Administrator", "Own"]
+    assert checkbox.attrs is None
+
+
+def test_active_item_is_the_current_page() -> None:
+    assert 'aria-current="page"' in NavItem("Home", to="/", active=True).to_html()
+    assert "aria-current" not in NavItem("Home", to="/").to_html()
+    section = NavItem("Home", to="/", active_subsection=True)
+    assert "aria-current" not in section.to_html()
+    assert 'aria-current="step"' in Link("x", to="/", aria_current="step").to_html()
 
 
 def test_choice_field_id() -> None:
@@ -712,7 +771,7 @@ def test_textarea_from_field_meta_keeps_value() -> None:
     meta = FieldMeta(kind="textarea", label=None)
     assert meta.format("bio", "Hello <b>").to_html() == (
         '<div class="form-field">'
-        '<textarea name="bio" id="bio">Hello &lt;b&gt;</textarea>'
+        '<textarea name="bio" aria-label="Bio" id="bio">Hello &lt;b&gt;</textarea>'
         "</div>"
     )
     assert "None" not in meta.format("bio", None).to_html()
@@ -746,7 +805,8 @@ def test_nav_item_does_not_change_the_list_of_classes() -> None:
     active = NavItem("Home", to="/", active=True, classes=classes)
     for _ in range(2):
         assert active.to_html() == (
-            '<li class="item active nav-item"><a href="/" class="btn">Home</a></li>'
+            '<li class="item active nav-item">'
+            '<a href="/" class="btn" aria-current="page">Home</a></li>'
         )
     assert NavItem("About", to="/about", classes=classes).to_html() == (
         '<li class="item nav-item"><a href="/about" class="btn">About</a></li>'

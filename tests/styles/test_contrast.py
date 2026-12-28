@@ -223,3 +223,16 @@ def test_readable_text_has_enough_contrast_on_any_color() -> None:
 def test_readable_prefers_white() -> None:
     # Both pass on this red, white by 4.55:1 and black by 4.62:1.
     assert Color("#e32929").readable() == "#fff"
+
+
+@pytest.mark.parametrize("theme", THEMES, ids=lambda theme: theme.name)
+def test_focused_field_is_visible(theme: Theme) -> None:
+    styles = catalog_styles(theme)
+    for name in ("input", "textarea", "select"):
+        rule = styles[f".form-field {name}:focus-visible"]
+        color = Color(rule["border-color"])
+        assert rule["outline"] == f"{theme.borders.thin} solid {color}"
+        # The field and the page are white, a box is light
+        for background in (theme.colors.white, theme.colors.light):
+            assert contrast(color.rgb, background.rgb) >= 3
+        assert "outline" not in styles.get(f".form-field {name}:focus", {})

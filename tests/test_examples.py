@@ -12,6 +12,9 @@ from starlette.testclient import TestClient
 
 from .forms import submitted_data
 
+# People copy the examples, so their pages must work with a screen reader too.
+pytestmark = pytest.mark.filterwarnings("error::ludic.checks.AccessibilityWarning")
+
 EXAMPLES = sorted(
     path.stem
     for path in (Path(__file__).parent.parent / "examples").glob("*.py")

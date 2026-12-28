@@ -5,8 +5,8 @@ build-backend = "hatchling.build"
 [project]
 name = "ludic"
 dynamic = ["version"]
-description = "Lightweight framework for building dynamic HTML pages in pure Python with t-strings."
-keywords = ["html", "htmx", "async", "web", "templating", "t-strings"]
+description = "Write typed HTML components in pure Python 3.14+ with t-strings (PEP 750)."
+keywords = ["html", "components", "typed", "templating", "t-strings", "template-strings", "pep750", "htmx", "web"]
 authors = [{ name = "Pavel Dedík", email = "dedikx@gmail.com" }]
 maintainers = [{ name = "Pavel Dedík", email = "dedikx@gmail.com" }]
 requires-python = ">=3.14"

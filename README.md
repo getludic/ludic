@@ -28,7 +28,7 @@ p(t"Hello {b('Stranger')}! Click {Link('here', to='/home')}.").to_html()
 # <p>Hello <b>Stranger</b>! Click <a href="/home">here</a>.</p>
 ```
 
-The `t"..."` is a [template string](https://docs.python.org/3.14/library/string.templatelib.html), new in Python 3.14. It looks like an f-string, but Ludic receives the interpolated values as objects: elements stay elements and any other value is escaped.
+The `t"..."` is a [template string](https://docs.python.org/3.14/library/string.templatelib.html) ([PEP 750](https://peps.python.org/pep-0750/)), new in Python 3.14. It looks like an f-string, but Ludic receives the interpolated values as objects: elements stay elements and any other value is escaped. See [how to write HTML with t-strings](https://getludic.dev/docs/t-strings).
 
 Invalid markup is a type error. This is what [mypy](https://mypy-lang.org/) reports with the Ludic plugin:
 
@@ -154,6 +154,8 @@ During development, Ludic also warns when your code runs with an attribute that 
 app.py:12: UnknownAttributeWarning: Badge got an unknown attribute 'sicne'. Did you mean 'since'?
 ```
 
+It also checks whole pages, but not fragments for htmx: an `AccessibilityWarning` reports a form field without a label and a page without `lang`, because people who use a screen reader need them.
+
 `LudicApp(debug=True)` turns it on. Without it, for example in FastAPI, Django and tests, use the development mode of Python, `python -X dev` or `PYTHONDEVMODE=1`, or call `ludic.checks.check_attributes()`. In production it is off and costs nothing. It is not a replacement for mypy: `div(foo="x")` can be valid, so in HTML elements it finds only names with one wrong letter, and it does not check data unpacked with `**`. To make your tests fail, run them with `PYTHONDEVMODE=1 pytest` and add `"error::ludic.checks.UnknownAttributeWarning"` to `filterwarnings` of pytest.
 
 ## Use It With Your Framework
@@ -250,14 +252,16 @@ Here is how Ludic compares to other ways of producing HTML in Python, as of Dece
 | | Ludic | [htpy](https://htpy.dev/) | [FastHTML](https://fastht.ml/) | [tdom](https://github.com/t-strings/tdom) | [Jinja2](https://jinja.palletsprojects.com/) |
 |---|---|---|---|---|---|
 | How you write HTML | Python calls and t-strings | Python calls, children in `[]` | Python calls | HTML inside t-strings | Template files |
-| Attributes a type checker verifies | Names and values, per element | Values, against one type for all attributes | Values of htmx attributes | None | None |
-| Children a type checker verifies | Void, text-only and some container elements, your components | Void elements | None | None | None |
-| Web framework | Optional: Starlette, FastAPI, Django or none | Any | Its own, built on Starlette | Any | Any |
+| Attributes a type checker verifies | Names and values, per element (ty: only values) | Values, against one type for all attributes | Types of htmx values (mypy: only with `--follow-untyped-imports`) | None | None |
+| Children a type checker verifies | Void, text-only and some container elements | Void elements | None | None | None |
+| Web framework | Any, with support for Starlette, FastAPI and Django | Any | Its own, built on Starlette | Any | Any |
 | Python | 3.14+ (3.12+ with 0.5.x) | 3.11+ | 3.11+ | 3.14+ | 3.7+ |
+
+In Ludic, htpy and FastHTML, mypy also verifies the arguments of your own components. The [full comparison](https://getludic.dev/docs/comparison) shows code in each of these libraries and in Django templates, and which mistakes mypy and ty report.
 
 The others are a better fit in some cases:
 
-- **htpy** supports older Python versions, needs no type checker plugin, and can stream a page or render it asynchronously. Components are plain functions, so a type checker verifies their arguments too.
+- **htpy** supports older Python versions, needs no type checker plugin, and can stream a page or render it asynchronously. Components are plain functions.
 - **FastHTML** is a complete web framework rather than a library you add to one.
 - **tdom** lets you write real HTML syntax instead of Python calls. Its authors describe it as pre-alpha.
 - **Jinja2** keeps templates in files that people who do not write Python can edit, and most Python web frameworks support it.

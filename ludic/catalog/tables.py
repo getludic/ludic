@@ -1,6 +1,7 @@
 """An experimental module for creating HTML tables."""
 
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar, Unpack, cast, override
 
@@ -45,7 +46,14 @@ class ColumnMeta:
 
     def format(self, key: str, value: Any) -> Any:
         if isinstance(self.kind, FieldMeta):
-            return self.kind.format(key, value)
+            kind = self.kind
+            if self.label and kind.label is None:
+                # Screen readers should use the text in the header of the column.
+                attrs: Any = dict(kind.attrs or {})
+                if kind._needs_aria_label(attrs):
+                    kind = copy(kind)
+                    kind.attrs = attrs | {"aria_label": self.label}
+            return kind.format(key, value)
         return value
 
     def parse(self, value: Any) -> PrimitiveChildren:

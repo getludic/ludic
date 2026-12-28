@@ -61,6 +61,11 @@ class FieldMeta:
                 str,
                 FieldMeta(label="Email", parser=parse_email),
             ]
+
+    With ``label=None``, the field has no visible label, for example in a table. Screen
+    readers then get its name from ``aria_label``, which is made from the name of the
+    attribute. Set another one in ``attrs``, or hide a field that is only decorative
+    with ``attrs={"aria_hidden": "true"}``.
     """
 
     label: str | Literal["auto"] | None = "auto"
@@ -77,6 +82,9 @@ class FieldMeta:
             attrs["label"] = attr_to_camel(key)
         elif self.label:
             attrs["label"] = self.label
+        elif self._needs_aria_label(attrs):
+            # The names of the fields in rows look like "active:id:1"
+            attrs["aria_label"] = attr_to_camel(key.partition(":")[0])
 
         match self.kind:
             case "input":
@@ -91,6 +99,15 @@ class FieldMeta:
             case "textarea":
                 # The text of a textarea is its child, there is no "value" attribute.
                 return TextAreaField(*(() if value is None else (value,)), **attrs)
+
+    def _needs_aria_label(self, attrs: Mapping[str, Any]) -> bool:
+        """Check if nothing says how screen readers should call the field."""
+        if "hidden" in (self.type, attrs.get("type")):
+            return False
+        names = {key.replace("_", "-") for key in attrs}
+        return names.isdisjoint(
+            ("label", "aria-label", "aria-labelledby", "aria-hidden", "title", "hidden")
+        )
 
     def parse(self, value: Any) -> PrimitiveChildren:
         if self.parser:
@@ -202,14 +219,14 @@ class FormField(Component[TChildren, TAttrs]):
                 "height": theme.sizes.m,
                 "width": theme.sizes.m,
             },
+            # Checkboxes and radio buttons have no border, so it is not enough
             (
-                ".form-field input:focus",
-                ".form-field textarea:focus",
-                ".form-field select:focus",
+                ".form-field input:focus-visible",
+                ".form-field textarea:focus-visible",
+                ".form-field select:focus-visible",
             ): {
-                "outline": "none",
-                "border-color": theme.colors.light.darken(7),
-                "border-width": theme.borders.thin,
+                "outline": f"{theme.borders.thin} solid {theme.colors.dark}",
+                "border-color": theme.colors.dark,
             },
         }
     )
@@ -301,6 +318,9 @@ class ChoiceFieldAttrs(ChoiceFieldAttrsOf[str]):
 class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
     """Represents a group of HTML ``input`` elements with an optional label.
 
+    The label is the name of the group for screen readers. Its ``id`` is the ``id`` or
+    the ``name`` of the field with ``-label`` at the end.
+
     The ``id`` of each input is the value of its choice. With the ``id`` attribute,
     the whole field gets that ``id`` and the inputs get ``{id}-{value}``.
     """
@@ -339,11 +359,18 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
         attrs = self.attrs_for(input)
         attrs.setdefault("type", "radio")
         field_id = attrs.pop("id", None)
+        group: dict[str, Any] = {"id": field_id} if field_id else {}
 
         elements: list[ComplexChildren] = []
 
         if text := self.attrs.get("label"):
-            elements.append(Paragraph(text, classes=["form-label"]))
+            label_id = field_id or attrs.get("name")
+            if label_id:
+                label_id = f"{format_attr_value('id', label_id)}-label"
+                group |= {"role": "group", "aria_labelledby": label_id}
+                elements.append(Paragraph(text, id=label_id, classes=["form-label"]))
+            else:
+                elements.append(Paragraph(text, classes=["form-label"]))
 
         for value, text in self.attrs["choices"]:
             choice_id = (
@@ -362,7 +389,7 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
                 )
             )
 
-        return div(*elements, id=field_id) if field_id else div(*elements)
+        return div(*elements, **group)
 
 
 class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
