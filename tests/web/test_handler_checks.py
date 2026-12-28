@@ -1,9 +1,13 @@
 import functools
 import warnings
-from collections.abc import Iterator
-from typing import override
+from collections.abc import Callable, Iterator
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Any, override
+from uuid import UUID
 
 import pytest
+from starlette.endpoints import HTTPEndpoint as StarletteEndpoint
 from starlette.testclient import TestClient
 
 from ludic.attrs import NoAttrs
@@ -12,7 +16,12 @@ from ludic.checks import LudicWarning, check_attributes
 from ludic.html import p
 from ludic.web import Endpoint, LudicApp, Request
 from ludic.web.datastructures import QueryParams
-from ludic.web.handler_checks import UnfilledParameterWarning, check_query
+from ludic.web.endpoints import HTTPEndpoint
+from ludic.web.handler_checks import (
+    PathParameterWarning,
+    UnfilledParameterWarning,
+    check_query,
+)
 
 app = LudicApp()
 
@@ -109,3 +118,102 @@ def test_nothing_when_the_checks_are_off() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert client.get("/number?page=2").text == "<p>1</p>"
+
+
+def create_handler(annotation: Any) -> Any:
+    def show(id: Any) -> p:
+        return p(repr(id))
+
+    show.__annotations__["id"] = annotation
+    return show
+
+
+@pytest.mark.parametrize(
+    ("annotation", "advice"),
+    [
+        (int, "not as int. Write {id:int} in the path."),
+        (int | None, "not as int. Write {id:int} in the path."),
+        (Annotated[int, "The number"], "not as int. Write {id:int} in the path."),
+        (float, "not as float. Write {id:float} in the path."),
+        (UUID, "not as UUID. Write {id:uuid} in the path."),
+        (bool, "not as bool. Write id: str and convert it."),
+        (date, "not as date. Write id: str and convert it."),
+        (Decimal, "not as Decimal. Write id: str and convert it."),
+    ],
+)
+def test_text_in_the_path(annotation: Any, advice: str) -> None:
+    app = LudicApp()
+    handler = create_handler(annotation)
+    with pytest.warns(PathParameterWarning) as caught:
+        app.get("/items/{id}")(handler)
+    (item,) = caught
+    assert str(item.message) == (
+        f"show() gets 'id' from the path '/items/{{id}}' as a text, {advice}"
+    )
+    assert (item.filename, item.lineno) == (__file__, handler.__code__.co_firstlineno)
+    assert TestClient(app).get("/items/5").text == "<p>'5'</p>"
+
+
+def test_text_in_the_path_of_an_endpoint() -> None:
+    class Room(Endpoint[NoAttrs]):
+        @classmethod
+        def get(cls, id: str) -> p:
+            return p(id)
+
+        @classmethod
+        def put(cls, id: int) -> p:
+            return p(str(id))
+
+        @override
+        def render(self) -> p:
+            return p()
+
+    class Plain(HTTPEndpoint):
+        def get(self, path: int) -> p:
+            return p(str(path))
+
+    with pytest.warns(PathParameterWarning, match=r"^put\(\) gets 'id'") as caught:
+        LudicApp().endpoint("/rooms/{id}")(Room)
+    assert len(caught) == 1
+    with pytest.warns(PathParameterWarning, match=r"^get\(\) gets 'path'"):
+        LudicApp().add_route("/files/{path:path}", Plain)
+
+
+def test_no_false_alarm_about_the_path() -> None:
+    app = LudicApp()
+
+    def converts(handler: Callable[..., p]) -> Callable[..., p]:
+        @functools.wraps(handler)
+        def wrapper(id: str) -> p:
+            return handler(id=int(id))
+
+        return wrapper
+
+    @converts
+    def converted(id: int) -> p:
+        return p(repr(id))
+
+    def later(id: int, other: Any) -> p:
+        return p()
+
+    later.__annotations__["other"] = "DefinedLater"
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        app.get("/converted/{id}")(converted)
+        for annotation in (str, str | None, int | str, Any, object, list[int], "str"):
+            app.get("/items/{id}")(create_handler(annotation))
+        for path in ("/x/{id:int}", "/x", "/x/{other}", "/x/{id}/{other}"):
+            app.get(path)(create_handler(int))
+        app.get("/x/{id:uuid}")(create_handler(UUID))
+        app.get("/later/{id}")(later)
+        app.add_route("/partial/{id}", functools.partial(create_handler(int)))
+        app.add_route("/asgi/{id}", StarletteEndpoint)
+    assert TestClient(app).get("/converted/5").text == "<p>5</p>"
+
+
+def test_nothing_about_the_path_when_the_checks_are_off() -> None:
+    check_attributes(False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        LudicApp().get("/items/{id}")(create_handler(int))
