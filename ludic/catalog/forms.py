@@ -181,13 +181,6 @@ class FormField(Component[TChildren, TAttrs]):
                 "resize": "vertical",
                 "background-color": theme.colors.white,
             },
-            (".form-field input", ".form-field select"): {
-                "height": theme.sizes.xxxxl,
-            },
-            ".form-field input[type=checkbox]": {
-                "height": theme.sizes.m,
-                "width": theme.sizes.m,
-            },
             # The placeholders of browsers are gray, which is not readable on dark.
             **(
                 {
@@ -202,6 +195,13 @@ class FormField(Component[TChildren, TAttrs]):
                 if theme.color_scheme == "dark"
                 else {}
             ),
+            (".form-field input", ".form-field select"): {
+                "height": theme.sizes.xxxxl,
+            },
+            ".form-field input[type=checkbox]": {
+                "height": theme.sizes.m,
+                "width": theme.sizes.m,
+            },
             (
                 ".form-field input:focus",
                 ".form-field textarea:focus",
