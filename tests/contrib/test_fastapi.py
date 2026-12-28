@@ -1,3 +1,4 @@
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -225,6 +226,26 @@ def test_addresses_in_included_routers(route_class: type[APIRoute]) -> None:
     path = "/b/{org}/c/{id}/index"
     with pytest.raises(NoMatchFound, match=f"index is at {path}, so it needs org and"):
         TestClient(app).get("/wrong")
+
+
+def test_address_with_a_decorator_only_at_the_registration() -> None:
+    def decorate(function: Callable[[], p]) -> Callable[[], p]:
+        @functools.wraps(function)
+        def wrapper() -> p:
+            return function()
+
+        return wrapper
+
+    first, second = create_handler("first"), create_handler("second")
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+    app.router.route_class = LudicRoute
+    router.get("/first")(decorate(first))
+    router.get("/second")(decorate(second))
+    app.include_router(router, prefix="/a")
+    add_links(app, first, second)
+    assert TestClient(app).get("/links").text == "<div>/a/first /a/second</div>"
+    app.get("/itself")(second)
+    assert TestClient(app).get("/links").text == "<div>/a/first /itself</div>"
 
 
 def test_addresses_in_mounted_apps() -> None:
