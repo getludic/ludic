@@ -2,13 +2,14 @@ from collections.abc import Hashable, Iterator, Mapping
 from functools import cache, lru_cache
 from types import MappingProxyType, get_original_bases
 from typing import (
-    Annotated,
     Any,
     Never,
     get_args,
     get_origin,
     get_type_hints,
 )
+
+from ludic.annotations import read_field
 
 
 @lru_cache
@@ -126,13 +127,13 @@ def get_annotations_metadata_of_type[T](
     """
     result: dict[str, T] = {}
     for name, annotation in annotations.items():
-        if get_origin(annotation) is not Annotated:
-            continue
-        for metadata in annotation.__metadata__:
+        # The metadata can be inside of ``NotRequired`` and others too
+        all_metadata = read_field(annotation).metadata
+        for metadata in all_metadata:
             if isinstance(metadata, expected_type):
                 result[name] = metadata
                 break
         else:
-            if default is not None:
+            if all_metadata and default is not None:
                 result[name] = default
     return result
