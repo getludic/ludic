@@ -369,6 +369,15 @@ def test_values_that_people_write(
         assert text == repr([value])
 
 
+def test_empty_path_at_the_start() -> None:
+    """The address must not start with two slashes, which is another server."""
+    app = LudicApp(routes=[Route("/{name:path}/edit", show, name="edit")])
+    for name in ("", ".", "a/.."):
+        path = app.url_path_for("edit", name=name)
+        assert path == "/%2Fedit"
+        assert open_page(app, path) == "<div>''</div>"
+
+
 def test_mount_removes_slashes_at_the_start() -> None:
     for path in ("x.css", "/x.css", "//x.css", PurePosixPath("/x.css")):
         assert values.url_path_for("static", path=path) == "/static/x.css"

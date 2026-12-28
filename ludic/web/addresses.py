@@ -336,7 +336,6 @@ def quote_address(
         result = str(path)
 
     # Two slashes at the start would be another server. New Starlette does it itself.
-    if result.startswith("//"):
-        result = f"/%2F{result[2:]}"
+    result = f"/%2F{result[2:]}" if result.startswith("//") else result
     result = _DOTS.sub(lambda match: "%252E" * len(match[0]), result)
     return path if result == path else URLPath(result, path.protocol, path.host)
