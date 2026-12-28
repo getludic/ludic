@@ -1,8 +1,10 @@
 """Lists, tuples and generators as children are replaced with their items."""
 
+import itertools
 from collections import UserList, deque, namedtuple
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from copy import copy
+from io import StringIO
 from itertools import chain
 from typing import Any, override
 
@@ -12,7 +14,7 @@ import ludic.html as h
 from ludic import Attrs, Blank, Component, ComponentStrict, GlobalAttrs, compiled
 from ludic.catalog.layouts import Stack
 from ludic.catalog.tables import Table, TableHead, TableRow
-from ludic.format import process_template
+from ludic.format import PLAIN, process_template
 from ludic.html import b, div, li, p, style, ul
 from ludic.types import AnyChildren, Safe
 
@@ -55,6 +57,111 @@ def test_items_are_children(create: Callable[[], Any]) -> None:
     value = create()
     again = html if type(value) is list else ""
     assert fast(value).to_html() == f"<div><b>&lt;</b>{html}{again}</div>"
+
+
+class Pages:
+    """An iterator of a user."""
+
+    def __init__(self) -> None:
+        self.items = ["a", "b"]
+
+    def __iter__(self) -> Iterator[str]:
+        return self
+
+    def __next__(self) -> str:
+        if not self.items:
+            raise StopIteration
+        return self.items.pop(0)
+
+
+ITERATORS: dict[str, Callable[[], Any]] = {
+    "accumulate": lambda: itertools.accumulate("ab", lambda _, item: item),
+    "batched": lambda: itertools.batched("ab", 1, strict=True),
+    "chain": lambda: itertools.chain("a", "b"),
+    "combinations": lambda: itertools.combinations("ab", 2),
+    "combinations_with_replacement": lambda: itertools.islice(
+        itertools.combinations_with_replacement("ab", 2), 1, 2
+    ),
+    "compress": lambda: itertools.compress("axb", [1, 0, 1]),
+    "dropwhile": lambda: itertools.dropwhile("x".__eq__, "xab"),
+    "filterfalse": lambda: itertools.filterfalse("x".__eq__, "axb"),
+    "groupby": lambda: ([x for x, _ in itertools.groupby("aab")]),
+    "islice": lambda: itertools.islice("abc", 2),
+    "pairwise": lambda: itertools.pairwise("ab"),
+    "permutations": lambda: itertools.islice(itertools.permutations("ab"), 1),
+    "product": lambda: itertools.product("a", "b"),
+    "starmap": lambda: itertools.starmap(str.replace, [("x", "x", "a"), "bbb"]),
+    "takewhile": lambda: itertools.takewhile("x".__ne__, "abx"),
+    "zip_longest": lambda: itertools.zip_longest("a", "b"),
+    "_tee": lambda: itertools.tee("ab")[0],
+    "reversed list": lambda: reversed(["b", "a"]),
+    "reversed tuple": lambda: reversed(("b", "a")),
+    "reversed dict": lambda: reversed({"b": 1, "a": 2}),
+    "reversed values": lambda: reversed({1: "b", 2: "a"}.values()),
+    "reversed deque": lambda: reversed(deque("ba")),
+    "iter list": lambda: iter(["a", "b"]),
+    "iter tuple": lambda: iter(("a", "b")),
+    "iter str": lambda: iter("ab"),
+    "iter dict": lambda: iter({"a": 1, "b": 2}),
+    "iter deque": lambda: iter(deque("ab")),
+    "iter function": lambda: iter(iter("abx").__next__, "x"),
+    "file": lambda: StringIO("ab"),
+    "class": Pages,
+}
+
+
+@pytest.mark.parametrize("name", ITERATORS)
+def test_every_iterator_renders_its_items(name: str) -> None:
+    element = anything.p(ITERATORS[name]())
+    assert element.to_html() == element.to_html() == "<p>ab</p>"
+    assert anything.p(t"{ITERATORS[name]()}").to_html() == "<p>ab</p>"
+
+
+def test_ranges_and_groups() -> None:
+    assert anything.p(reversed(range(3)), iter(range(2))).to_html() == "<p>21001</p>"
+    assert anything.p(itertools.groupby("aab")).to_html() == "<p>aaabb</p>"
+
+
+def test_endless_iterators_stay_one_child() -> None:
+    endless = {
+        "count": itertools.count(),
+        "cycle": itertools.cycle("a"),
+        "repeat": itertools.repeat("a"),
+    }
+    for item in endless.values():
+        assert anything.p(item).children == (item,)
+    # New functions of itertools have to be added to one of the two.
+    iterators = {
+        name for name, item in vars(itertools).items() if hasattr(item, "__next__")
+    }
+    assert iterators - {"_grouper"} == {*endless} | {
+        name for name in ITERATORS if name in iterators
+    }
+
+
+class Rows:
+    """An iterator with a text of its own."""
+
+    def __iter__(self) -> Iterator[str]:
+        return self
+
+    def __next__(self) -> str:
+        return "endless"
+
+    @override
+    def __str__(self) -> str:
+        return "3 rows"
+
+
+def test_iterator_with_its_own_text_is_one_child() -> None:
+    assert anything.p(Rows()).to_html() == "<p>3 rows</p>"
+
+
+def test_remembered_types_do_not_grow_forever(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ludic.format._MAX_PLAIN", 0)
+    cls = type("Text", (str,), {})
+    assert p(cls("<")).to_html() == p(cls("<")).to_html() == "<p>&lt;</p>"
+    assert cls not in PLAIN
 
 
 def test_what_is_empty() -> None:

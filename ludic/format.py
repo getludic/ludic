@@ -5,10 +5,9 @@ import re
 from collections import deque
 from collections.abc import Iterable, Mapping
 from functools import lru_cache
-from itertools import chain
+from itertools import count, cycle, repeat
 from string.templatelib import Template as Template
 from string.templatelib import convert
-from types import GeneratorType
 from typing import Any, Final, Literal
 
 # Characters that end an attribute name or are not allowed in one.
@@ -24,17 +23,19 @@ _BOOL_KEYWORD_ATTRS: Final = frozenset({"contenteditable", "draggable", "spellch
 # htmx reads the values of these as JSON.
 _JSON_ATTRS: Final = frozenset({"hx-vals", "hx-headers"})
 
-# Children of these types are replaced with their items. The types are exact, because
-# a subclass, such as a named tuple, can have a text of its own. Sets have no order, and
-# iterating over a dictionary would lose its values, so they are not here.
-MANY: Final[frozenset[type]] = frozenset(
-    {
-        *(list, tuple, range, deque, GeneratorType),
-        *(map, filter, zip, reversed, enumerate, chain),
-        *(type({}.keys()), type({}.values())),
-    }
+# Children of these types are replaced with their items, and so is every iterator, see
+# ``is_expanded``. The types are exact, because a subclass, such as a named tuple, can
+# have a text of its own. Sets have no order, and iterating over a dictionary would lose
+# its values, so they are not here.
+_MANY: Final = frozenset(
+    {list, tuple, range, deque, type({}.keys()), type({}.values()), Template}
 )
-EXPANDED: Final[frozenset[type]] = MANY | {Template}
+# These never end, so a page with them would never be finished.
+ENDLESS: Final = (count, cycle, repeat)
+# Types of children that stay as they are. Others are added when they are first used, so
+# nearly every child needs only one search in the set.
+PLAIN: Final[set[type]] = {str, int, float, bool, type(None)}
+_MAX_PLAIN: Final = 10_000  # Classes can also be created again and again
 
 # Empty attributes are not rendered, so that `class_="x" if cond else ""` works. These
 # are the exceptions: the HTML Standard allows them to be empty and an empty value means
@@ -495,6 +496,28 @@ def format_css_template(template: Template) -> str:
     return text.replace("</", "<\\/")
 
 
+def is_expanded(cls: type) -> bool:
+    """Check if a child of the type is replaced with its items or parts.
+
+    An iterator is, unless it never ends or is something that has HTML or a text of its
+    own.
+    """
+    if cls in _MANY:
+        return True
+    if (
+        hasattr(cls, "__next__")
+        and hasattr(cls, "__iter__")
+        and not issubclass(cls, ENDLESS)
+        and not hasattr(cls, "to_html")
+        and not hasattr(cls, "__html__")
+        and cls.__str__ is object.__str__
+    ):
+        return True
+    if len(PLAIN) < _MAX_PLAIN:
+        PLAIN.add(cls)
+    return False
+
+
 def expand(
     children: Iterable[Any], wrap_in: type | None = None, keeps_lists: bool = False
 ) -> list[Any]:
@@ -510,7 +533,7 @@ def expand(
     result: list[Any] = []
     for child in children:
         cls = type(child)
-        if cls not in EXPANDED:
+        if cls in PLAIN or not is_expanded(cls):
             result.append(child)
         elif cls is Template:
             result += process_template(child, wrap_in, True)
@@ -554,7 +577,7 @@ def process_template(
         value = part.value
         if part.conversion or part.format_spec:
             parts.append(format_interpolation(value, part.conversion, part.format_spec))
-        elif type(value) not in EXPANDED:
+        elif type(value) in PLAIN or not is_expanded(type(value)):
             parts.append(value)
         elif type(value) is Template:
             parts += process_template(value, None, expands_lists)

@@ -10,6 +10,8 @@ elements are checked: components pass their children on to them. A class with it
 
 import threading
 from collections import deque
+from collections.abc import Iterable, Mapping, Set
+from numbers import Number
 from types import (
     BuiltinFunctionType,
     CoroutineType,
@@ -21,7 +23,7 @@ from typing import Any, Final
 
 from .base import WRITERS, BaseElement
 from .checks import LudicWarning, _get_caller
-from .format import ElementHTML
+from .format import ENDLESS, ElementHTML
 from .page_checks import _find_place, warn_at
 
 _to_str: Final = BaseElement.__str__
@@ -97,18 +99,41 @@ def _get_message(name: str, child: Any) -> str | None:
         )
     if child is False and name in _CONTAINERS:
         return "The child False is in the page as a word. Write '' for nothing."
-    if cls is dict:
-        return (
-            "A dict as a child is in the page as the source of Python. "
-            "Attributes are keyword arguments: id='x' or **attrs."
-        )
-    if cls in (bytes, set, frozenset):
-        return f"{cls.__name__} as a child is in the page as the source of Python."
     if isinstance(child, _CALLABLE):
         return f"{child.__name__} is not called. Write {child.__name__}(...)."
     if cls is CoroutineType:
         return f"{child.__name__}(...) is not awaited."
+    if cls is bytes or _has_only_repr(child):
+        advice = _get_advice(child)
+        return f"{cls.__name__} as a child is in the page as its repr(). {advice}"
     return None
+
+
+def _has_only_repr(child: Any) -> bool:
+    """Check if ``str(child)`` is only the ``repr`` made for programmers."""
+    cls: Any = type(child)
+    return (
+        cls.__str__ is object.__str__
+        and child is not None
+        and not isinstance(child, Number)
+        and not hasattr(child, "to_html")
+        and not hasattr(child, "__html__")
+    )
+
+
+def _get_advice(child: Any) -> str:
+    """Get what to write instead of a child that has no text of its own."""
+    if isinstance(child, bytes):
+        return "Write .decode() to get its text."
+    if isinstance(child, Mapping):
+        return "Attributes are keyword arguments: id='x' or **attrs."
+    if isinstance(child, ENDLESS):
+        return "It can be endless, so take a part of it with itertools.islice(...)."
+    if isinstance(child, Set):
+        return "It has no order, write sorted(...) to render its items."
+    if isinstance(child, Iterable):
+        return "Unpack it with * to render its items."
+    return "Pass one of its attributes, or define __str__ in its class."
 
 
 def check_children(element: BaseElement, frame: FrameType | None) -> None:
