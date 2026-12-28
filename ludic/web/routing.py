@@ -6,7 +6,7 @@ from starlette import routing
 from starlette.exceptions import HTTPException
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Host
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ludic.attrs import Attrs
 
@@ -26,23 +26,23 @@ class Mount(routing.Mount):
     """Mount class for Ludic components."""
 
     def matches(self, scope: Scope) -> tuple[routing.Match, Scope]:
-        match, scope = super().matches(scope)
-        if match == routing.Match.FULL:
-            if partial := scope.get("partial_mount"):
-                scope["partial_mount"] = f"{partial}:{self.name}"
-            else:
-                scope["partial_mount"] = self.name
-        return match, scope
+        match, child_scope = super().matches(scope)
+        if match == routing.Match.FULL and self.name:
+            outer = scope.get("partial_mount")
+            child_scope["partial_mount"] = (
+                f"{outer}:{self.name}" if outer else self.name
+            )
+        return match, child_scope
 
 
 class _FunctionHandler:
     def __init__(self, handler: Callable[..., Any]) -> None:
-        self.handler = handler
+        self.ludic_handler = handler
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope, receive)
         try:
-            response = await prepare_response(self.handler, request)
+            response = await prepare_response(self.ludic_handler, request)
             await response(scope, receive, send)
         finally:
             await request.close()  # The uploaded files
@@ -50,11 +50,11 @@ class _FunctionHandler:
 
 class _EndpointHandler:
     def __init__(self, handler: type[Endpoint[Attrs]]) -> None:
-        self.handler = handler
+        self.ludic_handler = handler
         self._allowed_methods = [
             method
             for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-            if getattr(self.handler, method.lower(), None) is not None
+            if getattr(self.ludic_handler, method.lower(), None) is not None
         ]
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -65,7 +65,7 @@ class _EndpointHandler:
             else request.method.lower()
         )
         handler: Callable[..., Any] = getattr(
-            self.handler, handler_name, self.method_not_allowed(scope)
+            self.ludic_handler, handler_name, self.method_not_allowed(scope)
         )
         try:
             response = await prepare_response(handler, request)
@@ -100,11 +100,12 @@ class Route(routing.Route):
     ) -> None:
         name = routing.get_name(endpoint) if name is None else name
         wrapped_route = endpoint
-        if inspect.isfunction(endpoint) or inspect.ismethod(endpoint):
+        is_method = inspect.ismethod(endpoint)  # It cannot have attributes
+        if inspect.isfunction(endpoint) or is_method:
             wrapped_route = _FunctionHandler(endpoint)
         elif inspect.isclass(endpoint) and issubclass(endpoint, Endpoint):
             wrapped_route = _EndpointHandler(endpoint)
-        if getattr(endpoint, "route", None) is None:
+        if getattr(endpoint, "route", None) is None and not is_method:
             endpoint.route = self  # type: ignore
         super().__init__(path, wrapped_route, name=name, **kwargs)
 
@@ -126,3 +127,6 @@ class Router(routing.Router):
             include_in_schema=include_in_schema,
         )
         self.routes.append(route)
+
+    def mount(self, path: str, app: ASGIApp, name: str | None = None) -> None:
+        self.routes.append(Mount(path, app=app, name=name))

@@ -1,5 +1,12 @@
-from fastapi import FastAPI, Response
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from fastapi import APIRouter, FastAPI, Response, WebSocket
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from starlette.datastructures import URLPath
+from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from ludic.attrs import GlobalAttrs
 from ludic.base import BaseElement
@@ -8,7 +15,8 @@ from ludic.components import Blank, Component
 from ludic.contrib.fastapi import LudicRoute
 from ludic.html import div, p, span
 from ludic.types import AnyChildren
-from ludic.web import Request
+from ludic.web import LudicApp, Request
+from ludic.web.addresses import find_address
 
 app = FastAPI()
 app.router.route_class = LudicRoute
@@ -167,3 +175,124 @@ def test_context_set_in_render_does_not_stay_on_a_shared_component() -> None:
     for path in ("/shared", "/shared-inside"):
         assert "<p>first</p>" in client.get(path).text
         assert "<p>None</p>" in client.get(path).text
+
+
+def create_handler(text: str) -> Callable[[], p]:
+    def index() -> p:
+        return p(text)
+
+    return index
+
+
+def add_links(app: FastAPI | APIRouter | LudicApp, *handlers: Any) -> None:
+    @app.get("/links")
+    def links(request: Request) -> div:
+        return div(" ".join(request.url_path_for(handler) for handler in handlers))
+
+
+@pytest.mark.parametrize("route_class", [LudicRoute, APIRoute])
+def test_addresses_in_included_routers(route_class: type[APIRoute]) -> None:
+    first, second, nested = map(create_handler, ("first", "second", "nested"))
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+    a, b, c = (APIRouter(route_class=route_class) for _ in range(3))
+    a.get("/index", response_model=None)(first)
+    b.get("/index", response_model=None)(second)
+    c.get("/{id}/index", response_model=None)(nested)
+    b.include_router(c, prefix="/c")
+    app.include_router(a, prefix="/a")
+    app.include_router(b, prefix="/b/{org}")
+
+    @app.get("/links")
+    def links(request: Request) -> div:
+        return div(
+            request.url_path_for(first),
+            " ",
+            request.url_path_for(second, org="x"),
+            " ",
+            request.url_path_for(nested, org="x", id=1),
+        )
+
+    text = "/a/index /b/x/index /b/x/c/1/index"
+    assert TestClient(app).get("/links").text == f"<div>{text}</div>"
+    if route_class is LudicRoute:
+        assert TestClient(app).get("/a/index").text == "<p>first</p>"
+
+    @app.get("/wrong")
+    def wrong(request: Request) -> div:
+        return div(request.url_path_for(nested, id=1))
+
+    path = "/b/{org}/c/{id}/index"
+    with pytest.raises(NoMatchFound, match=f"index is at {path}, so it needs org and"):
+        TestClient(app).get("/wrong")
+
+
+def test_addresses_in_mounted_apps() -> None:
+    first, second, third = map(create_handler, ("first", "second", "third"))
+    ludic, inner, app = LudicApp(), FastAPI(), FastAPI()
+    inner.router.route_class = app.router.route_class = LudicRoute
+    app.get("/")(first)
+    ludic.get("/")(second)
+    inner.get("/")(third)
+    app.mount("/ludic", ludic, name="ludic")
+    app.mount("/inner", inner)
+    for item in (app, ludic, inner):
+        add_links(item, first, second, third)
+    client = TestClient(app)
+    for path in ("/links", "/ludic/links", "/inner/links"):
+        assert client.get(path).text == "<div>/ /ludic/ /inner/</div>"
+
+
+def test_address_of_a_websocket_in_an_included_router() -> None:
+    async def socket(websocket: WebSocket) -> None:
+        pass
+
+    router, app = APIRouter(), FastAPI()
+    router.websocket("/ws")(socket)
+    app.include_router(router, prefix="/a")
+    url = find_address(app.routes, socket, {})
+    assert (url, url.protocol) == ("/a/ws", "websocket")
+
+
+def test_address_of_a_method() -> None:
+    class Pages:
+        def index(self) -> p:
+            return p("index")
+
+    first, second, app = Pages(), Pages(), FastAPI()
+    app.router.route_class = LudicRoute
+    app.get("/first")(first.index)
+    app.get("/second")(second.index)
+    add_links(app, second.index)
+    assert TestClient(app).get("/links").text == "<div>/second</div>"
+
+
+class ChangedRouter(BaseRoute):
+    """An included router of FastAPI with another private API."""
+
+    def __init__(self, contexts: Any) -> None:
+        self.contexts = contexts
+
+    def matches(self, scope: Any) -> tuple[Match, Any]:
+        return Match.NONE, {}
+
+    def effective_route_contexts(self) -> Any:
+        return self.contexts
+
+    def url_path_for(self, name: str, /, **path_params: Any) -> URLPath:
+        if name != "index":
+            raise NoMatchFound(name, path_params)
+        return URLPath("/changed", "http")
+
+
+@pytest.mark.parametrize("contexts", [None, [object()], [], 1])
+def test_change_in_fastapi_does_not_break_addresses(contexts: Any) -> None:
+    """Only the handlers that are not found elsewhere have the address by a name."""
+    first, second = create_handler("first"), create_handler("second")
+    app = FastAPI(routes=[ChangedRouter(contexts)])
+    app.router.route_class = LudicRoute
+    app.get("/first")(first)
+    add_links(app, first, second)
+    assert TestClient(app).get("/links").text == "<div>/first /changed</div>"
+    with pytest.raises(NoMatchFound, match="blank_component from .* is not registered"):
+        find_address(app.routes, blank_component, {})
