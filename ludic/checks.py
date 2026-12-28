@@ -311,6 +311,8 @@ def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> 
 def check_attributes(enabled: bool = True) -> None:
     """Warn about unknown attributes of elements and components during development.
 
+    That is an ``UnknownAttributeWarning``. All warnings inherit from ``LudicWarning``.
+
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
     reports a form field without a name for screen readers and a page without ``lang``.
     A ``ChildWarning`` reports a child that is in the page as something else than
@@ -321,6 +323,10 @@ def check_attributes(enabled: bool = True) -> None:
     ``FormEncodingWarning`` that a form sent only the name of a file. A
     ``PathValueWarning`` reports ``None`` or a query in a parameter of
     ``url_path_for``.
+
+    About handlers, an ``UnfilledParameterWarning`` reports a query parameter that the
+    handler does not get, and a ``PathParameterWarning`` a parameter of the path that
+    is a text, although the handler declares another type.
 
     ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
     dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the

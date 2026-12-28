@@ -1,68 +1,112 @@
 import functools
 import inspect
-from collections.abc import Callable, Coroutine
-from typing import Any, get_args, get_origin
+from collections.abc import Callable, Coroutine, Iterable, Iterator
+from string.templatelib import Template
+from types import UnionType
+from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 
 from fastapi import Request
 from fastapi._compat import lenient_issubclass
 from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import get_typed_return_annotation
 from fastapi.routing import APIRoute
-from starlette._utils import is_async_callable
 from starlette.responses import Response
 from starlette.routing import get_name
 
 from ludic.base import BaseElement
+from ludic.types import Safe
 from ludic.web.requests import Request as LudicRequest
 from ludic.web.responses import (
     LudicResponse,
+    call_handler,
     extract_response_status_headers,
-    run_in_threadpool_safe,
+    get_element,
+    get_empty_response,
+    has_element,
+    is_from_htmx,
 )
 
 
-def is_base_element(type_: type[Any]) -> bool:
-    """Check if type is ludic's BaseElement or a tuple that begins with it"""
-    if get_origin(type_) is tuple and (args := get_args(type_)):
-        return is_base_element(args[0])
-    if get_args(type_) and lenient_issubclass(get_origin(type_), BaseElement):
-        return True
-    return lenient_issubclass(type_, BaseElement)
+class _NoneResponse(Response):
+    """None without a status. The route changes it, because it knows the request."""
+
+
+def _get_types(annotation: Any) -> Iterator[Any]:
+    """Get the types of a union, and of the content if it is in a tuple."""
+    if isinstance(annotation, TypeAliasType):
+        yield from _get_types(annotation.__value__)
+    elif (origin := get_origin(annotation)) is Annotated:
+        yield from _get_types(annotation.__origin__)
+    elif origin is UnionType:
+        for type_ in get_args(annotation):
+            yield from _get_types(type_)
+    elif origin is tuple and (args := get_args(annotation)):
+        yield from _get_types(args[0])  # The others are a status and headers
+    else:
+        yield annotation
+
+
+def _is_list_of_elements(type_: Any) -> bool:
+    is_list = lenient_issubclass(get_origin(type_), Iterable)
+    return is_list and any(map(is_base_element, get_args(type_)[:1]))
+
+
+def is_base_element(type_: Any) -> bool:
+    """Check if a handler with this return type can return HTML.
+
+    That is an element, a t-string, `Safe` or a list of them, also in a union or in a
+    tuple.
+    """
+    return any(
+        lenient_issubclass(get_origin(item) or item, (BaseElement, Template, Safe))
+        or _is_list_of_elements(item)
+        for item in _get_types(type_)
+    )
 
 
 def function_wrapper[**P](
-    handler: Callable[..., Any], status_code: int = 200
+    handler: Callable[..., Any], status_code: int | None = None
 ) -> Callable[P, Any]:
     """Wraps endpoints to ensure responses are formatted as LudicResponse objects.
 
     This function determines whether the handler is asynchronous or synchronous and
-    executes it accordingly. If the handler returns a BaseElement instance, it wraps
-    the response in a LudicResponse object. The element can also be in a tuple with
-    a status code, headers or both, like in a LudicApp.
+    executes it accordingly. If the handler returns an element, a t-string or a list
+    of elements, it wraps the response in a LudicResponse object. They can also be in a
+    tuple with a status code, headers or both, like in a LudicApp.
+
+    An empty list is JSON and ``None`` is ``null``, as usual in FastAPI, unless the
+    return type of the handler says that it returns HTML. For a request from htmx,
+    ``None`` is always an empty response, see `LudicRoute`.
 
     Args:
         handler (Callable[..., Any]): The FastAPI endpoint handler function.
-        status_code (int, optional): The HTTP status code for the response.
-            Defaults to 200.
+        status_code (int | None, optional): The HTTP status code of the route.
+            Defaults to 200, or to 204 for an empty response.
 
     Returns:
         Callable[P, Any]: A wrapped function that ensures proper response handling.
     """
+    annotation = get_typed_return_annotation(handler)
+    returns_html = is_base_element(annotation)
+    returns_list = any(map(_is_list_of_elements, _get_types(annotation)))
 
     @functools.wraps(handler)
     async def wrapped_endpoint(*args: P.args, **kwargs: P.kwargs) -> Any:
-        if is_async_callable(handler):
-            raw_response = await handler(*args, **kwargs)
-        else:
-            raw_response = await run_in_threadpool_safe(handler, *args, **kwargs)
-
-        if isinstance(raw_response, tuple) and any(
-            isinstance(item, BaseElement) for item in raw_response
+        content = raw_response = await call_handler(handler, *args, **kwargs)
+        status = headers = None
+        if isinstance(raw_response, tuple) and (
+            has_element(raw_response)
+            or (returns_html and raw_response[:1] in ((None,), ([],)))
         ):
-            element, status, headers = extract_response_status_headers(raw_response)
-            return LudicResponse(element, status or status_code, headers)
-        if isinstance(raw_response, BaseElement):
-            return LudicResponse(raw_response, status_code=status_code)
+            content, status, headers = extract_response_status_headers(raw_response)
+
+        element = get_element(content, accepts_empty=returns_list)
+        if element is not None:
+            return LudicResponse(element, status or status_code or 200, headers)
+        if content is None and returns_html:
+            if status := status or status_code:
+                return Response(status_code=status, headers=headers)
+            return _NoneResponse(headers=headers)
         return raw_response
 
     # ``__wrapped__`` can also come from a decorator of the user.
@@ -73,9 +117,14 @@ def function_wrapper[**P](
 class LudicRoute(APIRoute):
     """Custom Route class for FastAPI that integrates Ludic framework response handling.
 
-    This class ensures that endpoints returning `BaseElement` instances are properly
-    wrapped in `LudicResponse`. If a response model is not explicitly provided, it
-    infers the return type annotation from the endpoint function.
+    This class ensures that endpoints returning elements, t-strings and lists of
+    elements are properly wrapped in `LudicResponse`. The return type can be a
+    union, such as ``Form | RedirectResponse``. If a response model is not explicitly
+    provided, it infers the return type annotation from the endpoint function.
+
+    For a request from htmx, ``None`` is an empty response and not ``null``, which htmx
+    would write into the page. Its status is 200 for ``DELETE``, so that htmx removes
+    what was deleted, and 204 otherwise, unless the route has its own status.
 
     Args:
         path (str): The API route path.
@@ -99,8 +148,9 @@ class LudicRoute(APIRoute):
     ) -> None:
         if isinstance(response_model, DefaultPlaceholder):
             return_annotation = get_typed_return_annotation(endpoint)
-            if is_base_element(return_annotation) or lenient_issubclass(
-                return_annotation, Response
+            if is_base_element(return_annotation) or any(
+                lenient_issubclass(type_, Response)
+                for type_ in _get_types(return_annotation)
             ):
                 response_model = None
             else:
@@ -111,12 +161,17 @@ class LudicRoute(APIRoute):
 
         is_method = inspect.ismethod(endpoint)  # It cannot have attributes
         if inspect.isfunction(endpoint) or is_method:
-            wrapped_route = function_wrapper(endpoint, status_code=status_code or 200)
+            wrapped_route = function_wrapper(endpoint, status_code=status_code)
         if getattr(endpoint, "route", None) is None and not is_method:
             endpoint.route = self  # type: ignore
 
         super().__init__(
-            path, wrapped_route, response_model=response_model, name=name, **kwargs
+            path,
+            wrapped_route,
+            response_model=response_model,
+            name=name,
+            status_code=status_code,
+            **kwargs,
         )
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
@@ -124,6 +179,27 @@ class LudicRoute(APIRoute):
 
         async def custom_route_handler(request: Request) -> Response:
             request = LudicRequest(request.scope, request.receive)
-            return await original_route_handler(request)
+            return self._replace_none(request, await original_route_handler(request))
 
         return custom_route_handler
+
+    def _replace_none(self, request: Request, response: Response) -> Response:
+        """Get an empty response if the handler returned None and htmx would show it."""
+        status: int | None = None
+        if not isinstance(response, _NoneResponse):
+            is_null = getattr(response, "body", None) == b"null"
+            is_json = response.headers.get("content-type") == "application/json"
+            if not (is_null and is_json and is_from_htmx(request)):
+                return response
+            # The handler can also set a status in a parameter with the response
+            if self.status_code or response.status_code != 200:
+                status = response.status_code
+
+        empty = get_empty_response(request, status)
+        empty.background = response.background
+        empty.raw_headers += [
+            (name, value)
+            for name, value in response.raw_headers
+            if name not in (b"content-length", b"content-type")
+        ]
+        return empty

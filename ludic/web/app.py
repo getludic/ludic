@@ -1,21 +1,22 @@
 import inspect
 import warnings
+from annotationlib import Format
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from functools import wraps
-from typing import Any, Literal, cast
+from types import UnionType
+from typing import Any, Literal, get_args, get_type_hints
 
 from starlette._utils import get_route_path, is_async_callable
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from ludic.attrs import Attrs
-from ludic.base import BaseElement
 from ludic.checks import check_attributes
 from ludic.styles.linked import (
     app_serves_styles,
@@ -26,7 +27,11 @@ from ludic.styles.linked import (
 from .addresses import find_address, quote_address
 from .datastructures import URLPath
 from .endpoints import Endpoint
-from .responses import LudicResponse, run_in_threadpool_safe
+from .responses import (
+    call_handler,
+    create_response,
+    extract_response_status_headers,
+)
 from .routing import Router
 
 
@@ -76,6 +81,46 @@ class _StylesMiddleware:
         if scope["method"] == "HEAD":
             response.body = b""
         await response(scope, receive, send)
+
+
+def _has_type(annotation: Any, type_: type[Any]) -> bool:
+    is_union = isinstance(annotation, UnionType)
+    return any(
+        isinstance(item, type) and issubclass(item, type_)
+        for item in (get_args(annotation) if is_union else (annotation,))
+    )
+
+
+def _get_exception_parameters(
+    handler: Callable[..., Any], request: Request | WebSocket, exc: Exception
+) -> dict[str, Any]:
+    """Get the request and the exception for the parameters of a handler."""
+    # A name that is imported only for type checkers must not hide the exception
+    signature = inspect.signature(handler, annotation_format=Format.FORWARDREF)
+    hints = get_type_hints(handler, format=Format.FORWARDREF)
+
+    result: dict[str, Any] = {}
+    others: list[str] = []
+    for name, param in signature.parameters.items():
+        annotation = hints.get(name, param.annotation)
+        if _has_type(annotation, Exception):
+            result[name] = exc
+        elif _has_type(annotation, HTTPConnection):
+            result[name] = request
+        elif param.default is param.empty and param.kind not in (
+            param.VAR_POSITIONAL,
+            param.VAR_KEYWORD,
+        ):
+            others.append(name)
+
+    if len(others) == 1:
+        (name,) = others
+        has_exc = any(value is exc for value in result.values())
+        is_request = has_exc or (not result and name == "request")
+        result[name] = request if is_request else exc
+    else:
+        result.update(zip(others, (request, exc), strict=False))
+    return result
 
 
 class LudicApp(Starlette):
@@ -256,13 +301,15 @@ class LudicApp(Starlette):
     ) -> None:
         """Add a Ludic endpoint to the application.
 
-        The endpoint will be wrapped in a :class:`LudicResponse`
-        if a Ludic component is returned. This means that it is possible to return
-        a Ludic component instance from the handler directly instead of wrapping it
-        in the :class:`LudicResponse`.
+        The handler can return:
 
-        It is still possible to return a regular response from the handler
-        (e.g. ``JSONResponse({"hello": "world"})``).
+        - an element, or a t-string with elements in it, whose text is escaped,
+        - a list or a generator of elements, for example rows of a table,
+        - a text, which is HTML only if it is ``Safe``,
+        - ``None`` for an empty response with 204, or with 200 for a ``DELETE`` request
+          from htmx, so that htmx removes what was deleted,
+        - one of these with a status, headers or both: ``return p("Gone"), 410``,
+        - a response, for example ``JSONResponse({"hello": "world"})``.
         """
         super().add_route(
             path,
@@ -311,33 +358,31 @@ class LudicApp(Starlette):
 
             app.add_exception_handler(404, not_found)
 
+        The handler can return the same as a handler of a request, see
+        :meth:`add_route`. The status is the one of the exception, or 500 if it has
+        none, unless the handler returns another one: ``return Page(...), 409``.
+
+        It gets the request and the exception by the types of its parameters. Without
+        types, it gets them in this order. A single parameter without a type is the
+        exception, unless its name is ``request``.
+
         Args:
             exc_class_or_status_code: The exception class or status code.
             handler: The exception handler function.
         """
 
         @wraps(handler)
-        async def wrapped_handler(
-            request: Request | WebSocket, exc: Exception
-        ) -> Response:
-            parameters = inspect.signature(handler).parameters
-            handler_kw: dict[str, Any] = {}
-            is_async = is_async_callable(handler)
-
-            for name, param in parameters.items():
-                if issubclass(param.annotation, Exception):
-                    handler_kw[name] = exc
-                elif issubclass(param.annotation, Request):
-                    handler_kw[name] = request
-
-            if is_async:
-                response = await handler(**handler_kw)
-            else:
-                response = await run_in_threadpool_safe(handler, **handler_kw)
-
-            if isinstance(response, BaseElement):
-                return LudicResponse(response, getattr(exc, "status_code", 500))
-            return cast(Response, response)
+        async def wrapped_handler(request: Request | WebSocket, exc: Exception) -> Any:
+            handler_kw = _get_exception_parameters(handler, request, exc)
+            raw_response = await call_handler(handler, **handler_kw)
+            if raw_response is None and isinstance(request, WebSocket):
+                return None  # There can be nobody to send a response to
+            content, status_code, headers = extract_response_status_headers(
+                raw_response
+            )
+            if status_code is None:
+                status_code = getattr(exc, "status_code", 500)
+            return create_response(content, request, status_code, headers)
 
         self.exception_handlers[exc_class_or_status_code] = wrapped_handler
 

@@ -1,12 +1,15 @@
 import functools
 from collections.abc import Callable
-from typing import Any
+from string.templatelib import Template
+from typing import Annotated, Any
 
 import pytest
-from fastapi import APIRouter, FastAPI, Response, WebSocket
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Response, WebSocket
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from starlette.datastructures import URLPath
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from ludic.attrs import GlobalAttrs
@@ -14,7 +17,7 @@ from ludic.catalog.layouts import Center, Stack
 from ludic.components import Blank, Component
 from ludic.contrib.fastapi import LudicRoute
 from ludic.html import div, p, span
-from ludic.types import AnyChildren
+from ludic.types import AnyChildren, Safe
 from ludic.web import LudicApp, Request
 from ludic.web.addresses import find_address
 
@@ -402,3 +405,160 @@ def test_parameters_of_paths_are_quoted() -> None:
         urls = client.get("/links", params={"x": value}).text[5:-6].split()
         paths = ("/in/items/", "/in/items/", "/files/", "/static/")
         assert urls == [f"{path}{quoted}" for path in paths]
+
+
+class Item(BaseModel):
+    name: str
+
+
+type Page = div | p
+REDIRECT = RedirectResponse("/a", 303)
+
+
+@pytest.mark.parametrize(
+    ("annotation", "result", "status", "text"),
+    [
+        (div | p, p("x"), 200, "<p>x</p>"),
+        (Page, p("x"), 200, "<p>x</p>"),
+        (Annotated[div | p, "Page"], p("x"), 200, "<p>x</p>"),
+        (div | RedirectResponse, REDIRECT, 303, ""),
+        (div | RedirectResponse, div("x"), 200, "<div>x</div>"),
+        (div | None, None, 204, ""),
+        (tuple[div | p, int], (p("x"), 422), 422, "<p>x</p>"),
+        (tuple[div | None, dict[str, str]], (None, {"X-A": "b"}), 204, ""),
+        (tuple[div | None, int], (None, 404), 404, ""),
+        (tuple[div, int] | p, (div("x"), 201), 201, "<div>x</div>"),
+        (list[div], [div("x"), div("y")], 200, "<div>x</div><div>y</div>"),
+        (list[div | p], [p("x")], 200, "<p>x</p>"),
+        (list[div], [], 200, ""),
+        (tuple[list[div], int], ([], 201), 201, ""),
+        (Template, t"{p('x')} {'<'}", 200, "<p>x</p> &lt;"),
+        (Any, t"{p('x')}", 200, "<p>x</p>"),
+        (Any, [div("x"), p("y")], 200, "<div>x</div><p>y</p>"),
+        (Any, ([div("x")], 201), 201, "<div>x</div>"),
+        (Any, (t"{p('x')}", 201), 201, "<p>x</p>"),
+        (Safe, Safe("<b>x</b>"), 200, "<b>x</b>"),
+        (Any, (Safe("<b>x</b>"), 201), 201, "<b>x</b>"),
+        # These stay JSON
+        (div | dict[str, int], {"a": 1}, 200, '{"a":1}'),
+        (div | Item, Item(name="x"), 200, '{"name":"x"}'),
+        (Item | JSONResponse, Item(name="x"), 200, '{"name":"x"}'),
+        (div | list[int], [], 200, "[]"),
+        (list[Item], [Item(name="x")], 200, '[{"name":"x"}]'),
+        (list[int], [], 200, "[]"),
+        (Any, [], 200, "[]"),
+        (str, "<b>", 200, '"<b>"'),
+        (Any, [1, "a"], 200, '[1,"a"]'),
+        (Any, ([], 201), 200, "[[],201]"),
+        (None, None, 200, "null"),
+    ],
+)
+def test_return_types(annotation: Any, result: Any, status: int, text: str) -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    def handler() -> Any:
+        return result
+
+    handler.__annotations__["return"] = annotation
+    app.get("/")(handler)
+    response = TestClient(app, follow_redirects=False).get("/")
+    assert (response.status_code, response.text) == (status, text)
+    if text:
+        is_html = text.startswith("<")
+        media_type = "text/html; charset=utf-8" if is_html else "application/json"
+        assert response.headers["content-type"] == media_type
+    assert app.openapi()
+
+
+def test_returned_generators() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+    app.get("/html")(lambda: (p(i) for i in range(2)))
+    app.get("/json")(lambda: ({"a": i} for i in range(2)))
+    client = TestClient(app)
+    assert client.get("/html").text == "<p>0</p><p>1</p>"
+    assert client.get("/json").json() == [{"a": 0}, {"a": 1}]
+
+
+def test_status_code_of_the_route() -> None:
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+    app.router.route_class = LudicRoute
+
+    def create() -> dict[str, int]:
+        return {"a": 1}
+
+    def delete() -> None: ...
+
+    def element() -> div:
+        return div("x")
+
+    app.post("/create", status_code=201)(create)
+    app.post("/delete", status_code=204)(delete)
+    router.post("/element", status_code=202)(element)
+    app.include_router(router)
+    client, paths = TestClient(app), app.openapi()["paths"]
+    for path, status, text in (
+        ("/create", 201, '{"a":1}'),
+        ("/delete", 204, ""),
+        ("/element", 202, "<div>x</div>"),
+    ):
+        response = client.post(path)
+        assert (response.status_code, response.text) == (status, text)
+        assert list(paths[path]["post"]["responses"]) == [str(status)]
+
+
+@pytest.mark.parametrize(
+    ("annotation", "method", "route_status", "for_htmx", "for_others"),
+    [
+        (None, "DELETE", None, (200, ""), (200, "null")),
+        (Any, "DELETE", None, (200, ""), (200, "null")),
+        (None, "POST", None, (204, ""), (200, "null")),
+        (None, "DELETE", 204, (204, ""), (204, "")),
+        (None, "POST", 200, (200, ""), (200, "null")),
+        (div | None, "DELETE", None, (200, ""), (204, "")),
+        (div | None, "POST", None, (204, ""), (204, "")),
+        (div | None, "DELETE", 202, (202, ""), (202, "")),
+    ],
+)
+def test_none_for_htmx(
+    annotation: Any,
+    method: str,
+    route_status: int | None,
+    for_htmx: tuple[int, str],
+    for_others: tuple[int, str],
+) -> None:
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+
+    def handler() -> None: ...
+
+    handler.__annotations__["return"] = annotation
+    router.add_api_route("/", handler, methods=[method], status_code=route_status)
+    app.include_router(router, prefix="/in")
+    client = TestClient(app)
+    for headers, expected in (({"HX-Request": "true"}, for_htmx), ({}, for_others)):
+        response = client.request(method, "/in/", headers=headers)
+        assert (response.status_code, response.text) == expected
+        if not response.text:
+            assert "content-type" not in response.headers or response.status_code == 204
+
+
+def test_none_for_htmx_keeps_headers_and_tasks() -> None:
+    app = FastAPI()
+    done: list[int] = []
+    app.router.route_class = LudicRoute
+
+    @app.delete("/{status}")
+    def delete(status: int, response: Response, tasks: BackgroundTasks) -> None:
+        response.status_code = status
+        response.headers["HX-Trigger"] = "deleted"
+        response.set_cookie("a", "b")
+        tasks.add_task(done.append, status)
+
+    client = TestClient(app)
+    for status in (200, 202):
+        response = client.delete(f"/{status}", headers={"HX-Request": "true"})
+        assert (response.status_code, response.text) == (status, "")
+        assert response.headers["HX-Trigger"] == "deleted"
+        assert response.cookies["a"] == "b"
+    assert done == [200, 202]
