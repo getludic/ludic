@@ -1,12 +1,20 @@
 from collections.abc import Mapping, MutableMapping
-from typing import Any
+from dataclasses import fields, is_dataclass
+from functools import lru_cache
+from inspect import ismemberdescriptor
+from typing import Any, NamedTuple, cast
 
 from ludic.base import BaseElement
 
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
 
-GLOBAL_STYLES_CACHE: MutableMapping[str, GlobalStyles] = {}
+# The styles per theme name. Themes with the same name can have other values, so there
+# can be more styles for one name.
+GLOBAL_STYLES_CACHE: MutableMapping[str, tuple["_CacheEntry", ...]] = {}
+
+# The most themes with the same name to keep, because apps can create them in requests.
+_MAX_THEMES_PER_NAME = 64
 
 
 def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
@@ -46,6 +54,100 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
             result.append(f"{" ".join(parents)} {{ {" ".join(content)} }}")
 
     return separator.join(result)
+
+
+class _Snapshot(NamedTuple):
+    """The values of a theme or of its part, which do not change with the theme."""
+
+    cls: type
+    names: list[Any]
+    values: list[Any]
+    is_in_dict: bool
+    """Whether ``__dict__`` has all the values, which is faster to read."""
+
+
+class _CacheEntry:
+    """The cached styles of a theme."""
+
+    def __init__(self, theme: Theme, snapshot: _Snapshot, styles: GlobalStyles) -> None:
+        self.theme = theme
+        self.snapshot = snapshot
+        self.styles = styles
+
+
+@lru_cache
+def _get_slots(cls: type) -> tuple[str, ...] | None:
+    """Get the fields that a dataclass keeps outside of ``__dict__`` of its objects.
+
+    It is None for other classes.
+    """
+    if not is_dataclass(cls):
+        return None
+    names = (field.name for field in fields(cls))
+    return tuple(name for name in names if ismemberdescriptor(getattr(cls, name, None)))
+
+
+def _get_parts(value: Any) -> Mapping[Any, Any] | None:
+    """Get the values inside of a dataclass or a collection, None for other types."""
+    cls: Any = type(value)
+    if (slots := _get_slots(cls)) is not None:
+        parts: dict[str, Any] = getattr(value, "__dict__", {})
+        if slots:
+            return parts | {name: getattr(value, name, None) for name in slots}
+        return parts
+    if cls is dict:
+        return cast(dict[Any, Any], value)
+    if cls is list or cls is tuple:
+        return dict(enumerate(value))
+    return None
+
+
+def _take_snapshot(value: Any) -> Any:
+    if (parts := _get_parts(value)) is None:
+        return value
+    return _Snapshot(
+        cls=type(value),
+        names=[*parts],
+        values=[*map(_take_snapshot, parts.values())],
+        is_in_dict=parts is getattr(value, "__dict__", None),
+    )
+
+
+def _is_same(value: Any, snapshot: Any) -> bool:
+    """Check that a theme or its part has the same values as the snapshot.
+
+    The operator ``==`` is not enough: themes can be equal when only their names are,
+    and a ``ColorRange`` is equal to another one with different variants.
+    """
+    if type(snapshot) is _Snapshot:
+        cls, names, values, is_in_dict = snapshot
+        if type(value) is not cls:
+            return False
+        parts = value.__dict__ if is_in_dict else _get_parts(value)
+        if parts is None or [*parts] != names:
+            return False
+        for part, expected in zip(parts.values(), values):  # noqa: B905
+            # Themes share most of the default values, so this is the usual case
+            if part is not expected and not _is_same(part, expected):
+                return False
+        return True
+    return value is snapshot or (
+        type(value) is type(snapshot)
+        and bool(value == snapshot)
+        and getattr(value, "__dict__", None) == getattr(snapshot, "__dict__", None)
+    )
+
+
+def _find_entry(entries: tuple[_CacheEntry, ...], theme: Theme) -> _CacheEntry | None:
+    # Most themes are created once, and this is much faster than comparing the values
+    for entry in entries:
+        if entry.theme is theme:
+            return entry
+    for entry in entries:
+        if _is_same(theme, entry.snapshot):
+            entry.theme = theme
+            return entry
+    return None
 
 
 def from_components(
@@ -109,23 +211,29 @@ def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles
     """Global styles collector from loaded components.
 
     Args:
-        cache (bool): Whether to cache the result Default is False.
+        cache (bool): Whether to cache the result. Default is False. Themes with other
+            values have their own styles, but a theme changed after its styles were
+            cached keeps them. Change a copy.
+        theme (Theme): The theme of the styles, the default theme if None.
 
     Returns:
         GlobalStyles: Collected styles from loaded components.
     """
     from ludic.components import COMPONENT_REGISTRY
 
-    global GLOBAL_STYLES_CACHE
     theme = theme or get_default_theme()
 
-    if cache and GLOBAL_STYLES_CACHE.get(theme.name):
-        return GLOBAL_STYLES_CACHE[theme.name]
+    entries = GLOBAL_STYLES_CACHE.get(theme.name, ())
+    if cache and (entry := _find_entry(entries, theme)):
+        return entry.styles
 
+    # Before the styles are made, because they can fill cached properties
+    snapshot = _take_snapshot(theme) if cache else None
     loaded = (
         element for elements in COMPONENT_REGISTRY.values() for element in elements
     )
     result = from_components(*loaded, theme=theme)
-    if cache:
-        GLOBAL_STYLES_CACHE[theme.name] = result
+    if snapshot and result:
+        entry = _CacheEntry(theme, snapshot, result)
+        GLOBAL_STYLES_CACHE[theme.name] = (*entries, entry)[-_MAX_THEMES_PER_NAME:]
     return result
