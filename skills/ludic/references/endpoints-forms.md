@@ -196,6 +196,6 @@ def test_update() -> None:
 
 - A value that is missing or `None` has no field. For a new record, pass empty texts: `dict.fromkeys(PlantAttrs.__annotations__, "")`. Browsers choose the first option of a `select`, so give it one with the value `""`.
 - `FieldMeta(kind=...)` is `input`, `textarea`, `checkbox` or `select`, the last one with `attrs={"options": [{"value": "r", "label": "Red"}]}`.
-- `FieldMeta(type=...)` is the type of the `input`, such as `number`, `date` or `datetime-local`. An empty `number` for prices needs `attrs={"step": "any"}`. **Remove the time zone of a `datetime` before**, otherwise the browser shows an empty field and saving deletes the value.
+- `FieldMeta(type=...)` is the type of the `input`, such as `number`, `date` or `datetime-local`. An empty `number` for prices needs `attrs={"step": "any"}`. **Remove the time zone of a `datetime` before**, or saving the form deletes the value. Ludic warns about it.
 - `ListParser` reads a form that edits many rows, with names such as `name:id:1`, as `create_rows` writes them. It does not read lists and files.
 - The `id` of a field is its `name`. If the page has more fields with one name, give them an `id`, and the label follows it.

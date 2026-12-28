@@ -47,7 +47,7 @@ a("Logo", draggable="false")
 - **Django:** in 1.5.0 and older, a template needs `{{ element|safe }}`.
 - **Lists of classes:** in 1.5.0 and older, rendering adds classes to the list in `classes=SMALL`. Pass a copy, `classes=[*SMALL]`.
 - **Colors:** `ColorRange` has no `text=`, and the links of `LightTheme` are hard to read, so set a darker `primary`.
-- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings, fields without a label, or `id: int` for the path `/items/{id}`, where the value is a text.
+- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings, fields without a label, a text in `id: int`, or a value that browsers do not accept.
 
 ## 1.4
 
