@@ -19,9 +19,11 @@ from ludic.web.datastructures import QueryParams
 from ludic.web.endpoints import HTTPEndpoint
 from ludic.web.handler_checks import (
     PathParameterWarning,
+    PathValueWarning,
     UnfilledParameterWarning,
     check_query,
 )
+from ludic.web.routing import Mount, Route
 
 app = LudicApp()
 
@@ -217,3 +219,69 @@ def test_nothing_about_the_path_when_the_checks_are_off() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         LudicApp().get("/items/{id}")(create_handler(int))
+
+
+static = LudicApp()
+static.mount("/static", LudicApp(), name="static")
+
+
+def test_query_in_a_parameter_of_a_path() -> None:
+    with pytest.warns(PathValueWarning) as caught:
+        url = static.url_path_for("static", path="style.css?v=3")
+    assert url == "/static/style.css%3Fv=3"
+    (item,) = caught
+    assert str(item.message) == (
+        "The address has path='style.css?v=3', where the '?' is quoted, because it is "
+        "a part of the path. If '?v=3' is a query, add it after the address: "
+        "f\"{request.url_path_for(..., path='style.css')}?v=3\"."
+    )
+    assert issubclass(item.category, LudicWarning)
+    assert item.filename == __file__
+
+
+def test_query_in_a_parameter_of_a_request() -> None:
+    """Also the methods of an endpoint warn at the line that calls them."""
+
+    class Links(Endpoint[NoAttrs]):
+        @classmethod
+        def get(cls) -> Links:
+            return cls()
+
+        @override
+        def render(self) -> p:
+            assert self.request
+            url = self.request.url_path_for("static", path="a.css?v=3")
+            return p(url, self.url_for("static", path="b.css?v=3").path)
+
+    app = LudicApp(routes=[Mount("/static", app=LudicApp(), name="static")])
+    app.add_route("/", Links)
+    with pytest.warns(PathValueWarning) as caught:
+        TestClient(app).get("/")
+    assert [item.filename for item in caught] == [__file__, __file__]
+
+
+def test_none_in_a_path() -> None:
+    app = LudicApp(routes=[Route("/users/{id}", create_handler(Any), name="user")])
+    with pytest.warns(PathValueWarning) as caught:
+        assert app.url_path_for("user", id=None) == "/users/None"
+    (item,) = caught
+    assert str(item.message) == (
+        "The address has id=None, so its path has the text 'None'. Is it an object "
+        "that is not saved yet?"
+    )
+    assert item.filename == __file__
+
+
+def test_no_false_alarm_about_a_query_in_a_path() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for value in ("Who?", "a=b", "What? a = b", "?", "a?b", "a.css"):
+            static.url_path_for("static", path=value)
+        static.url_path_for("static", path=date(2026, 1, 1).isoformat())
+
+
+def test_nothing_about_a_query_when_the_checks_are_off() -> None:
+    check_attributes(False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        static.url_path_for("static", path="style.css?v=3")
