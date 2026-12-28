@@ -342,6 +342,10 @@ class NavBar(Component[AnyChildren, GlobalAttrs]):
                 "padding-block": theme.sizes.xs,
                 "padding-inline": theme.sizes.l,
             },
+            # A long word in a child must not make a narrow window wider
+            ".navbar > .navbar-content > *": {
+                "min-inline-size": "0",
+            },
         }
     )
 

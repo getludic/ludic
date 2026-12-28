@@ -70,6 +70,7 @@ the article</a> for more.</p>
 """,
     "page.html": """<!doctype html>
 <html lang="en"><head><title>{{ title }}</title><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="htmx-config" content="{{ config }}"><style type="text/css">{{ css|safe }}\
 </style></head><body><div class="stack"><h1>{{ title }}</h1><p>{{ lorem }}</p>
 <a href="/login">Sign in</a></div></body></html>

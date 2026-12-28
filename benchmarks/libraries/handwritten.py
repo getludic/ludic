@@ -8,7 +8,7 @@ from importlib import import_module
 from typing import Any
 
 from ..data import CARDS, COUNTRIES, FIELDS, LOREM, NOTE, PARAGRAPHS, PEOPLE
-from .common import HTMX_CONFIG, Case, get_css
+from .common import HTMX_CONFIG, VIEWPORT, Case, get_css
 
 esc: Any = import_module("markupsafe").escape
 css = get_css()
@@ -92,7 +92,8 @@ def text(_: Any) -> str:
 def page(_: Any) -> str:
     return (
         '<!doctype html>\n<html lang="en"><head><title>Welcome</title>'
-        '<meta charset="utf-8"><meta name="htmx-config" '
+        '<meta charset="utf-8">'
+        f'<meta name="viewport" content="{VIEWPORT}"><meta name="htmx-config" '
         f'content="{esc(HTMX_CONFIG)}"><style type="text/css">{css}</style></head>'
         f'<body><div class="stack"><h1>Welcome</h1><p>{esc(LOREM)}</p>'
         '<a href="/login">Sign in</a></div></body></html>'

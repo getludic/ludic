@@ -572,7 +572,10 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
             },
             ".form-field input[type=radio] + label": {
                 "display": "inline-block",
-                "height": theme.sizes.m,
+                # The rest of the line is the input with its margins
+                "max-inline-size": f"calc(100% - 4 * {theme.sizes.m})",
+                "min-height": theme.sizes.m,
+                "vertical-align": "top",
                 "font-weight": "normal",
                 "margin-block": "0",
             },

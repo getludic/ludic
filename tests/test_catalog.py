@@ -30,7 +30,8 @@ from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.quotes import Quote
 from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow, create_rows
 from ludic.catalog.typography import Code, Link, Paragraph
-from ludic.html import b, li, span, style
+from ludic.components import Blank
+from ludic.html import b, li, meta, span, style
 from ludic.styles import themes
 from ludic.types import Safe
 from ludic.utils import get_element_attrs_annotations
@@ -544,6 +545,40 @@ def test_head_htmx_config() -> None:
         '{&quot;implicitInheritance&quot;: true, &quot;noSwap&quot;: [204]}">'
     ) in Head(htmx_config={"implicitInheritance": True, "noSwap": [204]}).to_html()
     assert "htmx-config" not in Head(htmx_config={}).to_html()
+
+
+def test_head_viewport() -> None:
+    from ludic.catalog.pages import Head
+
+    default = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    charset = '<meta charset="utf-8">'
+    assert f"{charset}{default}" in Head().to_html()
+    assert '<meta name="viewport" content="width=500">' in (
+        Head(viewport="width=500").to_html()
+    )
+    assert default in Head(charset=None).to_html()
+    assert "viewport" not in Head(viewport=None).to_html()
+    assert "viewport" not in Head(viewport="").to_html()
+
+    # One among the children replaces it
+    for child in (
+        meta(name="viewport", content="width=500"),
+        meta(name="ViewPort", content="width=500"),
+        Blank(meta(name="description"), meta(name="viewport", content="width=500")),
+        Safe('<meta content="width=500" name="Viewport">'),
+        Safe("<META NAME=viewport CONTENT='width=500'>"),
+        t"{meta(name='viewport', content='width=500')}",
+    ):
+        html = Head(child).to_html()
+        assert default not in html
+        assert html.lower().count("viewport") == 1
+    for other in (
+        meta(name="description", content="viewport"),
+        meta(charset="utf-8"),
+        Safe('<meta name="description" content="viewport">'),
+        "viewport",
+    ):
+        assert default in Head(other).to_html()
 
 
 def test_body_htmx_version() -> None:

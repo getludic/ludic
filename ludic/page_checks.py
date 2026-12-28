@@ -1,7 +1,8 @@
 """Warnings about mistakes in whole pages, turned on by ``check_attributes``.
 
-They find two things that a person who sees the page does not notice: a form field
-without a name for screen readers, and a page without a language. A page is checked when
+They find things that a person who sees the page on a computer does not notice: a form
+field without a name for screen readers, a page without a language, and a page without
+``viewport``, which phones show in a small size. A page is checked when
 it is rendered. Its final HTML decides, because a label can also be in a ``Safe`` text.
 Fragments for htmx are not checked, because the label can be elsewhere in the page.
 
@@ -93,6 +94,7 @@ class _PageParser(HTMLParser):
         self.all_tags: Counter[str] = Counter()
         self.unnamed: dict[str, list[tuple[int, str]]] = {}
         self.has_lang: bool | None = None
+        self.has_viewport = False
         self.title = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -100,6 +102,8 @@ class _PageParser(HTMLParser):
         is_silent = _is_silent(tag, values)
         if tag == "html" and self.has_lang is None:
             self.has_lang = any("lang" in key for key in values)
+        elif tag == "meta" and values.get("name", "").strip().lower() == "viewport":
+            self.has_viewport = True
         elif tag == "label":
             self.labels.add(values.get("for", ""))
         elif tag in _FIELD_NAMES:
@@ -192,14 +196,32 @@ def _check_page(page: BaseElement, text: str, fields: list[_Field]) -> None:
     parser.close()
     # Tests render short pages such as html(body("x")) to check something else. They are
     # told from real pages by the title, which every page needs.
-    if not parser.has_lang and not (IS_PYTEST and parser.title in _NO_TITLES):
+    is_short = IS_PYTEST and parser.title in _NO_TITLES
+    if not parser.has_lang and not is_short:
         _warn(
             page,
             "{} has no lang, so screen readers do not know how to pronounce the page. "
             "Set the language of its text, for example lang='en'.",
         )
+    if not parser.has_viewport and not is_short and not _is_viewport_off(page):
+        _warn(
+            page,
+            "{} has no viewport, so phones show the page in a small size. Add "
+            "meta(name='viewport', content='width=device-width, initial-scale=1') "
+            "to its head.",
+        )
     for element in parser.find_unnamed(fields):
         _warn(element, _get_field_message(element))
+
+
+def _is_viewport_off(page: BaseElement) -> bool:
+    """Check if the component ``Head`` was told to leave it out."""
+    place: Place | None = page.__dict__.get("_place")
+    # ``HtmlPage`` has always a ``Head``, which writes it by itself
+    return (place is not None and place.cls is not html.html) or any(
+        isinstance(child, BaseElement) and "viewport" in child.attrs
+        for child in page.children
+    )
 
 
 def _get_field_message(element: BaseElement) -> str:

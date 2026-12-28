@@ -4,7 +4,7 @@ from importlib import import_module
 from typing import Any
 
 from ..data import CARDS, COUNTRIES, FIELDS, LOREM, NOTE, PARAGRAPHS, PEOPLE
-from .common import HTMX_CONFIG, Case, get_css
+from .common import HTMX_CONFIG, VIEWPORT, Case, get_css
 
 h: Any = import_module("fasthtml.components")
 to_xml: Any = import_module("fastcore.xml").to_xml
@@ -170,6 +170,7 @@ def page() -> Any:
         h.Head(
             h.Title("Welcome"),
             h.Meta(charset="utf-8"),
+            h.Meta(name="viewport", content=VIEWPORT),
             h.Meta(name="htmx-config", content=HTMX_CONFIG),
             h.Style(css, type="text/css"),
         ),

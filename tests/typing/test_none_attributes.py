@@ -33,7 +33,10 @@ from ludic.types import Nested
 from .test_tstring_attributes import CHILDREN, CLASSES, REQUIRED, _get_attrs
 
 # ``None`` leaves out what these add, see the docstring of ``Head``.
-KEPT = {("Head", key) for key in ("title", "charset", "load_styles", "htmx_config")}
+KEPT = {
+    ("Head", key)
+    for key in ("title", "charset", "viewport", "load_styles", "htmx_config")
+}
 
 
 class Tags(HTMLParser):
