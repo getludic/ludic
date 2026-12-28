@@ -292,6 +292,9 @@ _LINKS_IN_TEXT = (
     ".quote *)"  # Its source is in a footer
 )
 
+# The components whose children are in a row
+_ROWS = ":where(.cluster, .navbar-content, .with-sidebar)"
+
 
 def _important(value: str) -> Any:
     """Mark a CSS value as important, which the types of the values do not allow."""
@@ -428,20 +431,34 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             ("img", "svg"): {
                 "width": "100%",
             },
-            # Their own size can be wider than the window of a phone
-            ("input", "select", "textarea", "iframe", "video", "canvas"): {
-                "max-inline-size": "100%",
-            },
-            # A percentage in a cell would make its column too narrow
-            (
-                ":where(td, th) input",
-                ":where(td, th) select",
-                ":where(td, th) textarea",
-            ): {
-                "max-inline-size": theme.measure,
-            },
-            "fieldset": {
-                "min-inline-size": "0",
+            # Nothing should be wider than a phone. Larger windows stay as they are.
+            "@media (max-width: 48em)": {
+                ("input", "select", "textarea", "iframe", "video", "canvas"): {
+                    "max-inline-size": f"min(100%, {theme.measure})",
+                },
+                # A percentage in a cell would make its column too narrow
+                (
+                    ":where(td, th) input",
+                    ":where(td, th) select",
+                    ":where(td, th) textarea",
+                ): {
+                    "max-inline-size": theme.measure,
+                },
+                # Otherwise, it would keep its height and get empty bands
+                "video:where([width][height])": {
+                    "block-size": "auto",
+                },
+                "fieldset": {
+                    "min-inline-size": "auto",
+                },
+                # Long words break. With ``min-inline-size: 0``, they would too, but
+                # buttons and icons would shrink in a row that does not wrap.
+                f"{_ROWS} > *": {
+                    "max-inline-size": f"min(100%, {theme.measure})",
+                },
+                f"{_ROWS} > :is(div, header, nav, main, footer)": {
+                    "max-inline-size": "100%",
+                },
             },
             # utilities
             ".text-align-center": {

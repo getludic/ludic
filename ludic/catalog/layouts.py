@@ -35,10 +35,9 @@ class Stack(Block):
             ".stack > * + *": {
                 "margin-block-start": theme.sizes.xl,
             },
-            # The padding of Center would be added to 100 %
+            # The padding of Center is added to its width
             ".stack > .center": {
-                "box-sizing": "border-box",
-                "max-inline-size": f"calc({theme.measure} + 2 * {theme.sizes.xxl})",
+                "inline-size": f"calc(100% - 2 * {theme.sizes.xxl})",
             },
             ".stack.recursive *": {
                 "margin-block": "0",
@@ -175,10 +174,6 @@ class Cluster(Inline):
                 "justify-content": "flex-start",
                 "align-items": "center",
             },
-            # A long word in a child must not make a narrow window wider
-            ".cluster > *": {
-                "min-inline-size": "0",
-            },
             ".cluster.centered": {
                 "justify-content": "center",
             },
@@ -237,9 +232,6 @@ class WithSidebar(ComponentStrict[AnyChildren, AnyChildren, GlobalAttrs]):
                     "flex-grow": 1,
                 }
             ),
-            ".with-sidebar > *": {
-                "min-inline-size": "0",
-            },
             ".with-sidebar > :not(.sidebar)": {
                 "flex-basis": 0,
                 "flex-grow": 999,
