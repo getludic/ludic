@@ -9,6 +9,7 @@ from ludic.types import AnyChildren, PrimitiveChildren
 
 from .buttons import ButtonLink
 from .headers import H2, H3, H4
+from .typography import LinkAttrs
 from .utils import text_to_kebab
 
 
@@ -52,7 +53,7 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
     """Simple component simulating a navigation item.
 
     This component is supposed to be used as a child of the :class:`Navigation`
-    component.
+    component. With ``active=True``, it is the current page, also for screen readers.
     """
 
     classes = ["nav-item"]
@@ -82,18 +83,16 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
         if self.attrs.get("active_subsection", False):
             attrs["classes"].append("active-subsection")
 
+        link_attrs: LinkAttrs = {
+            "to": self.attrs["to"],
+            "external": False,
+            "classes": ["small"] if "subsection" in attrs["classes"] else [],
+        }
         if self.attrs.get("active", False):
             attrs["classes"].append("active")
+            link_attrs["aria_current"] = "page"
 
-        return li(
-            ButtonLink(
-                *self.children,
-                to=self.attrs["to"],
-                external=False,
-                classes=["small"] if "subsection" in attrs["classes"] else [],
-            ),
-            **attrs,
-        )
+        return li(ButtonLink(*self.children, **link_attrs), **attrs)
 
 
 class NavSection(ComponentStrict[NavHeader, *tuple[NavItem, ...], GlobalAttrs]):

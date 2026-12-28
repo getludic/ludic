@@ -84,7 +84,7 @@ def late_component() -> Iterator[Callable[[], None]]:
 
 
 def page(**attrs: Any) -> HtmlPage:
-    return HtmlPage(Head(**attrs), Body("Hi"))
+    return HtmlPage(Head(**attrs), Body("Hi"), lang="en")
 
 
 def create_app(theme: Callable[[], Theme] | None = None, **kwargs: Any) -> LudicApp:
