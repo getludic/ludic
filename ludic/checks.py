@@ -1,7 +1,7 @@
 """Warnings about unknown attributes during development, see ``check_attributes``.
 
 It also turns on the checks of whole pages in ``ludic.page_checks`` and of children in
-``ludic.child_checks``.
+``ludic.child_checks``, and of the values of inputs in ``ludic.value_checks``.
 
 It replaces the method that every element calls when it is created, so it costs nothing
 when it is off.
@@ -59,6 +59,10 @@ class UnknownAttributeWarning(LudicWarning):
 
 class AccessibilityWarning(LudicWarning):
     """A page does not work for people who use a screen reader."""
+
+
+class InputValueWarning(LudicWarning):
+    """Browsers do not accept the value of an ``input``, so they do not show it."""
 
 
 def _get_specs(cls: Any, args: tuple[Any, ...] = ()) -> Iterator[Any]:
@@ -237,6 +241,10 @@ def _init_checked(
         _check(self, attrs, sys._getframe(1))
     remember_place(self, sys._getframe(1))
     _init_element(self, children, attrs)
+    if self.html_name == "input":
+        from .value_checks import check_value
+
+        check_value(self, attrs, sys._getframe(1))
     if self.children and not self._is_component:
         check_children(self, sys._getframe(1))
 
@@ -272,7 +280,9 @@ def check_attributes(enabled: bool = True) -> None:
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
     reports a form field without a name for screen readers and a page without ``lang``.
     A ``ChildWarning`` reports a child that is in the page as something else than
-    expected, for example a dictionary or a function that is not called.
+    expected, for example a dictionary or a function that is not called. An
+    ``InputValueWarning`` reports a value that browsers do not show, for example a
+    ``datetime`` with a time zone in ``input(type="datetime-local")``.
 
     ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
     dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the
