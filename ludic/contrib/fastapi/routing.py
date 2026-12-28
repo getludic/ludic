@@ -3,11 +3,12 @@ import inspect
 from collections.abc import Callable, Coroutine
 from typing import Any, ParamSpec, get_args, get_origin
 
-from fastapi import Request
+from fastapi import Depends, Request
 from fastapi._compat import lenient_issubclass
 from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import get_typed_return_annotation
 from fastapi.routing import APIRoute
+from fastapi.utils import is_body_allowed_for_status_code
 from starlette._utils import is_async_callable
 from starlette.responses import Response
 from starlette.routing import get_name
@@ -17,6 +18,20 @@ from ludic.web.requests import Request as LudicRequest
 from ludic.web.responses import LudicResponse, run_in_threadpool_safe
 
 P = ParamSpec("P")
+
+_RESPONSE = "ludic.response"
+
+
+async def _remember_response(request: Request, response: Response) -> None:
+    """Remember the response in which the handler and dependencies set headers."""
+    request.scope[_RESPONSE] = response
+
+
+_REMEMBER_RESPONSE = Depends(_remember_response)
+
+
+class _HandlerResponse(LudicResponse):
+    """An element from a handler, which is completed in ``LudicRoute._complete``."""
 
 
 def is_base_element(type_: type[Any]) -> bool:
@@ -53,7 +68,7 @@ def function_wrapper(
             raw_response = await run_in_threadpool_safe(handler, *args, **kwargs)
 
         if isinstance(raw_response, BaseElement):
-            return LudicResponse(raw_response, status_code=status_code)
+            return _HandlerResponse(raw_response, status_code=status_code)
         return raw_response
 
     # ``__wrapped__`` can also come from a decorator of the user.
@@ -67,6 +82,9 @@ class LudicRoute(APIRoute):
     This class ensures that endpoints returning `BaseElement` instances are properly
     wrapped in `LudicResponse`. If a response model is not explicitly provided, it
     infers the return type annotation from the endpoint function.
+
+    Headers, cookies and a status that the handler or a dependency sets in a parameter
+    ``response: Response`` are in the response, as for data.
 
     Args:
         path (str): The API route path.
@@ -106,12 +124,17 @@ class LudicRoute(APIRoute):
         if getattr(endpoint, "route", None) is None and not is_method:
             endpoint.route = self  # type: ignore
 
+        dependencies = list(kwargs.pop("dependencies", None) or [])
+        if _REMEMBER_RESPONSE not in dependencies:  # It is there in included routers
+            dependencies.append(_REMEMBER_RESPONSE)
+
         super().__init__(
             path,
             wrapped_route,
             response_model=response_model,
             name=name,
             status_code=status_code,
+            dependencies=dependencies,
             **kwargs,
         )
 
@@ -120,6 +143,30 @@ class LudicRoute(APIRoute):
 
         async def custom_route_handler(request: Request) -> Response:
             request = LudicRequest(request.scope, request.receive)
-            return await original_route_handler(request)
+            return self._complete(request, await original_route_handler(request))
 
         return custom_route_handler
+
+    def _complete(self, request: Request, response: Response) -> Response:
+        """Add what the handler and dependencies set in the parameter ``response``.
+
+        FastAPI does that only for data.
+        """
+        if not isinstance(response, _HandlerResponse):
+            return response
+
+        given: Response = request.scope[_RESPONSE]
+        result: Response = response
+        status = given.status_code or response.status_code
+        if is_body_allowed_for_status_code(status):
+            result.status_code = status
+            if content_type := given.headers.get("content-type"):
+                result.headers["content-type"] = content_type
+        else:
+            result = Response(status_code=status, background=response.background)
+
+        names = (b"content-length", b"content-type")
+        result.raw_headers += [
+            item for item in given.raw_headers if item[0] not in names
+        ]
+        return result

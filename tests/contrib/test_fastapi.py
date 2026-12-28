@@ -3,10 +3,11 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from fastapi import APIRouter, FastAPI, Response, WebSocket
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Response, WebSocket
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from starlette.datastructures import URLPath
+from starlette.responses import RedirectResponse
 from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from ludic.attrs import GlobalAttrs
@@ -18,6 +19,7 @@ from ludic.html import div, p, span
 from ludic.types import AnyChildren
 from ludic.web import LudicApp, Request
 from ludic.web.addresses import find_address
+from ludic.web.responses import LudicResponse
 
 app = FastAPI()
 app.router.route_class = LudicRoute
@@ -344,3 +346,99 @@ def test_status_code_of_the_route() -> None:
         response = client.post(path)
         assert (response.status_code, response.text) == (status, text)
         assert list(paths[path]["post"]["responses"]) == [str(status)]
+
+
+def set_in_dependency(response: Response) -> None:
+    response.set_cookie("dependency", "1")
+    response.headers["X-Dependency"] = "1"
+
+
+@pytest.mark.parametrize("is_included", [False, True])
+@pytest.mark.parametrize(
+    ("result", "text"),
+    [
+        ({"a": 1}, '{"a":1}'),
+        (p("x"), "<p>x</p>"),
+    ],
+)
+def test_parameter_response(result: Any, text: str, is_included: bool) -> None:
+    app, router, done = FastAPI(), APIRouter(route_class=LudicRoute), []  # type: ignore[var-annotated]
+
+    @router.post("/", status_code=202, dependencies=[Depends(set_in_dependency)])
+    def handler(
+        response: Response, tasks: BackgroundTasks, status: int | None = None
+    ) -> Any:
+        response.set_cookie("a", "1")
+        response.set_cookie("b", "2")
+        response.headers["HX-Trigger"] = "saved"
+        response.headers.append("Vary", "A")
+        response.headers.append("Vary", "B")
+        if status:
+            response.status_code = status
+        tasks.add_task(done.append, "task")
+        return result
+
+    if is_included:
+        outer = APIRouter()
+        outer.include_router(router, prefix="/b")
+        app.include_router(outer, prefix="/a")
+    else:
+        app.router.routes.extend(router.routes)
+
+    path = "/a/b/" if is_included else "/"
+    for params, status in (({}, 202), ({"status": 201}, 201)):
+        response = TestClient(app).post(
+            path, params=params, headers={"HX-Request": "true"}
+        )
+        assert (response.status_code, response.text) == (status, text)
+        assert dict(response.cookies) == {"a": "1", "b": "2", "dependency": "1"}
+        assert response.headers["HX-Trigger"] == "saved"
+        assert response.headers["X-Dependency"] == "1"
+        assert response.headers.get_list("Vary") == ["A", "B"]
+        assert int(response.headers["content-length"]) == len(text)
+        assert len(response.headers.get_list("content-type")) == bool(text)
+    assert done == ["task", "task"]
+
+
+def test_returned_response_stays_as_it_is() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    @app.get("/{name}")
+    def handler(name: str, response: Response) -> Any:
+        set_in_dependency(response)
+        response.status_code = 201
+        is_html = name == "html"
+        return LudicResponse(p("x")) if is_html else RedirectResponse("/", 303)
+
+    client = TestClient(app, follow_redirects=False)
+    for name, status in (("html", 200), ("redirect", 303)):
+        response = client.get(f"/{name}")
+        assert response.status_code == status
+        assert not response.cookies
+        assert "X-Dependency" not in response.headers
+
+
+def test_parameter_response_changes_the_type_or_removes_the_body() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    @app.get("/type")
+    def get_type(response: Response) -> p:
+        response.headers["Content-Type"] = "application/xhtml+xml"
+        return p("x")
+
+    @app.get("/status/{status}")
+    def get_status(status: int, response: Response) -> p:
+        response.status_code = status
+        response.headers["X-A"] = "a"
+        return p("x")
+
+    client = TestClient(app)
+    types = client.get("/type").headers.get_list("content-type")
+    assert types == ["application/xhtml+xml"]
+    for status in (204, 304):
+        response = client.get(f"/status/{status}")
+        assert (response.status_code, response.text) == (status, "")
+        assert response.headers["X-A"] == "a"
+        assert "content-length" not in response.headers
