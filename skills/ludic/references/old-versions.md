@@ -36,9 +36,9 @@ a("Logo", draggable="false")
 # → <a draggable="false">Logo</a>
 ```
 
-- **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]` or `color: Annotated[Color, Color]`. For more values with one name, use `form.getlist("color")` of `form: FormData`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored.
+- **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]` or `color: Annotated[Color, Color]`. For more values with one name, use `form.getlist("color")` of `form: FormData`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored. The message of a `ValidationError` in a function is not shown, so check texts in the handler.
 - **Files** in a parameter of the type `FormData` are closed. Read them in `async with request.form() as form:`.
-- **`create_fields`** has no field for `NotRequired[Annotated[...]]`, write `Annotated[NotRequired[str], FieldMeta()]`. A value that is missing or `None` has no field either, so pass `""`.
+- **`create_fields`** has no field for `NotRequired[Annotated[...]]`, write `Annotated[NotRequired[str], FieldMeta()]`. Type checkers know only the types `text`, `email`, `password` and `hidden` in `FieldMeta`, so write `InputField(type="number")` for others.
 - **`List(li("One"))`** puts the `li` into another one. Use `Item` from `ludic.catalog.lists`.
 - `style={"background_color": "red"}` does nothing, write `"background-color"`.
 - `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.

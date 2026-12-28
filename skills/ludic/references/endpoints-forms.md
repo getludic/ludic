@@ -143,11 +143,11 @@ def test_order() -> None:
     assert client.post("/orders", data={"amount": "two"}).status_code == 400
 ```
 
-- **Types:** `str`, `int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `time`, `UUID`, `Enum`, `Literal`, `UploadFile` and lists of them. For another conversion or a check, add a function that gets the text: `Annotated[str, check_email]`.
+- **Types:** `str`, `int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `time`, `UUID`, `Enum`, `Literal`, `UploadFile` and lists of them. For another conversion or a check, add a function that gets the text: `Annotated[str, check_email]`. If it raises `ValidationError("Invalid email")`, this is the response.
 - **Empty fields** are `None` with `| None`, and left out with `NotRequired`. Otherwise they answer with the status 400, but a `str` is always `""`, so check it yourself.
 - **Nothing chosen:** browsers send nothing for it, so `bool` is `False` and a list is `[]`. Other keys that are missing in the form answer with the status 400, except with `NotRequired`.
 - **Files** need `enctype="multipart/form-data"` in the form, or `hx_encoding="multipart/form-data"` with htmx.
-- A wrong value is a `ValidationError`, which answers with a plain text. To show it in the form, take the values as `str` and check them in the handler.
+- A wrong value answers with the status 400 and a plain text. To show the error in the form, take the values as `str` and check them in the handler.
 
 ## Fields from a `TypedDict`
 
@@ -194,7 +194,8 @@ def test_update() -> None:
     assert 'name="name:id:2"' in response.text
 ```
 
-- A value that is missing or `None` has an empty field if the type allows it, with `NotRequired` or `| None`. Otherwise it has no field. Give a `select` an option with the value `""`, because browsers choose the first one.
+- A value that is missing or `None` has no field. For a new record, pass empty texts: `dict.fromkeys(PlantAttrs.__annotations__, "")`. Browsers choose the first option of a `select`, so give it one with the value `""`.
 - `FieldMeta(kind=...)` is `input`, `textarea`, `checkbox` or `select`, the last one with `attrs={"options": [{"value": "r", "label": "Red"}]}`.
+- `FieldMeta(type=...)` is the type of the `input`, such as `number`, `date` or `datetime-local`. An empty `number` for prices needs `attrs={"step": "any"}`. **Remove the time zone of a `datetime` before**, otherwise the browser shows an empty field and saving deletes the value.
 - `ListParser` reads a form that edits many rows, with names such as `name:id:1`, as `create_rows` writes them. It does not read lists and files.
 - The `id` of a field is its `name`. If the page has more fields with one name, give them an `id`, and the label follows it.
