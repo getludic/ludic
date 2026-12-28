@@ -51,6 +51,18 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
         return body(*self.children, *scripts)
 
 
+# Links which are a part of a text. They differ from it only a little in the color, so
+# they need an underline too. Links in menus do not, their place says what they are.
+# Everything is in :where(), so any class of the user or the catalog is stronger.
+_LINKS_IN_TEXT = (
+    "a:where([href])"
+    ":where(p *, li *, dt *, dd *, th *, td *, caption *, figcaption *, blockquote *, "
+    "label *, .message *, .quote *)"
+    ":where(:not(nav *, header *, footer *, [role=navigation] *, [role=menu] *), "
+    ".quote *)"  # Its source is in a footer
+)
+
+
 class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     """A whole HTML page.
 
@@ -114,11 +126,19 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
                 "line-height": round(theme.line_height * 0.9, 2),
             },
             "a": {
-                "color": theme.colors.primary,
+                "color": theme.colors.primary.text,
                 "text-decoration": "none",
             },
             "a:hover": {
                 "text-decoration": "underline",
+            },
+            _LINKS_IN_TEXT: {
+                "text-decoration": "underline",
+                "text-decoration-thickness": "1px",
+                "text-underline-offset": "0.2em",
+            },
+            (f"{_LINKS_IN_TEXT}:hover", f"{_LINKS_IN_TEXT}:focus-visible"): {
+                "text-decoration-thickness": "2px",
             },
             "pre": {
                 "overflow": "auto",

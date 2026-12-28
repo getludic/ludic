@@ -149,6 +149,21 @@ class FormField(Component[TChildren, TAttrs]):
                 "resize": "vertical",
                 "background-color": theme.colors.white,
             },
+            # The placeholders of browsers are gray, which is not readable on dark. The
+            # page is dark if the text readable on it is white.
+            **(
+                {
+                    ".form-field ::placeholder": {
+                        "color": (
+                            f"color-mix(in srgb, {theme.colors.dark} 80%, "
+                            f"{theme.colors.white})"
+                        ),
+                        "opacity": "1",
+                    }
+                }
+                if theme.colors.white.readable() == "#fff"
+                else {}
+            ),
             (".form-field input", ".form-field select"): {
                 "height": theme.sizes.xxxxl,
             },
