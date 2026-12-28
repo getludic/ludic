@@ -37,11 +37,15 @@ _VALID_NAMES: Final = frozenset(
 _pending: Final[list[tuple[list[str], str, int, dict[str, Any]]]] = []
 
 
-class UnknownAttributeWarning(UserWarning):
+class LudicWarning(UserWarning):
+    """The parent of all warnings that Ludic gives during development."""
+
+
+class UnknownAttributeWarning(LudicWarning):
     """An element or a component got an attribute that it does not have."""
 
 
-class AccessibilityWarning(UserWarning):
+class AccessibilityWarning(LudicWarning):
     """A page does not work for people who use a screen reader."""
 
 

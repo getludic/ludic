@@ -1,6 +1,7 @@
 import asyncio
 import inspect
 from collections.abc import Generator
+from http import HTTPStatus
 from typing import Any
 
 import pytest
@@ -249,3 +250,42 @@ def test_prepare_response_handler_exception() -> None:
 
     with pytest.raises(RuntimeError):
         client.get("/fail")
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        (404, DummyElement()),
+        (DummyElement(), DummyElement()),
+        (DummyElement(), {"x": "a"}, 404),
+        (DummyElement(), "404"),
+        (DummyElement(), 404, DummyElement()),
+        (DummyElement(),),
+        (),
+    ],
+)
+def test_wrong_tuple_says_the_right_order(response: Any) -> None:
+    with pytest.raises(ValueError) as info:
+        extract_response_status_headers(response)
+    types = ", ".join(type(item).__name__ for item in response)
+    assert str(info.value) == (
+        f"Invalid response tuple: ({types}). Return (element, status), "
+        "(element, headers) or (element, status, headers) in this order, "
+        "and Blank(...) for several elements."
+    )
+
+
+def test_right_tuples() -> None:
+    headers = Headers({"x": "a"})
+    for response, status, has_headers in (
+        (("a", HTTPStatus.CREATED), 201, False),
+        (("a", None), None, False),
+        (("a", headers), None, True),
+        (("a", 201, headers), 201, True),
+        (("a", None, {"x": "a"}), None, True),
+        (("a", 201, None), 201, False),
+    ):
+        body, code, result = extract_response_status_headers(response)
+        assert body == "a"  # type: ignore[comparison-overlap]
+        assert code == status
+        assert bool(result) == has_headers
