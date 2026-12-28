@@ -19,7 +19,14 @@ _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'
 _TRUE_KEYWORDS: Final[Mapping[str, str]] = {"popover": "auto"}
 
 # These take the keywords "true" and "false", and leaving them out means something else.
-_BOOL_KEYWORD_ATTRS: Final = frozenset({"contenteditable", "draggable", "spellcheck"})
+# Without ``aria-expanded="false"``, a screen reader does not say that a menu is
+# collapsed. Other names stay out: ``aria_label=text or False`` leaves the label out.
+_BOOL_KEYWORD_ATTRS: Final = frozenset(
+    {
+        *("contenteditable", "draggable", "spellcheck"),
+        *("aria-checked", "aria-expanded", "aria-pressed", "aria-selected"),
+    }
+)
 
 # htmx reads the values of these as JSON.
 _JSON_ATTRS: Final = frozenset({"hx-vals", "hx-headers"})
@@ -335,7 +342,8 @@ def format_attrs(
         >>> {"name": "John", "class": "person"}
 
     Attributes set to None or False are left out, but ``hx_*`` attributes,
-    ``contenteditable``, ``draggable`` and ``spellcheck`` render False as ``false``.
+    ``contenteditable``, ``draggable``, ``spellcheck``, ``aria_checked``,
+    ``aria_expanded``, ``aria_pressed`` and ``aria_selected`` render False as ``false``.
     Attributes with an empty value are left out too, except for the few where the HTML
     Standard gives the empty value a meaning of its own, such as ``alt`` of ``img``.
 

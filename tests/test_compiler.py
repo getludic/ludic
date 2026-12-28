@@ -290,6 +290,7 @@ def place_in_conditions(x: Any) -> div:
         ul(*x) or p("Nothing", id="b"),
         div(p("x"), hx_vals={"id": x}, style=cast(Any, {"max_width": x})),
         div(p("x"), draggable=bool(x), classes=["a", active]),
+        div(p("x"), aria_expanded=bool(x), aria_pressed=False, aria_hidden=x),
     )
 
 
@@ -421,7 +422,7 @@ class SourceGenerator:
     KEYS = (
         *("id", "class_", "classes", "style", "title", "value", "type", "href"),
         *("hidden", "selected", "hx_get", "aria_label", "dataset", "data_id", "lang"),
-        *("hx_vals", "draggable"),
+        *("hx_vals", "draggable", "aria_expanded"),
     )
     CONSTANTS = (
         *('"<a>"', '""', '"a & b"', "1", "-2", "1.5", "None", "True", "False"),

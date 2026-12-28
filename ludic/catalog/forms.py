@@ -341,7 +341,22 @@ class FormField(Component[TChildren, TAttrs]):
 
 
 class InputField(FormField[NoChildren, InputFieldAttrs]):
-    """Represents the HTML ``input`` element with an optional ``label`` element."""
+    """Represents the HTML ``input`` element with an optional ``label`` element.
+
+    Example:
+
+        InputField(label="Name", name="name", required=True)
+
+    It makes this HTML:
+
+        <div class="form-field">
+          <label for="name">Name</label>
+          <input name="name" required="required" id="name">
+        </div>
+
+    All attributes except ``label`` go to the ``input``, also ``class_``, ``type`` and
+    ``hx_get``. The ``id`` is the ``name`` if you do not set another one.
+    """
 
     def __init__(
         self, *children: NoChildren, **attrs: Unpack[InputFieldAttrsOf[AttrText]]
@@ -375,7 +390,30 @@ class Option(Component[AnyChildren, OptionAttrs]):
 
 
 class SelectField(FormField[Option, SelectFieldAttrs]):
-    """Represents the HTML ``input`` element with an optional ``label`` element."""
+    """Represents the HTML ``select`` element with an optional ``label`` element.
+
+    Example:
+
+        SelectField(
+            Option("Red", value="r"),
+            Option("Blue", value="b", selected=True),
+            label="Color",
+            name="color",
+        )
+
+    It makes this HTML:
+
+        <div class="form-field">
+          <label for="color">Color</label>
+          <select name="color" id="color">
+            <option value="r">Red</option>
+            <option value="b" selected="selected">Blue</option>
+          </select>
+        </div>
+
+    All attributes except ``label`` go to the ``select``. The ``id`` is the ``name`` if
+    you do not set another one.
+    """
 
     def __init__(
         self, *children: Nested[Option], **attrs: Unpack[SelectFieldAttrsOf[AttrText]]
@@ -414,6 +452,32 @@ class ChoiceFieldAttrs(ChoiceFieldAttrsOf[str]):
 
 class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
     """Represents a group of HTML ``input`` elements with an optional label.
+
+    Example:
+
+        ChoiceField(
+            choices=[("r", "Red"), ("b", "Blue")],
+            selected="b",
+            label="Color",
+            name="color",
+        )
+
+    It makes this HTML:
+
+        <div role="group" aria-labelledby="color-label" class="form-field">
+          <p id="color-label" class="form-label">Color</p>
+          <div class="choice-field">
+            <input id="r" value="r" name="color" type="radio">
+            <label for="r">Red</label>
+          </div>
+          <div class="choice-field">
+            <input id="b" value="b" checked="checked" name="color" type="radio">
+            <label for="b">Blue</label>
+          </div>
+        </div>
+
+    Other attributes, such as ``required``, go to each ``input``. With
+    ``type="checkbox"``, people can choose more of them.
 
     The label is the name of the group for screen readers. Its ``id`` is the ``id`` or
     the ``name`` of the field with ``-label`` at the end.
@@ -497,7 +561,22 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
 
 
 class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
-    """Represents the HTML ``textarea`` element with an optional ``label`` element."""
+    """Represents the HTML ``textarea`` element with an optional ``label`` element.
+
+    Example:
+
+        TextAreaField("Ring twice.", label="Note", name="note", rows=3)
+
+    It makes this HTML:
+
+        <div class="form-field">
+          <label for="note">Note</label>
+          <textarea name="note" rows="3" id="note">Ring twice.</textarea>
+        </div>
+
+    The text is a child, there is no ``value``. All attributes except ``label`` go to
+    the ``textarea``. The ``id`` is the ``name`` if you do not set another one.
+    """
 
     def __init__(
         self,

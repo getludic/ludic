@@ -90,6 +90,19 @@ class HtmlBodyAttrs(Attrs, total=False):
 class Head(Component[AnyChildren, HtmlHeadAttrs]):
     """The head of an HTML page with the styles of all loaded components.
 
+    It contains, in this order:
+
+    - ``title``, by default "Ludic App"
+    - a link to the ``favicon``, if there is one
+    - ``charset``, by default "utf-8"
+    - ``htmx_config``. By default, htmx replaces the whole target (``outerHTML``) if an
+      element has no ``hx_swap``. ``htmx_config={}`` leaves it out.
+    - the styles
+    - with ``dark_theme``, its styles and a script that restores the color scheme
+      which the visitor picked. There is no other script.
+    - the children, for example ``meta(name="viewport", content="width=device-width")``,
+      which is not there by itself
+
     The styles of every imported component are included, whether the page uses it
     or not. ``load_styles=False`` leaves them out, for a page with its own
     stylesheet. Catalog components have no styles then.
@@ -194,6 +207,18 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):
+    """The body of an HTML page, with htmx if you ask for it.
+
+    Without attributes, there is no script. One of these adds htmx after the children:
+
+    - ``htmx_version="2.0.4"`` loads this version from unpkg.com.
+    - ``htmx_enabled=True`` loads the newest htmx 2 from there. With ``htmx_version``,
+      ``htmx_enabled=False`` turns it off.
+    - ``htmx_path="/static/htmx.js"`` loads your own file and wins over the others.
+
+    Other scripts are children: ``Body(..., script(src="/static/app.js"))``.
+    """
+
     def __init__(
         self, *children: Nested[AnyChildren], **attrs: Unpack[HtmlBodyAttrs]
     ) -> None:
@@ -230,12 +255,28 @@ def _important(value: str) -> Any:
 class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     """A whole HTML page, starting with the doctype.
 
+    It has exactly two children, :class:`Head` with the title and the styles, and
+    :class:`Body` with the content and htmx. It adds the basic styles of elements such
+    as headings and links, and the utility classes such as ``text-align-center``.
+
     The attributes are passed to the ``html`` element. Set ``lang`` to the language
     of the page, so that screen readers pronounce it right. It has no default.
 
     Example usage:
 
         HtmlPage(Head(title="My App"), Body("Hello!"), lang="en")
+
+    With ``load_styles=False`` in the head, this is all of its HTML:
+
+        <!doctype html>
+        <html lang="en">
+          <head>
+            <title>My App</title>
+            <meta charset="utf-8">
+            <meta name="htmx-config" content="{...}">
+          </head>
+          <body>Hello!</body>
+        </html>
     """
 
     styles = style.use(

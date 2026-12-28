@@ -395,6 +395,8 @@ aria = div(
     input(aria_invalid="true", aria_errormessage="error", aria_required="true"),
     input(aria_invalid="spelling", aria_autocomplete="list", aria_activedescendant="a"),
     button("Menu", aria_haspopup="menu", aria_expanded="false", aria_controls="menu"),
+    button("Menu", aria_expanded=bool("x"), aria_pressed=False, aria_checked="mixed"),
+    div("x", role="tab", aria_selected=True),
     div("x", role="slider", aria_valuemin=0, aria_valuemax=1, aria_valuenow=0.5),
     div("x", role="heading", aria_level=2, aria_relevant="additions text"),
     InputField(name="email", aria_invalid="true"),
