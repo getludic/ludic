@@ -506,7 +506,7 @@ Greeting("Welcome to Ludic.", name="Ada").to_html()
 
 ## Check your work
 
-While you run the code, use `LudicApp(debug=True)` or `python -X dev` (not in Ludic 1.4 and older): a misspelled or renamed attribute gives an `UnknownAttributeWarning` with its file and line. It finds less than mypy. Versions newer than 1.5.1 also give an `AccessibilityWarning` when a whole page is rendered without `lang` or with a form field that has no label, `aria_label`, `aria_labelledby`, `title` or `placeholder`. Prefer a visible label. Fix the page instead of hiding the warning.
+While you run the code, use `LudicApp(debug=True)` or `python -X dev` (not in Ludic 1.4 and older): a misspelled or renamed attribute gives an `UnknownAttributeWarning` with its file and line. It finds less than mypy. Versions newer than 1.5.2 also give an `AccessibilityWarning` when a whole page is rendered without `lang` or with a form field that has no label, `aria_label`, `aria_labelledby`, `title` or `placeholder`. Prefer a visible label. Fix the page instead of hiding the warning.
 
 Run mypy with the Ludic plugin after writing or changing components, and fix what it reports before you finish:
 
