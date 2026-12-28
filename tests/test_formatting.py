@@ -3,6 +3,7 @@ import pickle
 import re
 import string
 from collections.abc import Callable
+from contextvars import copy_context
 from html import unescape
 from typing import Any, override
 
@@ -621,3 +622,24 @@ def test_none_is_not_rendered_on_elements() -> None:
 
 def test_false_still_renders_in_htmx_attributes() -> None:
     assert div("x", hx_boost=False).to_html() == '<div hx-boost="false">x</div>'
+
+
+def test_requests_do_not_share_elements_in_fstrings() -> None:
+    formatter = BaseElement.formatter
+    formatter.append(b("at import"))
+    first, second = copy_context(), copy_context()
+
+    def read_text(text: str) -> str:
+        with formatter:
+            return div(f"{p('x')} {text}").to_html()
+
+    first.run(formatter.__enter__)
+    text = first.run(lambda: f"{b('secret')}")
+    assert "secret" not in second.run(read_text, text)
+    formatter.clear()
+
+
+@pytest.mark.parametrize("digits", ["1", "1" * 78, "1" * 79, "1" * 5000, "²", "١"])
+def test_text_like_an_identifier(digits: str) -> None:
+    text = f"{{{digits}:id}}"
+    assert div(text, f"{p(text)}").to_html().endswith("</div>")

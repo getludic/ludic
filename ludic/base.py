@@ -1,3 +1,4 @@
+import html
 import sys
 import threading
 from abc import ABCMeta
@@ -207,6 +208,8 @@ class BaseElement(metaclass=ABCMeta):
         # Values are always double-quoted, so a double quote is the only character
         # that could end the value early. Escaping it here covers every value type,
         # including the ones marked as safe.
+        if not is_html:  # For to_string()
+            attrs = {key: html.escape(value, False) for key, value in attrs.items()}
         return " ".join(
             f'{key}="{value.replace('"', "&quot;")}"' for key, value in attrs.items()
         )
@@ -246,6 +249,9 @@ class BaseElement(metaclass=ABCMeta):
     def to_string(self, pretty: bool = True, _level: int = 0) -> str:
         """Convert the element tree to a string representation.
 
+        This is for people and shows the names of components. Use ``to_html()`` for
+        a page. Texts are escaped here too, in case that somebody mistakes the two.
+
         Args:
             pretty (bool, optional): Whether to indent the string. Defaults to True.
 
@@ -267,7 +273,7 @@ class BaseElement(metaclass=ABCMeta):
             children_str = sep.join(
                 child.to_string(pretty=pretty, _level=_level + 1)
                 if isinstance(child, BaseElement)
-                else str(child)
+                else format_element(child)
                 for child in self.children
             )
 

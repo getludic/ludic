@@ -59,6 +59,7 @@ from .attrs import (
 )
 from .base import BaseElement
 from .elements import Element, ElementStrict
+from .format import escape_css
 from .styles import (
     format_styles,
     from_components,
@@ -598,11 +599,11 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
 
     def to_html(self) -> str:
         attributes = ""
-        if formatted_attrs := self._format_attributes():
+        if formatted_attrs := self._format_attributes(is_html=True):
             attributes = f" {formatted_attrs}"
 
         if isinstance(self.children[0], str):
-            css_styles = self.children[0]
+            css_styles = escape_css(self.children[0])
         else:
             css_styles = format_styles(self.styles)
 
