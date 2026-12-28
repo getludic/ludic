@@ -43,4 +43,4 @@ graders:
     type: tool_used
     tool: Skill
     input_match: |-
-      "skill"\s*:\s*"(?:[\w-]+:)?ludic-web"
+      "skill"\s*:\s*"(?:[\w-]+:)?ludic"

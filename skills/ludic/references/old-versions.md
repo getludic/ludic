@@ -1,0 +1,90 @@
+# Ludic 1.5 and older
+
+If the project allows it, update Ludic. Otherwise write what works in its version. Every part below is for that version **and all older ones**, so read down to yours.
+
+## 1.5
+
+```python
+from typing import Any
+
+from ludic.html import a, li, p, ul
+
+names: list[str] = ["Ann", "Bob"]
+error: str | None = None
+
+# Lists and generators as children show the source of the object. Unpack them:
+ul(*(li(name) for name in names))
+# → <ul><li>Ann</li><li>Bob</li></ul>
+
+# None as a child shows the word None, also in a t-string:
+p("Phone: ", error or "")
+# → <p>Phone: </p>
+
+# hx_vals and hx_headers need JSON as a text:
+a("Next", hx_vals='{"page": 2}')
+# → <a hx-vals="{&quot;page&quot;: 2}">Next</a>
+
+# False in classes shows as the class "False":
+active: Any = False
+a("Home", classes=["link", *(["active"] if active else [])])
+# → <a class="link">Home</a>
+
+# draggable, spellcheck and contenteditable need a text, False leaves them out:
+a("Logo", draggable="false")
+# → <a draggable="false">Logo</a>
+```
+
+- `style={"background_color": "red"}` does nothing, write `"background-color"`.
+- `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.
+- **FastAPI:** a handler that returns `(element, status)` sends JSON. Return `LudicResponse(element, status)` from `ludic.contrib.fastapi`.
+- **Navigation:** `NavItem(active=True)` changes only the look, not `aria-current`.
+- **Django:** in 1.5.0 and older, a template needs `{{ element|safe }}`.
+- **Lists of classes:** in 1.5.0 and older, rendering adds classes to the list in `classes=SMALL`. Pass a copy, `classes=[*SMALL]`.
+- **Colors:** `ColorRange` has no `text=`, and the links of `LightTheme` are hard to read, so set a darker `primary`.
+- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings or fields without a label.
+
+## 1.4
+
+- **t-strings in attributes** show `Template(...)`. Use f-strings: `href=f"/people/{id}"`.
+- **Formats and conversions** in t-strings, such as `{price:.2f}`, are ignored, and nested t-strings show `Template(...)`. Format the value before: `t"{f'{price:.2f}'}"`.
+- There is no `compiled`, and there are no warnings during development.
+- Pages of `LudicApp` contain the styles and do not link to them.
+- ty reports `**attrs` with a wrong type once for every attribute.
+
+## 1.3
+
+- `None` as an attribute shows the text `None`. Leave it out: `**({"title": title} if title else {})`.
+- `HtmlPage` ignores `lang`, and mypy reports it.
+- `alt=""`, `sandbox=""` and other empty attributes are left out. So `iframe(sandbox="")` has **no** restrictions, write `sandbox="allow-forms"` or another token.
+- The default of a query parameter is ignored: with `page: str | None = "1"`, a missing one is `None`.
+- `id=` of `InputField` is replaced by its `name`, and `ChoiceField(id=...)` fails.
+- `create_fields` has no field for `""`, `0` and `False`.
+- mypy knows only some `aria_*` names, and does not check the attributes of an `Endpoint`. Pass the others in `attrs={"aria-invalid": "true"}`.
+- ty reports the attributes of every component, also correct ones.
+- There is no `python -m ludic.contrib.cem`.
+
+## 1.2 and 1.1
+
+- In 1.2.0 and 1.1, `Body(htmx_enabled=True)` loads the newest htmx, so set `htmx_version`.
+- In 1.2, `Head` sets the default swap only for htmx 2.
+- In 1.1, custom elements are not checked by mypy, and there is no `slot`.
+
+## 1.0
+
+- `Parser` ignores keys without a function: write `name: Annotated[str, str]`.
+- There is no dark mode, `ColorSchemeToggle`, `NavBar`, `TableOfContents`, `Card`, `Tabs`, or `copy_button` of `CodeBlock`.
+
+## 0.5
+
+Ludic 0.5 is for Python 3.12 and 3.13, which have no t-strings. **Text with elements is an f-string there**, and Ludic renders the elements inside of it:
+
+```python
+from ludic.html import b, p
+
+name = "Ann"
+p(f"Hello {b(name)}!")  # f-string in Ludic 0.5
+```
+
+- Never change these to t-strings in a project with 0.5, and never write them in 1.x, where they show the tags as text.
+- Fixes and some new features of 1.x are in later versions of 0.5 too, so look at the installed version, or try it. `Parser` needs `Annotated[str, str]` in 0.5.21 and older.
+- To move to 1.x, update Python to 3.14 and change `f"` to `t"` where a text contains an element.

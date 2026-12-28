@@ -286,7 +286,7 @@ An f-string left behind does not fail. It renders the markup as escaped text.
 
 ## Coding Agents
 
-The repository contains [skills for coding agents](https://github.com/getludic/ludic/blob/main/skills/README.md) that describe how to write Ludic components and web apps. The documentation is also available as [llms.txt](https://getludic.dev/llms.txt).
+The repository contains a [skill for coding agents](https://github.com/getludic/ludic/blob/main/skills/README.md) that describes how to write Ludic components and web apps. The documentation is also available as [llms.txt](https://getludic.dev/llms.txt).
 
 ## Contributing
 

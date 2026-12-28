@@ -28,7 +28,7 @@ class ExampleClient(TestClient):
     """Sends a forged Host header, which must not get into any response.
 
     Coding agents copy the examples, so they must follow the advice on host
-    header poisoning in ``skills/ludic-web/SKILL.md``.
+    header poisoning in ``skills/ludic/SKILL.md``.
     """
 
     def __init__(self, app: Any) -> None:

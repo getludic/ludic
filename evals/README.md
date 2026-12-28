@@ -1,7 +1,7 @@
-# Evals for the agent skills
+# Evals for the agent skill
 
-These cases check that an agent writes correct Ludic code with the skills in
-`skills/`, and how much the skills help compared to an agent without them. They
+These cases check that an agent writes correct Ludic code with the skill in
+`skills/`, and how much it helps compared to an agent without it. They
 run with [`claude plugin eval`](https://code.claude.com/docs/en/plugin-evals).
 
 Each case is a directory with a `case.yaml` (the prompt and the graders) and a
@@ -9,9 +9,9 @@ Each case is a directory with a `case.yaml` (the prompt and the graders) and a
 `pyproject.toml` that pins the Ludic version, and for some cases an existing
 `app.py` or `components.py` to change.
 
-- `components/` – the `ludic-components` skill: t-strings, escaping, the
+- `components/` – writing components: t-strings, escaping, the
   catalog, themes and the Ludic 0.5 version check.
-- `web/` – the `ludic-web` skill: `LudicApp`, `Endpoint`, `Parser`, htmx and
+- `web/` – web applications: `LudicApp`, `Endpoint`, `Parser`, htmx and
   FastAPI.
 
 ## Run
@@ -35,7 +35,7 @@ Results go to `evals/results/`, which is not tracked.
 
 There are no graders that run code, so most graders are regular expressions
 (JavaScript syntax) on the files the agent writes. They look for the mistakes
-the skills warn about:
+the skill warns about:
 
 - elements put into f-strings or `str()`, which renders them as escaped text;
 - `Safe`, `Markup` or `mark_safe` around user input;
