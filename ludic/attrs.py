@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from string.templatelib import Template
-from typing import Annotated, Literal, Never, Protocol, TypeAlias, TypedDict
+from typing import Annotated, Literal, Never, Protocol, TypeAlias, TypedDict, TypeVar
 
 from .styles.types import CSSProperties
 
@@ -15,6 +15,15 @@ passes the texts on to an element.
 The fields are in ``_GlobalAttrs[T, N]``, which is not for applications. ``N`` is
 ``None`` in the ``__init__`` of elements, where ``None`` leaves an attribute out, and
 ``Never`` everywhere else, so nobody has to expect ``None`` in ``self.attrs``.
+"""
+
+_X = TypeVar("_X")
+_N = TypeVar("_N", bound=None)
+_OrNone: TypeAlias = _X | _N
+"""``X | N`` for a TypedDict. Only the alias keeps mypy fast.
+
+mypy replaces ``CSSProperties | Never`` with a copy of all its keys, which it then goes
+through for every attribute of a call with ``**self.attrs``.
 """
 
 
@@ -78,7 +87,7 @@ class _HtmlAttrs[T: AttrText, N: None](Attrs, total=False):
     role: T | N
     slot: T | N
     spellcheck: bool | Literal["true", "false"] | N
-    style: CSSProperties | N
+    style: _OrNone[CSSProperties, N]
     tabindex: int | N
     title: T | N
     translate: Literal["yes", "no"] | N

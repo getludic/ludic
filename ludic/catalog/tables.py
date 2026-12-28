@@ -5,7 +5,7 @@ from copy import copy
 from dataclasses import dataclass
 from typing import Any, Literal, Never, TypeVar, Unpack, cast, override
 
-from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
+from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs, _OrNone
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.html import div, style, table, tbody, td, th, thead, tr
@@ -124,8 +124,8 @@ TRow = TypeVar("TRow", bound=BaseElement, default=TableRow)
 
 
 class _TableAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
-    head_attrs: GlobalAttrs | N
-    body_attrs: GlobalAttrs | N
+    head_attrs: _OrNone[GlobalAttrs, N]
+    body_attrs: _OrNone[GlobalAttrs, N]
 
 
 class TableAttrsOf[T: AttrText](_TableAttrs[T, Never], total=False):

@@ -78,7 +78,8 @@ def _load_attrs_names() -> Mapping[str, str]:
 
     names: dict[str, str] = {}
     for class_name, cls in inspect.getmembers(attrs, inspect.isclass):
-        if not class_name.endswith("Attrs"):
+        # The fields are in the private classes, the others only inherit from them.
+        if not (class_name.startswith("_") and class_name.endswith("Attrs")):
             continue
         for key, annotation in cls.__annotations__.items():
             names.setdefault(key, _to_attr_name(key))
