@@ -100,13 +100,15 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     :class:`ColorSchemeToggle` lets the visitor switch the scheme by hand,
     and the choice is remembered in the browser.
 
-    The two themes must have different names, because the styles are cached
-    per theme name. Inline styles computed from ``self.theme`` in a component
-    use the default theme in both schemes.
+    Inline styles computed from ``self.theme`` in a component use the default
+    theme in both schemes.
 
     Example usage:
 
         Head(title="My App", theme=LightTheme(), dark_theme=DarkTheme())
+
+    Themes created once, e.g. as constants, are faster than new ones in every request,
+    because the values of a new theme are compared to find its cached styles.
 
     In a page returned from a handler of :class:`ludic.web.LudicApp`, the head links
     to the styles instead of containing them, so the browser downloads them once and
@@ -130,11 +132,12 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
     The link has the name of the theme in the parameter ``theme`` and a hash of
     the styles in ``v``, so a change of the styles changes the URL. ``THEMES`` must
-    contain every theme that the pages use. With ``cache=True``, the styles are
-    collected again only when more components are imported. In a mounted app or behind
-    a proxy with a path prefix, use ``styles_url=request.url_for("styles").path``, or
-    ``styles_url=reverse("styles")`` in Django. A view in Django returns
-    ``HttpResponse`` with ``content_type`` instead of ``media_type``.
+    contain every theme that the pages use, and their names must be different.
+    With ``cache=True``, the styles are collected again only when more components
+    are imported. In a mounted app or behind a proxy with a path prefix, use
+    ``styles_url=request.url_for("styles").path``, or ``styles_url=reverse("styles")``
+    in Django. A view in Django returns ``HttpResponse`` with ``content_type`` instead
+    of ``media_type``.
 
     In a browser without support for ``blocking="render"``, a visitor who switched to
     the dark theme while the system is in light mode can see the light one for a
