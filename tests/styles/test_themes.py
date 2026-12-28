@@ -1,16 +1,24 @@
-from typing import override
+import copy
+import pickle
+from collections.abc import Callable
+from dataclasses import fields, is_dataclass
+from typing import Any, override
+
+import pytest
 
 from ludic.attrs import GlobalAttrs
 from ludic.components import Component
 from ludic.html import a, b, div, style
 from ludic.styles.themes import (
     Colors,
+    DarkTheme,
     Fonts,
+    LightTheme,
     Sizes,
     get_default_theme,
     set_default_theme,
 )
-from ludic.styles.types import Color, Size, SizeClamp
+from ludic.styles.types import Color, ColorRange, Size, SizeClamp
 
 from . import BarTheme, FooTheme
 
@@ -138,3 +146,57 @@ def test_element_theme_switching() -> None:
           f"#c2 a {{ color: {foo.colors.danger}; }}\n"
         "</style>"
     )  # fmt: skip
+
+
+class Pixels(Size):
+    """A size with other arguments than its base class."""
+
+    def __new__(cls, *, pixels: int) -> Any:
+        return super().__new__(cls, pixels, "px")
+
+
+def _get_values(value: Any) -> Any:
+    """Get the type, the text and all attributes of a style value or a theme."""
+    if is_dataclass(value):
+        return type(value), [_get_values(getattr(value, f.name)) for f in fields(value)]
+    return type(value), value, getattr(value, "__dict__", None)
+
+
+@pytest.mark.parametrize(
+    "duplicate",
+    [
+        copy.copy,
+        copy.deepcopy,
+        *(
+            lambda value, protocol=protocol: pickle.loads(pickle.dumps(value, protocol))  # noqa: S301
+            for protocol in range(pickle.HIGHEST_PROTOCOL + 1)
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "value",
+    [
+        Color("#123456"),
+        ColorRange(["#111", "#222", "#333"], 0),
+        Size(1.234, "px"),
+        SizeClamp(1, 2, 3, "em", "vh"),
+        Pixels(pixels=5),
+        LightTheme(),
+        DarkTheme(measure=Size(5, "ch")),
+    ],
+    ids=lambda value: type(value).__name__,
+)
+def test_copy_and_pickle(value: Any, duplicate: Callable[[Any], Any]) -> None:
+    assert _get_values(duplicate(value)) == _get_values(value)
+
+
+def test_calculation_with_a_copied_size() -> None:
+    assert copy.deepcopy(Size(1.5, "em")) * 2 == "3em"
+    assert copy.deepcopy(SizeClamp(1, 2, 3)) + 1 == SizeClamp(1, 2, 3) + 1
+
+
+def test_changed_deep_copy_of_a_theme() -> None:
+    theme = LightTheme()
+    changed = copy.deepcopy(theme)
+    changed.colors.primary = Color("#123456")
+    assert theme.colors.primary == LightTheme().colors.primary
