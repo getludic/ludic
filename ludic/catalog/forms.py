@@ -2,6 +2,8 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, time
+from decimal import Decimal
 from typing import Any, Literal, NotRequired, Unpack, override
 
 from ludic.attrs import (
@@ -67,11 +69,39 @@ class FieldMeta:
     readers then get its name from ``aria_label``, which is made from the name of the
     attribute. Set another one in ``attrs``, or hide a field that is only decorative
     with ``attrs={"aria_hidden": "true"}``.
+
+    Browsers show an empty field for a value that does not fit to the ``type``, and
+    saving the form then deletes the value:
+
+    - ``datetime-local`` and ``time`` have no time zone, so convert the value to the
+      zone of the user and remove it with ``replace(tzinfo=None)``.
+    - ``month`` and ``week`` need a text such as ``2026-01`` and ``2026-W01``.
+
+    An empty ``range`` or ``color`` still sends a value. A ``range`` is from 0 to 100,
+    set ``min`` and ``max`` in ``attrs``. A ``number`` accepts only whole steps from its
+    value. A ``float`` or a ``Decimal`` has the step ``any``, but an empty field for
+    prices needs ``attrs={"step": "any"}``.
     """
 
     label: str | Literal["auto"] | None = "auto"
     kind: Literal["input", "textarea", "checkbox", "select"] = "input"
-    type: Literal["text", "email", "password", "hidden"] = "text"
+    type: Literal[
+        "color",
+        "date",
+        "datetime-local",
+        "email",
+        "hidden",
+        "month",
+        "number",
+        "password",
+        "range",
+        "search",
+        "tel",
+        "text",
+        "time",
+        "url",
+        "week",
+    ] = "text"
     attrs: InputAttrs | TextAreaAttrs | SelectMetaAttrs | None = None
     parser: Callable[[Any], PrimitiveChildren] | None = None
 
@@ -89,8 +119,11 @@ class FieldMeta:
 
         match self.kind:
             case "input":
-                # A boolean attribute would lose the value, so write it as a text.
-                text = str(value) if isinstance(value, bool) else value
+                if self.type in ("number", "range") and isinstance(
+                    value, float | Decimal
+                ):
+                    attrs.setdefault("step", "any")
+                text = self._format_input_value(value)
                 return InputField(value=text, type=self.type, **attrs)
             case "checkbox":
                 return InputField(checked=bool(value), type="checkbox", **attrs)
@@ -100,6 +133,20 @@ class FieldMeta:
             case "textarea":
                 # The text of a textarea is its child, there is no "value" attribute.
                 return TextAreaField(*(() if value is None else (value,)), **attrs)
+
+    def _format_input_value(self, value: Any) -> Any:
+        """Write the value so that browsers accept it for the type of the input."""
+        match self.type, value:
+            case _, bool():
+                # A boolean attribute would lose the value, so write it as a text.
+                return str(value)
+            case "date", datetime():
+                return value.date()
+            case ("datetime-local", datetime()) | ("time", time()):
+                # Browsers do not know microseconds.
+                unit = "milliseconds" if value.microsecond else "seconds"
+                return value.isoformat(timespec=unit)
+        return value
 
     def _needs_aria_label(self, attrs: Mapping[str, Any]) -> bool:
         """Check if nothing says how screen readers should call the field."""
