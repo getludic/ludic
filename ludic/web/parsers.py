@@ -1,13 +1,15 @@
 import warnings
 from abc import ABCMeta, abstractmethod
-from collections.abc import Callable
-from typing import Any, Generic, get_args, get_type_hints, override
+from collections.abc import Callable, Mapping
+from functools import partial
+from typing import Any, Generic, get_args, override
 
 from starlette.datastructures import FormData
 
+from ludic.annotations import Field, get_fields, is_plain
 from ludic.types import TAttrs
 
-from .conversions import Field, is_plain, read_field
+from .conversions import can_convert, convert, is_empty
 from .exceptions import BadRequestError
 
 
@@ -57,7 +59,7 @@ class ValidationError(BadRequestError):
 class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
     _form_data: FormData
     _parsers: Parsers
-    _fields: dict[str, Field]
+    _fields: Mapping[str, Field]
     _spec: type[TAttrs]
 
     @property
@@ -95,12 +97,61 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
                 f"Could not collect type information from {self.__class__!r}"
             )
 
-        hints = get_type_hints(self._spec, include_extras=True)
-        self._fields = {name: read_field(hint) for name, hint in hints.items()}
+        spec: Any = self._spec  # Type checkers do not know that it is hashable
+        self._fields = get_fields(spec)
         # A key without a parser in its Annotated metadata is read as a string.
         self._parsers = {
             name: field.function or str for name, field in self._fields.items()
         }
+
+    def _read(
+        self,
+        attrs: dict[str, Any],
+        name: str,
+        function: Callable[[Any], Any],
+        value: Any,
+        error: Callable[[], str],
+    ) -> None:
+        """Set the result of the function for the value from the form.
+
+        An empty field is not a number or a date. If the function fails with it, the
+        attribute is ``None`` or left out, if the type allows that. For a text, it is a
+        valid value, so the function can reject it.
+        """
+        field = self._fields[name]
+        try:
+            attrs[name] = function(value)
+        except Exception as err:
+            if field.can_be_empty and is_empty(value) and can_convert(field.type):
+                if field.is_optional:
+                    attrs[name] = None
+                else:
+                    attrs.pop(name, None)
+            elif isinstance(err, ValidationError):
+                raise  # The function says what is wrong
+            else:
+                raise ValidationError(error()) from err
+
+    def _parse_value(self, attrs: dict[str, Any], name: str, value: Any) -> None:
+        parser = self.parsers[name]
+        self._read(
+            attrs,
+            name,
+            parser,
+            value,
+            lambda: f"Could not parse value {value!r} with parser {parser!r}.",
+        )
+
+    def _convert_value(self, attrs: dict[str, Any], name: str, value: Any) -> None:
+        field = self._fields[name]
+        type_name = getattr(field.type, "__name__", field.type)
+        self._read(
+            attrs,
+            name,
+            partial(convert, field),
+            value,
+            lambda: f"Could not convert {value!r} in {name!r} to {type_name}.",
+        )
 
     def _convert(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Convert the texts by the declared types and add checkboxes not ticked."""
@@ -108,19 +159,12 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
         result = dict(attrs)
         for name, field in self._fields.items():
             if name in result:
-                try:
-                    result[name] = field.convert(result[name])
-                except Exception as err:
-                    raise ValidationError(
-                        f"Could not convert {result[name]!r} in {name!r} to "
-                        f"{field.type.__name__}."
-                    ) from err
+                self._convert_value(result, name, result[name])
             elif (
                 # Browsers send nothing for it
                 field.type is bool
                 and is_plain(field.function)
                 and not field.is_not_required
-                and name not in getattr(self._spec, "__optional_keys__", ())
             ):
                 result[name] = None if field.is_optional else False
         return result
@@ -158,13 +202,16 @@ class Parser(BaseParser[TAttrs]):
 
     The texts from the form are converted by the declared types: ``int``, ``float``,
     ``Decimal``, ``bool``, ``date``, ``datetime``, ``time`` and ``UUID``. With
-    ``| None``, an empty text is ``None``.
+    ``| None``, an empty text is ``None``, and ``NotRequired`` leaves the key out.
 
     A ``bool`` is a checkbox. Browsers send nothing for one that is not ticked, so it is
     ``False`` when it is missing, and ``NotRequired[bool]`` leaves it out. An empty
     text, ``false``, ``0`` and ``off`` are ``False``, everything else is ``True``.
 
     For another conversion or a check, add a function: ``Annotated[int, parse_amount]``.
+    If it raises a ``ValidationError``, its message is the response. If it fails with an
+    empty text, the types above are ``None`` or left out too, but for a ``str`` it is an
+    error.
 
     Args:
         data (FormData): Form data to be parsed and validated.
@@ -188,16 +235,10 @@ class Parser(BaseParser[TAttrs]):
         Returns:
             dict[str, Any]: The parsed attributes.
         """
-        result = {}
+        result: dict[str, Any] = {}
         for key, value in self.form_data.items():
             if key in self.parsers:
-                try:
-                    result[key] = self.parsers[key](value)
-                except Exception as e:
-                    raise ValidationError(
-                        f"Could not parse value {value!r} with parser "
-                        f"{self.parsers[key]!r}."
-                    ) from e
+                self._parse_value(result, key, value)
         return result
 
     @override
@@ -245,18 +286,14 @@ class ListParser(BaseParser[TAttrs]):
                     if not id_name.startswith("_")
                     else {},
                 )
+            except ValidationError:
+                raise
             except Exception as e:
                 raise ValidationError(
                     f"Could not parse value {id_value!r} with parser "
                     f"{self.parsers.get(id_name, str)!r}."
                 ) from e
-            try:
-                result[id_value][key] = self.parsers[key](value)
-            except Exception as e:
-                raise ValidationError(
-                    f"Could not parse value {value!r} with parser "
-                    f"{self.parsers[key]!r}."
-                ) from e
+            self._parse_value(result[id_value], key, value)
         return list(result.values())
 
     # ``TAttrs`` is covariant and a list is not, but the list is always a new one.

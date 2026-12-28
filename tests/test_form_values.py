@@ -1,7 +1,8 @@
 """Forms created from data must show the data and must not change it when saved."""
 
 from dataclasses import dataclass
-from typing import Annotated, Any
+from datetime import date
+from typing import Annotated, Any, NotRequired, ReadOnly, Required, TypedDict
 
 import pytest
 from starlette.datastructures import FormData
@@ -12,6 +13,9 @@ from ludic.catalog.tables import ColumnMeta, Table, create_rows
 from ludic.web.parsers import ListParser, Parser
 
 from .forms import submitted_data
+
+# Type checkers do not accept types that are made while the program runs
+create_spec: Any = TypedDict
 
 SIZES = FieldMeta(
     kind="select",
@@ -84,6 +88,78 @@ def test_object_with_only_get() -> None:
 
     (field,) = create_fields(Store(), spec=ItemAttrs)
     assert submitted_data(field.to_html()) == {"name": "Pen"}
+
+
+def in_every_order(type_: Any, meta: Any) -> list[Any]:
+    return [
+        NotRequired[Annotated[type_, meta]],
+        Annotated[NotRequired[type_], meta],  # ty: ignore[invalid-type-form]
+        NotRequired[ReadOnly[Annotated[type_, meta]]],
+        ReadOnly[Annotated[NotRequired[type_], meta]],  # ty: ignore[invalid-type-form]
+        NotRequired[Annotated[type_, meta] | None],
+        NotRequired[Annotated[type_ | None, "Text", meta]],
+        Annotated[type_, meta] | None,
+        Annotated[type_ | None, meta],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("type_", "kind", "text", "value"),
+    [
+        (str, "input", "Pen", "Pen"),
+        (str, "textarea", "Pen", "Pen"),
+        (int, "input", "0", 0),
+        (date, "input", "2026-01-02", date(2026, 1, 2)),
+        (bool, "checkbox", "on", True),
+    ],
+)
+def test_optional_field_in_a_form(type_: Any, kind: Any, text: str, value: Any) -> None:
+    for annotation in in_every_order(type_, FieldMeta(kind=kind)):
+        spec: Any = create_spec("spec", {"id": str, "x": annotation})
+        any_parser: Any = Parser[spec]
+        (field,) = create_fields({"x": value}, spec=spec)
+        assert submitted_data(field.to_html()) == {"x": text}
+
+        for attrs in ({}, {"x": None}, Item()):
+            assert create_fields(attrs, spec=spec) == ()
+        if type_ is not bool:
+            (field,) = create_fields({"x": ""}, spec=spec)
+            form = submitted_data(field.to_html())
+            assert form == {"x": ""}
+            parsed = any_parser(FormData({"id": "1"} | form)).validate()
+            # An empty text is a valid value for a text
+            assert parsed.get("x") == ("" if type_ is str else None)
+
+
+def test_required_field_is_found_in_every_order() -> None:
+    for annotation in (
+        Required[Annotated[str, FieldMeta()]],
+        ReadOnly[Annotated[str, FieldMeta()]],
+        Annotated[ReadOnly[str], FieldMeta()],  # ty: ignore[invalid-type-form]
+    ):
+        spec: Any = create_spec("spec", {"x": annotation})
+        assert len(create_fields({"x": "Pen"}, spec=spec)) == 1
+        assert create_fields({}, spec=spec) == ()
+
+
+def test_optional_columns_in_every_order() -> None:
+    for meta, cell in (
+        (ColumnMeta(), ""),
+        (ColumnMeta(kind=FieldMeta(label=None)), {"x:id:2": "Pen"}),
+    ):
+        for annotation in in_every_order(str, meta):
+            identifier = NotRequired[Annotated[str, ColumnMeta(identifier=True)]]
+            spec: Any = create_spec("spec", {"id": identifier, "x": annotation})
+            rows: Any = [{"id": "1"}, {"id": "2", "x": "Pen"}, {"x": "Ink"}, {}]
+            head, *body = create_rows(rows, spec=spec)
+            assert head.children == ("Id", "X")
+            assert [len(row.children) for row in body] == [2, 2, 2]
+            assert body[0].children == ("1", "")
+            assert body[2].children[0] == ""
+            if cell:
+                assert submitted_data(body[1].to_html()) == cell
+            else:
+                assert body[1].children == ("2", "Pen")
 
 
 @pytest.mark.parametrize(
