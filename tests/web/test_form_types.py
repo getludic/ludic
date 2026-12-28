@@ -113,6 +113,35 @@ def test_wrong_values(type_: Any, values: list[Any]) -> None:
     assert error.value.status_code == 400
 
 
+@pytest.mark.parametrize(
+    "type_",
+    [UploadFile, UploadFile | None, NotRequired[UploadFile], list[UploadFile]],
+)
+def test_form_without_enctype(type_: Any) -> None:
+    """The browser sends only the name of the file, or an empty text."""
+    for values in (["a.png"], [""], [file(), "a.png"]):
+        with pytest.raises(ValidationError) as error:
+            read(type_, *values)
+        assert error.value.detail == (
+            "Could not read 'value' as a file, the form sent a text. "
+            'It needs enctype="multipart/form-data".'
+        )
+
+
+def test_function_for_the_items_and_for_an_empty_text() -> None:
+    def fail(text: str) -> Any:
+        raise ValidationError("Unknown tag")
+
+    with pytest.raises(ValidationError) as error:
+        read(list[Annotated[str, fail]], "a")
+    assert error.value.detail == "Unknown tag"
+    for type_ in (Shape, Literal["a"]):
+        assert read(NotRequired[Annotated[type_, fail]], "") is MISSING
+        assert read(Annotated[type_, fail] | None, "") is None
+        with pytest.raises(ValidationError):
+            read(Annotated[type_, fail], "")
+
+
 def test_empty_form() -> None:
     class TagsForm(Attrs):
         tags: list[str]

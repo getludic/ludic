@@ -54,6 +54,11 @@ def _get_converter(type_: Any) -> Callable[[str], Any] | None:
     return CONVERTERS.get(type_)
 
 
+def can_convert(type_: Any) -> bool:
+    """Check if a text can be converted to the type without a function."""
+    return _get_converter(type_) is not None
+
+
 def convert(field: Field, value: Any) -> Any:
     """Convert a text if the type is not a text, and leave other values."""
     if not isinstance(value, str) or not (converter := _get_converter(field.type)):
@@ -74,6 +79,11 @@ def has_more_than_text(field: Field) -> bool:
     return is_known and is_plain(field.function)
 
 
+def get_item(field: Field) -> Field:
+    """Get what the type of a list says about its items, or the field of a file."""
+    return field if field.type is UploadFile else read_field(get_args(field.type)[0])
+
+
 def read_values(field: Field, values: list[Any]) -> Any:
     """Get the file, or a list of all values with the same name."""
     # Browsers send a file without a name if nothing is chosen
@@ -82,11 +92,9 @@ def read_values(field: Field, values: list[Any]) -> Any:
     ]
     if field.type is UploadFile:
         return values[-1] if values else None
-    item = read_field(get_args(field.type)[0])
-    if any(
-        isinstance(value, UploadFile) != (item.type is UploadFile) for value in values
-    ):
-        raise TypeError("The form has a file instead of a text or the opposite")
+    item = get_item(field)
+    if item.type is not UploadFile and any(isinstance(v, UploadFile) for v in values):
+        raise TypeError("The form sent a file instead of a text")
     if function := None if is_plain(item.function) else item.function:
         values = [function(value) for value in values]
     return [convert(item, value) for value in values]

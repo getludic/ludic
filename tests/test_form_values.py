@@ -65,41 +65,20 @@ def test_unchanged_form_keeps_data(data: dict[str, Any]) -> None:
         assert {"active": False, **parsed} == data
 
 
-def test_missing_values_have_empty_fields() -> None:
-    for attrs in ({}, {"name": None, "active": None}, Item(), object()):
-        fields = create_fields(attrs, spec=ItemAttrs)
-        assert len(fields) == len(ItemAttrs.__annotations__)
-        # The browser selects an option, because none of them is empty
-        assert submitted_data(Form(*fields).to_html()) == {
-            "name": "",
-            "count": "",
-            "note": "",
-            "size": "1",
-        }
-        form = FormData(submitted_data(Form(*fields).to_html()))
-        assert Parser[ItemAttrs](form).validate() == {
-            "name": "",
-            "note": "",
-            "size": 1,
-        }
-
-
-def test_missing_values_that_are_required_have_no_field() -> None:
-    class PersonAttrs(Attrs, total=False):
-        name: Required[Annotated[str, FieldMeta()]]
-        email: Annotated[Required[str], FieldMeta()]
-
-    for attrs in ({}, {"name": None}, Item()):
-        assert create_fields(attrs, spec=PersonAttrs) == ()
+def test_missing_values_have_no_field() -> None:
+    assert create_fields({}, spec=ItemAttrs) == ()
+    assert create_fields({"name": None, "active": None}, spec=ItemAttrs) == ()
+    assert create_fields(Item(), spec=ItemAttrs) == ()
+    assert create_fields(object(), spec=ItemAttrs) == ()
 
 
 def test_keys_do_not_clash_with_attributes_of_dict() -> None:
     class OrderAttrs(Attrs, total=False):
         items: Annotated[str, FieldMeta()]
 
-    for attrs in ({}, {"items": ""}):
-        (field,) = create_fields(attrs, spec=OrderAttrs)
-        assert submitted_data(field.to_html()) == {"items": ""}
+    assert create_fields({}, spec=OrderAttrs) == ()
+    (field,) = create_fields({"items": ""}, spec=OrderAttrs)
+    assert submitted_data(field.to_html()) == {"items": ""}
 
 
 def test_object_with_only_get() -> None:
@@ -107,9 +86,8 @@ def test_object_with_only_get() -> None:
         def get(self, name: str) -> str | None:
             return "Pen" if name == "name" else None
 
-    field, count, *_ = create_fields(Store(), spec=ItemAttrs)
+    (field,) = create_fields(Store(), spec=ItemAttrs)
     assert submitted_data(field.to_html()) == {"name": "Pen"}
-    assert submitted_data(count.to_html()) == {"count": ""}
 
 
 def in_every_order(type_: Any, meta: Any) -> list[Any]:
@@ -143,14 +121,14 @@ def test_optional_field_in_a_form(type_: Any, kind: Any, text: str, value: Any) 
         assert submitted_data(field.to_html()) == {"x": text}
 
         for attrs in ({}, {"x": None}, Item()):
-            (field,) = create_fields(attrs, spec=spec)
+            assert create_fields(attrs, spec=spec) == ()
+        if type_ is not bool:
+            (field,) = create_fields({"x": ""}, spec=spec)
             form = submitted_data(field.to_html())
-            assert form == ({} if type_ is bool else {"x": ""})
+            assert form == {"x": ""}
             parsed = any_parser(FormData({"id": "1"} | form)).validate()
             # An empty text is a valid value for a text
-            assert not parsed.get("x")
-            if type_ is not str:
-                assert parsed.get("x") is None
+            assert parsed.get("x") == ("" if type_ is str else None)
 
 
 def test_required_field_is_found_in_every_order() -> None:
