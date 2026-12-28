@@ -327,7 +327,7 @@ async def home() -> p:
     return p("Hello from FastAPI + Ludic")
 ```
 
-Handlers return the same pages, fragments and tuples with a status or headers as in a `LudicApp`. The `[fastapi]` extra installs the dependency: `pip install "ludic[fastapi]"`. `Request.url_for(...)` has the same host header problem here.
+Handlers return the same pages, fragments and tuples with a status or headers as in a `LudicApp`. In Ludic 1.5.2 and older, return `LudicResponse(element, 409)` from `ludic.contrib.fastapi` instead of a tuple. The `[fastapi]` extra installs the dependency: `pip install "ludic[fastapi]"`. `Request.url_for(...)` has the same host header problem here.
 
 ## Django integration
 
