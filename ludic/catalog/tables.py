@@ -243,8 +243,9 @@ def create_rows(
         attrs_list (list[TAttrs]): The list of attributes to create table rows from.
         spec (type[TAttrs]): The specification of the attributes.
 
-    A key which is missing in a row has an empty cell. A select without the value of
-    the row starts with an empty option, so saving the table does not change the row.
+    A key which is missing in a row has an empty cell. A select in a row without
+    a value starts with an empty option, and a value that is not offered is added, so
+    saving the table does not change the row.
 
     Returns:
         tuple[TableHead, *tuple[TableRow, ...]]: list of table rows including header.

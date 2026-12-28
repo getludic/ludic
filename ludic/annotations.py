@@ -69,12 +69,12 @@ def read_field(annotation: Any) -> Field:
 def get_form_meta(field: Field) -> Any:
     """Get the ``FieldMeta`` of a field, also from its ``ColumnMeta``, or ``None``.
 
-    The catalog is optional, so it is found by its attributes.
+    The catalog is optional, so it is found by a mark and not by its class.
     """
     for item in field.metadata:
-        kind = getattr(item, "kind", None)
-        if meta := next((x for x in (item, kind) if hasattr(x, "error_message")), None):
-            return meta
+        for meta in (item, getattr(item, "kind", None)):
+            if getattr(type(meta), "_is_ludic_field", None) is True:
+                return meta
     return None
 
 

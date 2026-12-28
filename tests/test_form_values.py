@@ -222,6 +222,8 @@ def test_unchanged_rows_keep_data() -> None:
         {"id": "a", "name": "", "count": 0, "active": False, "size": 0},
         {"id": "b", "name": "Pen", "count": 3, "active": True, "size": 2},
         {"id": "c", "name": "Ink", "count": 1, "active": True, "size": None},
+        # It is not in the options
+        {"id": "d", "name": "Cap", "count": 1, "active": True, "size": 9},
     ]
     html = Table(*create_rows(rows, spec=RowAttrs)).to_html()
     parsed = ListParser[RowAttrs](FormData(submitted_data(html))).validate()

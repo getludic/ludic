@@ -72,6 +72,21 @@ class ValidationError(BadRequestError):
 
         raise ValidationError(errors={"email": "This email is already used."})
 
+    These are all messages that :class:`Parser` writes by itself. They change only with
+    a note in the release, so they can be the keys of a translation:
+
+    - "Choose a file."
+    - "Choose one of the options."
+    - "Enter a date and a time."
+    - "Enter a date."
+    - "Enter a number."
+    - "Enter a time."
+    - "Enter a valid value."
+    - "Enter a whole number."
+    - "Fill in this field."
+
+    With gettext: ``{name: _(text) for name, text in error.errors.items()}``.
+
     Args:
         detail (str): The text of the response if nothing catches the error. By default,
             it is the first message in ``errors``.

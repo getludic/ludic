@@ -36,6 +36,7 @@ from ludic.checks import (
 )
 from ludic.html import div, input, p
 from ludic.web import LudicApp
+from ludic.web.conversions import _MESSAGES
 from ludic.web.parsers import ListParser, Parser, ValidationError
 
 from ..forms import submitted_data
@@ -460,13 +461,23 @@ def test_select_does_not_choose_for_people() -> None:
         return render(create_fields({"x": value}, spec=Spec, all_fields=True))
 
     empty = '<option value="" label=" " selected="selected"></option>'
-    for value in (None, "de", ""):
+    for value in (None, ""):
         assert f">{empty}<option value=" in render_select(value)
         assert submitted_data(render_select(value)) == {"x": ""}
         for attrs in ({"multiple": True}, {"size": 3}, {"size": "3"}):
             assert 'value=""' not in render_select(value, **attrs)
     assert empty in render_select(None, size=1)
     assert 'value=""' not in render_select("sk")
+
+    # A value from a request does not become an option
+    options: Any = {"options": [{"value": "cz"}]}
+
+    class Country(Attrs):
+        x: Annotated[str, FieldMeta(kind="select", attrs=options)]
+
+    html = render(create_fields(FormData({"x": "de"}), spec=Country))
+    assert empty in html
+    assert "de" not in re.findall('value="(.*?)"', html)
 
     # An option which is selected by default is not the value of this person
     default = [{"value": "cz", "selected": True}, {"value": "sk"}]
@@ -623,6 +634,55 @@ def test_warning_about_a_text_instead_of_a_file(checks: None) -> None:
         get_error(Spec)  # Only missing
         check_attributes(False)
         get_error(Spec, ("photo", "x.jpg"))
+
+
+def test_value_that_is_not_offered() -> None:
+    def get_options(value: Any, **attrs: Any) -> list[tuple[str, bool, str]]:
+        options = [{"value": "red", "selected": True}, {"value": "blue"}]
+        select_attrs: Any = {"options": options, **attrs}
+
+        class Spec(Attrs):
+            x: Annotated[Any, FieldMeta(kind="select", attrs=select_attrs)]
+
+        html = render(create_fields({"x": value}, spec=Spec))
+        found = re.findall('<option value="(.*?)"(.*?)>(.*?)</option>', html)
+        return [(text, "selected" in rest, label) for text, rest, label in found]
+
+    red, blue = ("red", False, "Red"), ("blue", False, "Blue")
+    for attrs in ({}, {"size": 3}, {"multiple": True}):
+        assert get_options("yu", **attrs) == [red, blue, ("yu", True, "Yu")]
+    assert get_options(0) == [red, blue, ("0", True, "0")]
+    assert get_options('"<')[-1] == ("&quot;&lt;", True, '"&lt;')
+    assert get_options(["blue", "yu", "ab", "yu"], multiple=True) == [
+        red,
+        ("blue", True, "Blue"),
+        ("yu", True, "Yu"),
+        ("ab", True, "Ab"),
+    ]
+    # Options can have the value of an enum
+    assert get_options(Color.BLUE) == [red, ("blue", True, "Blue")]
+
+
+def test_other_metadata_with_the_same_names() -> None:
+    class Note:
+        error_message = "Other"
+        kind = "select"
+
+    class Spec(Attrs):
+        x: Annotated[int, Note()]
+        y: Annotated[int, Note(), FieldMeta(error_message="Own")]
+
+    error = get_error(Spec, ("x", ""), ("y", ""))
+    assert error.errors == {"x": "Enter a whole number.", "y": "Own"}
+
+
+def test_all_messages_are_documented() -> None:
+    class Spec(Attrs):
+        x: Annotated[str, get_select("a")]
+
+    listed = re.findall('- "(.*)"', ValidationError.__doc__ or "")
+    written = {*_MESSAGES.values(), "Enter a valid value.", "Fill in this field."}
+    assert listed == sorted(written | {*get_error(Spec).errors.values()})
 
 
 # Errors without a visible field

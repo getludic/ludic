@@ -4,7 +4,17 @@ from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time
 from decimal import Decimal
-from typing import Any, Literal, NotRequired, Unpack, get_origin, overload, override
+from enum import Enum
+from typing import (
+    Any,
+    ClassVar,
+    Literal,
+    NotRequired,
+    Unpack,
+    get_origin,
+    overload,
+    override,
+)
 
 from ludic.annotations import get_fields
 from ludic.attrs import (
@@ -91,6 +101,8 @@ class FieldMeta:
     example in another language. The message of a ``ValidationError`` from ``parser``
     wins over it.
     """
+
+    _is_ludic_field: ClassVar = True  # See ``ludic.annotations.get_form_meta``
 
     label: str | Literal["auto"] | None = "auto"
     kind: Literal["input", "textarea", "checkbox", "select"] = "input"
@@ -644,10 +656,19 @@ def _has_file_input(element: BaseElement) -> bool:
     return False
 
 
-def _get_texts(value: Any) -> set[str]:
-    """Get the texts of one value or of a list, to compare them with options."""
+def _get_texts(value: Any) -> dict[str, str]:
+    """Get the texts of one value or of a list, to compare them with options.
+
+    An option can have the value of an enum or the text that Ludic writes for it, so
+    each of them has the value. For other types, both are the same.
+    """
     values = value if isinstance(value, list | tuple | set | frozenset) else [value]
-    return {str(item) for item in values if item is not None}
+    texts: dict[str, str] = {}
+    for item in values:
+        if item is not None:
+            text = str(item.value if isinstance(item, Enum) else item)
+            texts |= {text: text, str(item): text}
+    return texts
 
 
 def _create_options(options: list[OptionAttrs], value: Any) -> list[Option]:
@@ -703,17 +724,33 @@ def _get_submitted(form: Any, name: str, field: FieldMeta, type_: Any) -> Any:
     return SubmittedText(values[-1]) if values else None
 
 
-def select_current(field: SelectField, value: Any, is_new: bool = False) -> None:
-    """Select an empty option if no other one has the value.
+def select_current(
+    field: SelectField, value: Any, is_new: bool = False, is_form: bool = False
+) -> None:
+    """Make sure that the select shows the value, also if no option has it.
 
-    Without it, browsers show and send the first option, although nobody chose it.
-    An option selected in the metadata is the default of new forms, not this value.
+    Otherwise, browsers show and send the first option, although nobody chose it. A
+    value that is no longer offered gets its own option, except for one from a request.
+    Without a value, an empty option is selected. An option selected in the metadata is
+    the default of new forms, not this value.
     """
     options = [child for child in field.children if isinstance(child, Option)]
     if is_new and any(item.attrs.get("selected") for item in options):
         return
     current = _get_texts(value)
-    if any(str(item.attrs.get("value")) in current for item in options):
+    offered = {str(item.attrs.get("value")) for item in options}
+    found = {current[text] for text in offered if text in current}
+    if not is_form and (others := {*current.values()} - found - {""}):
+        for item in options:
+            item.attrs["selected"] = str(item.attrs.get("value")) in current
+        # In the order of the values
+        texts = [text for text in dict.fromkeys(current.values()) if text in others]
+        field.children = (
+            *field.children,
+            *(Option(attr_to_camel(x), value=x, selected=True) for x in texts),
+        )
+        return
+    if found:
         return
     is_list = field.attrs.get("multiple") or str(field.attrs.get("size") or 1) != "1"
     if is_list and value is None:
@@ -776,8 +813,8 @@ def create_fields(
         attrs (Any): Without it, all fields are empty, but options selected in the
             metadata stay. For a mapping or an object, a missing value or None has no
             field, see ``all_fields``. ``FormData`` shows all fields as the person
-            filled them in, except passwords and files. A select without the value
-            starts with an empty option.
+            filled them in, except passwords and files. A select without a value
+            starts with an empty option, and a value that is not offered is added.
         spec (type[TAttrs]): The specification of the attributes.
         errors (Mapping[str, str]): Messages by the names of the fields, for example
             ``ValidationError.errors``. Their fields are always there. Messages with
@@ -810,7 +847,7 @@ def create_fields(
 
         field = metadata.format(name, value)
         if isinstance(field, SelectField):
-            select_current(field, value, is_new=attrs is None)
+            select_current(field, value, is_new=attrs is None, is_form=is_form)
         elif type_ in (float, Decimal) and (value is None or is_form):
             if isinstance(field, InputField) and metadata.type in ("number", "range"):
                 field.attrs.setdefault("step", "any")
