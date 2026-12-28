@@ -231,12 +231,19 @@ def _changed_in_a_shallow_copy() -> tuple[Theme, Theme]:
     return LightTheme(), changed
 
 
+def _with_another_attribute() -> tuple[Theme, Theme]:
+    theme: Any = LightTheme()
+    theme.extra = "a"
+    return LightTheme(), theme
+
+
 @pytest.mark.parametrize(
     "create",
     [
         lambda: (LightTheme(), LightTheme(colors=Colors(primary=Color("#123456")))),
         lambda: (LightTheme(), replace(LightTheme(), measure=Size(5, "ch"))),
         _changed_in_a_shallow_copy,
+        _with_another_attribute,
         # Equal as texts, but not the same
         lambda: (
             LightTheme(colors=Colors(primary=ColorRange(["#111", "#222", "#333"]))),
