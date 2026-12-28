@@ -4,12 +4,19 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from typing import Any, Generic, get_args, override
 
-from starlette.datastructures import FormData
+from starlette.datastructures import FormData, UploadFile
 
 from ludic.annotations import Field, get_fields, is_plain
 from ludic.types import TAttrs
 
-from .conversions import can_convert, convert, is_empty
+from .conversions import (
+    can_convert,
+    convert,
+    get_item,
+    has_more_than_text,
+    is_empty,
+    read_values,
+)
 from .exceptions import BadRequestError
 
 
@@ -201,12 +208,17 @@ class Parser(BaseParser[TAttrs]):
             return p(t"Ordered {order['amount']}")
 
     The texts from the form are converted by the declared types: ``int``, ``float``,
-    ``Decimal``, ``bool``, ``date``, ``datetime``, ``time`` and ``UUID``. With
+    ``Decimal``, ``bool``, ``date``, ``datetime``, ``time``, ``UUID``, ``Literal`` and
+    ``Enum``, by the value of the member or by the text that Ludic writes for it. With
     ``| None``, an empty text is ``None``, and ``NotRequired`` leaves the key out.
 
     A ``bool`` is a checkbox. Browsers send nothing for one that is not ticked, so it is
     ``False`` when it is missing, and ``NotRequired[bool]`` leaves it out. An empty
     text, ``false``, ``0`` and ``off`` are ``False``, everything else is ``True``.
+
+    ``list[str]`` has all values with the same name, and ``UploadFile`` from
+    ``starlette.datastructures`` is a file. Browsers send nothing for a list where
+    nothing is chosen, so it is ``[]`` when it is missing.
 
     For another conversion or a check, add a function: ``Annotated[int, parse_amount]``.
     If it raises a ``ValidationError``, its message is the response. If it fails with an
@@ -252,10 +264,44 @@ class Parser(BaseParser[TAttrs]):
             ValidationError: If the attributes are invalid.
         """
         attrs = self.parse()
+        _ = self.parsers  # Loads the fields, also if the form is empty
+        for name, field in self._fields.items():
+            if has_more_than_text(field):
+                self._read_values(attrs, name, field)
         return self._validate(attrs)
+
+    def _read_values(self, attrs: dict[str, Any], name: str, field: Field) -> None:
+        values = self.form_data.getlist(name)
+        if not values and field.type is UploadFile:
+            return
+        if get_item(field).type is UploadFile and any(
+            isinstance(value, str) for value in values
+        ):
+            raise ValidationError(
+                f"Could not read {name!r} as a file, the form sent a text. "
+                'It needs enctype="multipart/form-data".'
+            )
+        try:
+            value = read_values(field, values)
+        except ValidationError:
+            raise
+        except Exception as err:
+            raise ValidationError(f"Could not read {name!r} as {field.type}.") from err
+        # An empty list is a list where nothing is chosen
+        if value or (value is not None and not field.can_be_empty):
+            attrs[name] = value
+        elif field.is_optional:
+            attrs[name] = None
+        else:
+            attrs.pop(name, None)
 
 
 class ListParser(BaseParser[TAttrs]):
+    """Reads a form with many rows, with names such as ``name:id:1``.
+
+    It converts the texts like :class:`Parser`, but it does not read lists and files.
+    """
+
     @override
     def parse(self) -> list[dict[str, Any]]:
         """Parse a list of attributes and return them without checking their types.
