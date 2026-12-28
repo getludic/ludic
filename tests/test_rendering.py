@@ -13,7 +13,8 @@ import pytest
 from benchmarks.check_output import CustomHtml
 from ludic.attrs import Attrs, GlobalAttrs
 from ludic.base import BaseElement
-from ludic.catalog.tables import ColumnMeta
+from ludic.catalog.tables import ColumnMeta, TableRow
+from ludic.compiler import compiled
 from ludic.components import Blank, Block, Component
 from ludic.format import _load_attrs_names, escape, format_element
 from ludic.html import b, div, img, input, p, span, style
@@ -624,3 +625,31 @@ def test_render_can_return_any_object_with_to_html() -> None:
             return Html()
 
     assert div(Page()).to_html() == "<div><b></div>"
+
+
+def test_none_renders_nothing() -> None:
+    def rows(name: Any, phone: Any) -> div:
+        return div(b("a"), name, p(phone), t" {phone}", None, id=name or "x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+    for row in (rows, compiled(rows)):
+        assert row(None, None).to_html() == '<div id="x"><b>a</b><p></p> </div>'
+        assert row("<", None).to_html() == ('<div id="&lt;"><b>a</b>&lt;<p></p> </div>')
+        assert row(None, "None").to_html() == (
+            '<div id="x"><b>a</b><p>None</p> None</div>'
+        )
+        assert row(None, None).children[1] is None
+
+    anything: Any = p
+    assert Blank(anything(None)).to_html() == "<p></p>"
+    assert anything(None, "a", None).text == "a"
+    assert anything(None, "a").to_string(pretty=False) == "<p>a</p>"
+    assert anything(None).to_string() == "<p />"
+    # Conversions and attributes are texts, as in an f-string.
+    assert p(t"{None!s}", title=t"{None}").to_html() == '<p title="None">None</p>'
+
+
+def test_none_keeps_the_positions_of_children() -> None:
+    row: Any = TableRow
+    assert row("Ann", None, 5).children == ("Ann", None, 5)
+    html = row("Ann", None, 5).to_html()
+    assert html == "<tr><td>Ann</td><td></td><td>5</td></tr>"

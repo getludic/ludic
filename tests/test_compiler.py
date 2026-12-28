@@ -326,10 +326,18 @@ def test_simple_values_are_written_at_once() -> None:
     texts: dict[str, Any] = {
         **{"1.5": 1.5, "-0.0": -0.0, "1e+100": 1e100, "1e-07": 1e-7, "0.1": 0.1},
         **{"nan": float("nan"), "inf": float("inf"), "-inf": float("-inf")},
-        **{"True": True, "False": False, "None": None, "-5": -5, "&lt;": "<"},
+        **{
+            "True": True,
+            "False": False,
+            "None": None,
+            "None ": "None ",
+            "-5": -5,
+            "&lt;": "<",
+        },
     }
     for text, value in texts.items():
         element: Any = item(value)
+        text = "" if value is None else text
         html = f"<p><b>&lt;</b>{text} {text}</p>"
         assert element._state[2] == html
         assert element.to_html() == p(b("<"), value, t" {value}").to_html() == html

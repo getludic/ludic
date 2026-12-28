@@ -1,10 +1,11 @@
 """Warnings about children of elements, turned on by ``check_attributes``.
 
 They find children that are in the page as something else than expected, for example as
-the word ``None`` or as the source of an element.
+the word ``False`` or as the source of an element.
 
 A false alarm is worse than a missing one, so everything unclear stays silent. Only HTML
-elements are checked: components pass their children on to them.
+elements are checked: components pass their children on to them. A class with its own
+``to_html`` can do anything with its children, so it is not checked.
 """
 
 import threading
@@ -18,7 +19,7 @@ from types import (
 )
 from typing import Any, Final
 
-from .base import BaseElement
+from .base import WRITERS, BaseElement
 from .checks import LudicWarning, _get_caller
 from .format import ElementHTML
 from .page_checks import _find_place, warn_at
@@ -94,8 +95,8 @@ def _get_message(name: str, child: Any) -> str | None:
             "An element was converted to a string, so its tags are in the page as a "
             "text. Pass it as a child."
         )
-    if child is None or child is False and name in _CONTAINERS:
-        return f"The child {child} is in the page as a word. Write '' for nothing."
+    if child is False and name in _CONTAINERS:
+        return "The child False is in the page as a word. Write '' for nothing."
     if cls is dict:
         return (
             "A dict as a child is in the page as the source of Python. "
@@ -112,6 +113,8 @@ def _get_message(name: str, child: Any) -> str | None:
 
 def check_children(element: BaseElement, frame: FrameType | None) -> None:
     """Warn about children that are in the page as something else than expected."""
+    if type(element).to_html not in WRITERS:
+        return
     name = element.html_name or ""
     if element.void_element:
         messages = {"It cannot have children, so they are not in the page."}
