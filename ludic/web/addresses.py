@@ -103,10 +103,31 @@ def _get_included(route: Any) -> list[Any]:
     return [context.starlette_route or context for context in contexts]
 
 
+def _unwrap(handler: Any) -> Iterator[Any]:
+    """Get the handler and the functions inside of its decorators."""
+    while handler is not None:
+        yield handler
+        # Not the one of a parent class
+        handler = getattr(handler, "__dict__", _NOTHING).get("__wrapped__")
+
+
 def _walk(
-    routes: _Routes, handler: Any, mounts: _Mounts = (), included: bool = False
+    routes: _Routes,
+    handler: Any,
+    mounts: _Mounts = (),
+    *,
+    included: bool = False,
+    inside: bool = False,
 ) -> Iterator[_Place]:
-    """Get the places of the handler, or of unknown containers if it is ``None``."""
+    """Get the places of the handler, or of unknown containers if it is ``None``.
+
+    Args:
+        routes: The routes to look into.
+        handler: The handler to find.
+        mounts: The mounts around the routes.
+        included: The routes come from an included router of FastAPI.
+        inside: Look also inside of the decorators of the registered handlers.
+    """
     is_method = inspect.ismethod(handler)  # Every access to it creates a new object
     for route in routes:
         if isinstance(route, _ROUTES) or included and not isinstance(route, _MOUNTS):
@@ -114,26 +135,36 @@ def _walk(
             while _HANDLER in (own := getattr(found, "__dict__", _NOTHING)):
                 found = own[_HANDLER]
             if handler is not None and (
-                found is handler or is_method and found == handler
+                found is handler
+                or is_method
+                and found == handler
+                or inside
+                and any(item == handler for item in _unwrap(found))
             ):
                 yield _Place(route, mounts)
         elif isinstance(route, _MOUNTS):
-            yield from _walk(route.routes or (), handler, (*mounts, route))
+            inner = route.routes or ()
+            yield from _walk(inner, handler, (*mounts, route), inside=inside)
         elif contexts := _get_included(route):
-            yield from _walk(contexts, handler, mounts, included=True)
+            yield from _walk(contexts, handler, mounts, included=True, inside=inside)
         elif handler is None and isinstance(route, BaseRoute):
             yield _Place(route, mounts)
 
 
 def _find_places(routes: _Routes, handler: Any) -> Iterator[_Place]:
-    """Get the places of the handler, or of the one inside of its decorators."""
+    """Get the places of the handler.
+
+    If it is not registered, a decorator can be only around it or only around the
+    registered one: ``app.get("/")(login_required(index))``.
+    """
     found = False
-    while handler is not None and not found:
-        for place in _walk(routes, handler):
+    for item in _unwrap(handler):
+        for place in _walk(routes, item):
             found = True
             yield place
-        # Not the one of a parent class
-        handler = getattr(handler, "__dict__", {}).get("__wrapped__")
+        if found:
+            return
+    yield from _walk(routes, handler, inside=True)
 
 
 def _find_by_name(

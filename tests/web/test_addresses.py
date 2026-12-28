@@ -276,15 +276,30 @@ def test_handler_inside_of_decorators() -> None:
     assert app.url_path_for(second) == "/second"
 
 
+@pytest.mark.parametrize("create", [create_handler, create_method])
+def test_decorator_only_at_the_registration(create: Callable[[str], Handler]) -> None:
+    first, second = create("first"), create("second")
+    inner = LudicApp(routes=[Route("/second", decorate(decorate(second)))])
+    app = LudicApp(routes=[Route("/first", decorate(first)), Mount("/in", app=inner)])
+    add_links(app, first, second)
+    check(app)
+
+    # A handler that is registered itself always wins
+    app.get("/itself")(second)
+    assert app.url_path_for(second) == "/itself"
+
+
 def test_same_function_in_more_decorators() -> None:
     function = create_handler("function")
-    first, second = decorate(function), decorate(function)
+    first, second, third = (decorate(function) for _ in range(3))
     app = LudicApp()
     app.get("/first")(first)
-    app.get("/second")(second)
-    assert app.url_path_for(second) == "/second"
+    app.get("/second/{id}")(second)
+    assert app.url_path_for(second, id=1) == "/second/1"
+    assert app.url_path_for(function, id=1) == "/second/1"
+    assert app.url_path_for(function) == "/first"
     with pytest.raises(NoMatchFound, match="index from .* is not registered"):
-        app.url_path_for(function)
+        app.url_path_for(third)
 
 
 def test_partial_functions_and_other_objects() -> None:
