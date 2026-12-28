@@ -2,6 +2,7 @@ from abc import ABCMeta, abstractmethod
 from collections.abc import Mapping
 from typing import (
     TYPE_CHECKING,
+    Any,
     Literal,
     LiteralString,
     Self,
@@ -126,8 +127,18 @@ class ColorRange(Color):
             return type(self)(self.variants, len(self.variants) - 1)
 
 
+def _restore_size[T: BaseSize](cls: type[T], text: str) -> T:
+    """Create a copied or unpickled size without its arguments."""
+    return str.__new__(cls, text)
+
+
 class BaseSize(str, metaclass=ABCMeta):
     """Base size class."""
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # By default, ``copy`` and ``pickle`` call ``__new__`` with the text only, but
+        # the subclasses need numbers. The attributes are set from the state.
+        return _restore_size, (type(self), str(self)), self.__getstate__()
 
     @abstractmethod
     def __mul__(self, factor: float | int | LiteralString | SupportsIndex) -> Self:
