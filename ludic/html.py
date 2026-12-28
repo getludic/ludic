@@ -773,7 +773,7 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         """Create a style element with the styles of all loaded components.
 
         Args:
-            cache: Whether to cache the collected styles per theme name.
+            cache: Whether to cache the collected styles for every theme.
             theme: The theme to render the styles with, the default theme if None.
             **attrs: Attributes of the style element, e.g. ``media`` or ``id``.
                 ``style.load(theme=dark, media="(prefers-color-scheme: dark)")``

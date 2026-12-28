@@ -403,7 +403,7 @@ page = HtmlPage(
 )
 ```
 
-Every theme needs its own `name`, because the styles are cached per name. Put colors in `styles` rather than in inline `style={...}` attributes, because inline styles do not switch with the theme.
+Give every theme its own `name`: the URL that `styles_url` links to finds the theme by its name. Put colors in `styles` rather than in inline `style={...}` attributes, because inline styles do not switch with the theme.
 
 In FastAPI and Django, `Head(styles_url="/styles.css")` links to the styles instead of repeating them in every page. Serve them there as the docstring of `Head` shows.
 
