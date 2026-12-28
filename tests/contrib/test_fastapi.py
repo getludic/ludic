@@ -994,3 +994,21 @@ def test_handler_without_the_request() -> None:
     route: Any = app.routes[-1]
     assert asyncio.run(route.endpoint("p")).body == b"<p>x</p>"
     assert asyncio.run(route.endpoint("other")) is None
+
+
+def test_handler_gets_the_parameters_that_it_declares() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    @app.get("/projects/{project_id}/tasks/{id}")
+    def show(id: int) -> div:
+        return div(id)
+
+    @app.get("/tags/{name}")
+    def tag(request: Request, name: str) -> div:
+        return div(request.url_path_for(tag, name=f"{name}/x"))
+
+    client = TestClient(app)
+    assert client.get("/projects/1/tasks/2").text == "<div>2</div>"
+    with pytest.raises(AssertionError, match=r"The address of tag got name='a/x'"):
+        client.get("/tags/a")

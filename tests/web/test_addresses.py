@@ -6,6 +6,7 @@ from typing import Any, override
 
 import pytest
 from starlette.applications import Starlette
+from starlette.convertors import Convertor
 from starlette.datastructures import URLPath
 from starlette.requests import Request as StarletteRequest
 from starlette.responses import PlainTextResponse
@@ -430,3 +431,82 @@ def test_endpoint_fills_parameters_from_its_attributes() -> None:
     assert 'hx-get="/b/items/2"' in TestClient(app).get("/lazy").text
     assert get_links(app, "/a/items/1") == ["/a/items/1"]
     assert get_links(inner, "/items/1") == ["/items/1"]
+
+
+@pytest.mark.parametrize(
+    ("path", "params", "message"),
+    [
+        (
+            "/tags/{name}",
+            {"name": "C/C++"},
+            "name='C/C++', which has a slash. "
+            "Only {name:path} in the path accepts that.",
+        ),
+        (
+            "/tags/{name}",
+            {"name": ""},
+            "name='', which is empty. Only {name:path} in the path accepts that.",
+        ),
+        (
+            "/in/{org}/{id:int}/{name}",
+            {"org": "x", "id": 1, "name": "a/b"},
+            "name='a/b', which has a slash. Only {name:path} in the path accepts that.",
+        ),
+        (
+            "/items/{id:int}",
+            {"id": -1},
+            "id=-1, which its path does not accept: "
+            "Negative integers are not supported.",
+        ),
+    ],
+)
+def test_value_that_the_path_does_not_accept(
+    path: str, params: dict[str, Any], message: str
+) -> None:
+    app = LudicApp()
+    tag = app.get(path)(create_handler("x", "tag"))
+    for endpoint in (tag, "tag"):
+        # Starlette raises an ``AssertionError``, which an application can catch.
+        for error in (NoMatchFound, AssertionError):
+            with pytest.raises(error) as caught:
+                app.url_path_for(endpoint, **params)
+            assert str(caught.value) == f"The address of tag got {message}"
+
+
+def test_value_that_the_path_does_not_accept_in_a_request() -> None:
+    app = LudicApp()
+
+    @app.get("/tags/{name}")
+    def tag(name: str) -> p:
+        return p(name)
+
+    @app.get("/")
+    def index(request: Request) -> p:
+        return p(str(request.url_for(tag, name="a/b")))
+
+    with pytest.raises(HandlerAddressError, match="The address of tag got name='a/b'"):
+        TestClient(app).get("/")
+
+
+def test_error_of_an_own_convertor_stays() -> None:
+    class Even(Convertor[int]):
+        regex = "[0-9]+"
+
+        @override
+        def convert(self, value: str) -> int:
+            return int(value)
+
+        @override
+        def to_string(self, value: int) -> str:
+            assert value % 2 == 0, "Not even"
+            return str(value)
+
+    def index() -> p:
+        return p()
+
+    route = Route("/{a}/{b}", index)
+    route.param_convertors["a"] = route.param_convertors["b"] = Even()
+    app = LudicApp(routes=[route])
+    assert app.url_path_for(index, a=2, b=4) == "/2/4"
+    with pytest.raises(AssertionError, match="^Not even"):
+        app.url_path_for(index, a=2, b=3)

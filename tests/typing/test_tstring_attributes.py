@@ -72,8 +72,8 @@ def test_tstring_renders_like_text(name: str) -> None:
 
     tested = 0
     for key, hint in hints.items():
-        if not _accepts_tstring(hint) or (name, key) == ("ChoiceField", "value"):
-            continue  # The value of a choice comes from ``choices``
+        if not _accepts_tstring(hint):
+            continue
         text, template = VALUE, t"{7} {VALUE.removeprefix('7 ')}"
         values: tuple[Any, Any] = (text, template)
         if key in ("dataset", "attrs"):
