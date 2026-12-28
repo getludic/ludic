@@ -34,7 +34,7 @@ from .base import (
 )
 from .checks import check_call
 from .elements import Blank
-from .format import EXPANDED, escape, expand, format_html_attrs
+from .format import PLAIN, escape, expand, format_html_attrs
 from .types import Safe
 
 # Constants with this prefix are replaced by objects in the compiled code.
@@ -150,12 +150,12 @@ def _get_compiled_class(cls: Any) -> Any:
 
 def _finish(value: Any) -> Any:
     """Do with a child what an element does when it is created: expand it."""
-    if type(value) in EXPANDED:
-        value = _Parts(expand((value,)))
-        return value[0] if len(value) == 1 else value
-    if type(value) is _Parts and not EXPANDED.isdisjoint(map(type, value)):
-        return _Parts(expand(value))
-    return value
+    if type(value) in PLAIN:
+        return value
+    if type(value) is _Parts:
+        return value if PLAIN.issuperset(map(type, value)) else _Parts(expand(value))
+    value = _Parts(expand((value,)))
+    return value[0] if len(value) == 1 else value
 
 
 def _get_finish(indexes: Sequence[int]) -> Callable[..., Any]:

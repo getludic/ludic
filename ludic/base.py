@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, ClassVar, Final
 
 from .format import (
-    EXPANDED,
+    PLAIN,
     ElementHTML,
     Template,
     escape,
@@ -209,7 +209,7 @@ class BaseElement(metaclass=ABCMeta):
         """
         self.attrs = attrs
         for child in children:
-            if type(child) in EXPANDED:
+            if type(child) not in PLAIN:
                 wrap_in = self.template_wrap_in
                 if len(children) == 1 and type(child) is Template:  # The most common
                     self.children = process_template(child, wrap_in, True)

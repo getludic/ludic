@@ -4,10 +4,22 @@ import os
 import subprocess
 import sys
 import warnings
+from collections import UserList, defaultdict, namedtuple
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from enum import Enum
+from fractions import Fraction
+from io import StringIO
+from ipaddress import IPv4Address
+from itertools import count
+from pathlib import Path
 from typing import Any, override
+from uuid import UUID
 
 import pytest
+from markupsafe import Markup
 
 import ludic.html as h
 from ludic import Blank, Component, GlobalAttrs
@@ -31,6 +43,24 @@ def checks() -> Iterator[None]:
     check_attributes()
     yield
     check_attributes(was_enabled)
+
+
+@dataclass
+class Person:
+    name: str
+
+
+Point = namedtuple("Point", "x y")
+
+
+class Color(Enum):
+    RED = "red"
+
+
+class Named:
+    @override
+    def __str__(self) -> str:
+        return "name"
 
 
 class OwnHtml(Element[Any, GlobalAttrs]):
@@ -79,7 +109,8 @@ def not_awaited() -> None:
         coroutine.close()
 
 
-DICT = "A dict as a child is in the page as the source of Python."
+REPR = "as a child is in the page as its repr()."
+DICT = "dict as a child is in the page as its repr(). Attributes are keyword"
 FALSE = "The child False is in the page as a word. Write '' for nothing."
 CONVERTED = (
     "An element was converted to a string, so its tags are in the page as a text."
@@ -98,8 +129,21 @@ SCRIPT = "The characters <, > and & are escaped, which breaks the script."
         (lambda: mistakes.div(h.p("a"), False), f"div: {FALSE}"),
         (lambda: mistakes.main(False), f"main: {FALSE}"),
         (lambda: any_stack(False).to_html(), f"div: {FALSE}"),
-        (lambda: mistakes.p(b"x"), "p: bytes as a child is in the page"),
-        (lambda: mistakes.p({"x"}), "p: set as a child is in the page"),
+        (
+            lambda: mistakes.p(b"x"),
+            "p: bytes as a child is in the page as its repr(). Write .dec",
+        ),
+        (
+            lambda: mistakes.p({"x"}),
+            "p: set as a child is in the page as its repr(). It has no",
+        ),
+        (lambda: mistakes.li(Person("Ann")), f"li: Person {REPR} Pass one of its"),
+        (lambda: mistakes.li(object()), f"li: object {REPR} Pass one of its"),
+        (lambda: h.li(t"{Person('Ann')}"), f"li: Person {REPR} Pass one of its"),
+        (lambda: mistakes.p(Point(1, 2)), f"p: Point {REPR} Unpack it with *"),
+        (lambda: mistakes.p(UserList("ab")), f"p: UserList {REPR} Unpack it"),
+        (lambda: mistakes.p(defaultdict(int)), f"p: defaultdict {REPR} Attributes"),
+        (lambda: mistakes.p(count()), f"p: count {REPR} It can be endless"),
         (lambda: mistakes.p(load), "p: load is not called. Write load(...)."),
         (lambda: mistakes.p(Greeting().hello), "p: hello is not called."),
         (lambda: mistakes.p("x".upper), "p: upper is not called."),
@@ -126,6 +170,11 @@ def test_mistakes(create: Callable[[], object], message: str) -> None:
     [
         lambda: h.td(False),
         lambda: mistakes.ul(None, t"{None}"),
+        # They have a text of their own.
+        lambda: mistakes.p(1 + 2j, Decimal(1), Fraction(1, 2), Path("x"), UUID(int=1)),
+        lambda: mistakes.p(date.today(), datetime.now(), timedelta(1), Color.RED),
+        lambda: mistakes.p(ValueError("x"), IPv4Address("127.0.0.1"), Named()),
+        lambda: mistakes.p(Markup("<b>x</b>"), StringIO("x")),
         lambda: this.OwnHtml({}, False).to_html(),
         lambda: this.OwnVoid("x").to_html(),
         lambda: h.p(False, True, 0, ""),
