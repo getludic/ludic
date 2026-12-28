@@ -2,6 +2,8 @@
 
 If the project allows it, update Ludic. Otherwise write what works in its version. Every part below is for that version **and all older ones**, so read down to yours.
 
+**Security, 1.5.1 and older, and 0.5.26 and older:** an element that you pass directly to `HttpResponse`, `StreamingHttpResponse` or `StreamingResponse` is sent without its tag and **without escaping** ([GHSA-ff3v-4fc4-xc32](https://github.com/getludic/ludic/security/advisories/GHSA-ff3v-4fc4-xc32)). Update, or pass `str(element)`.
+
 ## 1.5
 
 ```python
@@ -34,6 +36,9 @@ a("Logo", draggable="false")
 # → <a draggable="false">Logo</a>
 ```
 
+- **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored.
+- **Files** in a parameter of the type `FormData` are closed. Read them in `async with request.form() as form:`.
+- **`List(li("One"))`** puts the `li` into another one. Use `Item` from `ludic.catalog.lists`.
 - `style={"background_color": "red"}` does nothing, write `"background-color"`.
 - `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.
 - **FastAPI:** a handler that returns `(element, status)` sends JSON. Return `LudicResponse(element, status)` from `ludic.contrib.fastapi`.
@@ -41,7 +46,7 @@ a("Logo", draggable="false")
 - **Django:** in 1.5.0 and older, a template needs `{{ element|safe }}`.
 - **Lists of classes:** in 1.5.0 and older, rendering adds classes to the list in `classes=SMALL`. Pass a copy, `classes=[*SMALL]`.
 - **Colors:** `ColorRange` has no `text=`, and the links of `LightTheme` are hard to read, so set a darker `primary`.
-- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings or fields without a label.
+- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings fields without a label, or `id: int` for the path `/items/{id}`, where the value is a text.
 
 ## 1.4
 

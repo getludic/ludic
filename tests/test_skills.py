@@ -145,6 +145,14 @@ def test_skill_is_short() -> None:
     assert len(description) <= 1024  # The limit of the format
 
 
+@pytest.mark.parametrize("name", ["ludic-components", "ludic-web"])
+def test_old_skills_take_no_context(name: str) -> None:
+    """Older projects link to these files, and Claude Code does not show them."""
+    text = (SKILLS_DIR / name / "SKILL.md").read_text()
+    assert "disable-model-invocation: true\nuser-invocable: false\n---" in text
+    assert "/skills/ludic/SKILL.md)" in text and len(text) < 500
+
+
 def test_skill_links_exist() -> None:
     for path in SKILLS_DIR.rglob("*.md"):
         text = re.sub(

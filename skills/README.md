@@ -21,16 +21,16 @@ npx skills add https://github.com/getludic/ludic --skill ludic
 
 ## Update From `ludic-components` and `ludic-web`
 
-The skill `ludic` replaces these two.
+The skill `ludic` replaces these two. Their files only say where the guide is now, because older projects link to them.
 
-- **Claude Code plugin:** update the plugin, it has the new skill instead of the old ones:
+- **Claude Code plugin:** update the plugin. It has the new skill, and Claude Code does not show the old ones:
 
   ```bash
   claude plugin marketplace update ludic
   claude plugin update ludic@ludic
   ```
 
-- **`skills` CLI:** it does not know that the skill has a new name, and the old files stay in your project. Remove them and add the new one:
+- **`skills` CLI:** it does not know that the skill has a new name. Remove the old ones and add the new one:
 
   ```bash
   npx skills remove ludic-components ludic-web

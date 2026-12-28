@@ -38,7 +38,7 @@ Use these components before you write raw `div`, `form`, `input` or `table`. The
 - `messages`: `Message(Title("Saved"), "All is well.")`, `MessageSuccess`, `MessageInfo`, `MessageWarning`, `MessageDanger`.
 - `cards`: `Card`, a framed box. `to="/url"` makes all of it a link.
 - `tabs`: `Tabs(Tab("Text", label="First"))`, without JavaScript.
-- `lists`: `List("One", "Two")` and `NumberedList` put each child into `li`. Use `Item`, not `li`, for an item with attributes.
+- `lists`: `List("One", "Two")` and `NumberedList` put each child into `li`, and keep an `li(..., id="x")` of yours.
 - `items`: `Pairs(items=[("Name", "Ann")])` for names with values, also from `Key` and `Value`.
 - `loaders`: `LazyLoader(load_url="/report")` gets its content after the page is loaded. `Loading` is an animation.
 - `quotes`: `Quote`. `icons`: `Icon(src="/i.svg", alt="")` and `WithIcon(Icon(...), "Text")`.
@@ -55,9 +55,9 @@ from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import Form, InputField
 from ludic.catalog.headers import H1
 from ludic.catalog.layouts import Center, Stack
-from ludic.catalog.lists import Item, List
+from ludic.catalog.lists import List
 from ludic.catalog.pages import Body, Head, HtmlPage
-from ludic.html import b, main
+from ludic.html import b, li, main
 from ludic.types import AnyChildren
 from ludic.web import LudicApp, Request
 from ludic.web.parsers import Parser
@@ -90,8 +90,8 @@ class Page(Component[AnyChildren, PageAttrs]):
         )
 
 
-def BookItem(book: BookForm) -> Item:
-    return Item(t"{b(book['title'])} by {book['author']}")
+def BookItem(book: BookForm) -> li:
+    return li(t"{b(book['title'])} by {book['author']}")
 
 
 @app.get("/")
@@ -111,7 +111,7 @@ async def index(request: Request) -> Page:
 
 
 @app.post("/books")
-async def add_book(data: Parser[BookForm]) -> tuple[Item, int]:
+async def add_book(data: Parser[BookForm]) -> tuple[li, int]:
     book = data.validate()
     BOOKS.append(book)
     return BookItem(book), 201
@@ -143,7 +143,7 @@ p("<b>escaped</b>", Safe("<b>trusted</b>"))
 ```
 
 - Everything is escaped. `Safe` turns that off, so **never put input of users into `Safe`**, also not as a part of its text. For code in `script`, use `JavaScript` from `ludic.types` with the same care.
-- A list, a tuple or a generator renders its items, and `None` renders nothing. Type checkers report `None`, so write `[p(error)] if error else []`.
+- A list, a tuple, a generator or another iterator renders its items, and `None` renders nothing. Type checkers report `None`, so write `[p(error)] if error else []`.
 - Attributes: `class_` and `for_` have an underscore at the end, others have `_` instead of `-`, such as `aria_label` or `hx_get`. `None` and `False` leave an attribute out. Names that are not valid in Python go to `attrs={"@click": "open"}`.
 - `classes=["a", "b"]` is a list, `style={"color": "red"}` and `hx_vals={"id": 7}` are dictionaries.
 - `element.to_html()` returns the HTML as a string.
@@ -206,7 +206,7 @@ A handler gets its arguments by their name and type:
 |---|---|
 | `id: str` for the path `/items/{id}` | the part of the path. It is a text, `/items/{id:int}` makes it a number. Take all parameters of the path or none |
 | `page: str \| None = None` | `?page=2` from the query, always a text. Only the type `str \| None` works, so convert it in the handler |
-| `data: Parser[BookForm]` | the form. `data.validate()` returns a dictionary, or answers with the status 400 |
+| `data: Parser[BookForm]` | the form. `data.validate()` returns a dictionary with the types of `BookForm`, such as `int`, `bool` or `date`, or answers with the status 400 |
 | `request: Request` | the request, from `ludic.web` |
 | `params: QueryParams`, `headers: Headers` | the whole query and the headers, from `ludic.web.datastructures` |
 
@@ -244,7 +244,7 @@ A handler gets its arguments by their name and type:
 |---|---|
 | [themes.md](references/themes.md) | you change colors, fonts or sizes, or add a dark mode |
 | [layout-classes.md](references/layout-classes.md) | the spacing, alignment or border of a catalog component is not what you want |
-| [endpoints-forms.md](references/endpoints-forms.md) | you write an `Endpoint` class, show errors of a form, or read numbers, checkboxes, files or many rows |
+| [endpoints-forms.md](references/endpoints-forms.md) | you write an `Endpoint` class, show errors of a form, or read optional values, checkboxes, files or many rows |
 | [fastapi-django.md](references/fastapi-django.md) | the application is not a `LudicApp` |
 | [security.md](references/security.md) | you need absolute URLs, deploy behind a proxy, or show HTML from users |
 | [htmx-4.md](references/htmx-4.md) | the page uses htmx 4 or moves to it |

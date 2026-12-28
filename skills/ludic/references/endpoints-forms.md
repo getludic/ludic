@@ -96,11 +96,13 @@ htmx 4 shows them without this. A `raise ClientError("Taken", status_code=409)` 
 
 ## Reading a form
 
-`Parser[RoomForm]` reads the keys of the `TypedDict` and ignores the others. The values are texts. For another type, add a function that converts the text:
+`Parser` reads the keys of the `TypedDict`, ignores the others, and converts the texts to the declared types:
 
 ```python
-from typing import Annotated, NotRequired
+from datetime import date
+from typing import NotRequired
 
+from starlette.datastructures import UploadFile
 from starlette.testclient import TestClient
 
 from ludic.attrs import Attrs
@@ -113,60 +115,40 @@ app = LudicApp()
 
 
 class OrderForm(Attrs):
-    amount: Annotated[int, int]
-    gift: Annotated[NotRequired[bool], bool]
+    amount: int
+    gift: bool
+    until: date | None
+    note: NotRequired[str]
 
 
 @app.post("/orders")
 async def create_order(data: Parser[OrderForm], form: FormData) -> p:
     order = data.validate()
-    gift = " as a gift" if order.get("gift", False) else ""
-    return p(t"{order['amount']}{gift}, {len(form.getlist('color'))} colors")
+    until = order["until"] or "any day"
+    colors = len(form.getlist("color"))
+    photo = form.get("photo")
+    size = len(await photo.read()) if isinstance(photo, UploadFile) else 0
+    text = f"gift: {order['gift']}, {colors} colors, {size} bytes"
+    return p(t"{order['amount']} until {until}, {text}")
 
 
 def test_order() -> None:
     client = TestClient(app)
-    response = client.post("/orders", data={"amount": "2", "color": ["red", "blue"]})
-    assert response.text == "<p>2, 2 colors</p>"
-    response = client.post("/orders", data={"amount": "2", "gift": "on"})
-    assert response.text == "<p>2 as a gift, 0 colors</p>"
+    form = {"amount": "2", "until": "", "color": ["red", "blue"]}
+    response = client.post("/orders", data=form, files={"photo": ("a.png", b"123")})
+    assert response.text == "<p>2 until any day, gift: False, 2 colors, 3 bytes</p>"
+    form = {"amount": "2", "until": "2030-01-31", "gift": "on"}
+    response = client.post("/orders", data=form)
+    assert "2 until 2030-01-31, gift: True" in response.text
     assert client.post("/orders", data={"amount": "two"}).status_code == 400
 ```
 
-- **Checkboxes:** the browser sends `on` for a ticked one and nothing for the others. So the key is `NotRequired`, and it needs `bool` as the function too. `Annotated` must be outside, because `NotRequired[Annotated[...]]` ignores the function.
-- **Empty fields** are sent as `""`, which is a valid text. Check it yourself.
-- **More values with one name**, such as checkboxes or `select(multiple=True)`: `form.getlist("color")`. `Parser` gives only the last one.
-- A wrong or missing value is a `ValidationError`, which answers with the status 400 and a plain text. To show it in the form, take the values as `str` and check them in the handler.
-
-**Files:** read them from the request. In a parameter of the type `FormData`, they are already closed.
-
-```python
-from starlette.datastructures import UploadFile
-from starlette.testclient import TestClient
-
-from ludic.html import p
-from ludic.web import LudicApp, Request
-from ludic.web.exceptions import BadRequestError
-
-app = LudicApp()
-
-
-@app.post("/photos")
-async def upload(request: Request) -> p:
-    async with request.form() as form:
-        photo = form.get("photo")
-        if not isinstance(photo, UploadFile):
-            raise BadRequestError("Choose a file")
-        content = await photo.read()
-    return p(t"{photo.filename}: {len(content)} bytes")
-
-
-def test_upload() -> None:
-    response = TestClient(app).post("/photos", files={"photo": ("a.png", b"123")})
-    assert response.text == "<p>a.png: 3 bytes</p>"
-```
-
-The form needs `enctype="multipart/form-data"`, or `hx_encoding="multipart/form-data"` with htmx.
+- **Types:** `str`, `int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `time` and `UUID`. For another type or a check of your own, add a function that gets the text: `Annotated[Color, Color]`.
+- **Checkboxes:** the browser sends nothing for one that is not ticked. `bool` is `False` then.
+- **Empty fields:** `int | None` or `date | None` gives `None`. A `str` stays `""`, so check it yourself.
+- **Keys that are missing in the form** answer with the status 400, except `bool`. Use `NotRequired` for the others.
+- **More values with one name**, such as checkboxes or `select(multiple=True)`, and **files** are in `form: FormData`. `Parser` gives only the last value. A form with files needs `enctype="multipart/form-data"`, or `hx_encoding="multipart/form-data"` with htmx.
+- A wrong value is a `ValidationError`, which answers with a plain text. To show it in the form, take the values as `str` and check them in the handler.
 
 ## Fields from a `TypedDict`
 

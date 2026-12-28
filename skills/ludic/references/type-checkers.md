@@ -87,7 +87,7 @@ Profile("Ann", to=t"/people/{7}", id=t"person-{7}")
 
 Values in `style`, in the list `classes`, and attributes with a fixed list of values, such as `type`, need `str`.
 
-**`map`, `reversed` and lists inside of lists** render their items, but only a list, a tuple and a generator of children are in the types. Write `[li(name) for name in names]`.
+**Lists inside of lists** render their items, but the types allow only one list. Unpack the inner ones: `[*first, *second]`.
 
 **`Table` with rows made of `tr`.** As the type that a function returns, `Table` alone means `Table[TableHead, TableRow]`. Write `Table[TableHead, tr]`.
 
