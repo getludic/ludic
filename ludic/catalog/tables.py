@@ -123,7 +123,7 @@ THead = TypeVar("THead", bound=BaseElement, default=TableHead)
 TRow = TypeVar("TRow", bound=BaseElement, default=TableRow)
 
 
-class _TableAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _TableAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     head_attrs: _OrNone[GlobalAttrs, N]
     body_attrs: _OrNone[GlobalAttrs, N]
 

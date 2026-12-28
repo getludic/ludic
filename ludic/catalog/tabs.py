@@ -1,5 +1,5 @@
 import hashlib
-from typing import Never, Unpack, override
+from typing import Literal, Never, Unpack, override
 
 from ludic import html
 from ludic.attrs import AttrText, _GlobalAttrs
@@ -9,7 +9,7 @@ from ludic.html import div, style
 from ludic.types import AnyChildren, Nested
 
 
-class _TabAttrs[T: AttrText, N: None](_GlobalAttrs[T, N]):
+class _TabAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N]):
     label: T
 
 
@@ -43,7 +43,7 @@ class Tab(Component[AnyChildren, TabAttrs]):
         return div(*self.children, **self.attrs_for(div))
 
 
-class _TabsAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _TabsAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     name: T | N
 
 

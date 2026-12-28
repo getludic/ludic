@@ -1,4 +1,4 @@
-from typing import Never, NotRequired, Unpack, override
+from typing import Literal, Never, NotRequired, Unpack, override
 
 from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Component
@@ -86,7 +86,7 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
         )
 
 
-class _LazyLoaderAttrs[T: AttrText, N: None](_GlobalAttrs[T, N]):
+class _LazyLoaderAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N]):
     load_url: URLType
     placeholder: NotRequired[AnyChildren | N]
 

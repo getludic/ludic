@@ -1,5 +1,5 @@
 from string.templatelib import Template
-from typing import Never, Unpack, override
+from typing import Literal, Never, Unpack, override
 
 from ludic.attrs import Attrs, AttrText, _GlobalAttrs
 from ludic.components import Component, ComponentStrict
@@ -10,7 +10,7 @@ from ludic.types import Nested
 from .utils import text_to_kebab
 
 
-class _AnchorAttrs[T: AttrText, N: None](Attrs):
+class _AnchorAttrs[T: AttrText, N: Literal[None]](Attrs):
     target: T
 
 
@@ -56,7 +56,7 @@ class Anchor(Component[str, AnchorAttrs]):
         return a(*(self.children or ("#",)), href=f"#{target}")
 
 
-class _WithAnchorAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _WithAnchorAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     anchor: Anchor | bool | N
 
 

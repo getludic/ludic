@@ -1,4 +1,4 @@
-from typing import Never, NotRequired, Unpack, override
+from typing import Literal, Never, NotRequired, Unpack, override
 
 from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.base import BaseElement
@@ -13,7 +13,7 @@ from .typography import LinkAttrs
 from .utils import text_to_kebab
 
 
-class _NavItemAttrs[T: AttrText, N: None](_GlobalAttrs[T, N]):
+class _NavItemAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N]):
     to: T
     active: NotRequired[bool | N]
     active_subsection: NotRequired[bool | N]
@@ -179,7 +179,9 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
         )
 
 
-class _TableOfContentsAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _TableOfContentsAttrs[T: AttrText, N: Literal[None]](
+    _GlobalAttrs[T, N], total=False
+):
     label: T | N
     max_level: int | N
 

@@ -201,7 +201,7 @@ class FieldMeta:
         return self.parse(value)
 
 
-class _FieldAttrs[T: AttrText, N: None](Attrs, total=False):
+class _FieldAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Shared attributes between custom form fields."""
 
     label: T | N
@@ -217,7 +217,9 @@ class FieldAttrs(FieldAttrsOf[str], total=False):
     """Shared attributes between custom form fields."""
 
 
-class _InputFieldAttrs[T: AttrText, N: None](_FieldAttrs[T, N], _InputAttrs[T, N]):
+class _InputFieldAttrs[T: AttrText, N: Literal[None]](
+    _FieldAttrs[T, N], _InputAttrs[T, N]
+):
     """Attributes of the component ``InputField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
@@ -238,7 +240,9 @@ class InputFieldAttrs(InputFieldAttrsOf[str]):
     """
 
 
-class _SelectFieldAttrs[T: AttrText, N: None](_FieldAttrs[T, N], _SelectAttrs[T, N]):
+class _SelectFieldAttrs[T: AttrText, N: Literal[None]](
+    _FieldAttrs[T, N], _SelectAttrs[T, N]
+):
     """Attributes of the component ``SelectField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`SelectAttrs`.
@@ -259,7 +263,7 @@ class SelectFieldAttrs(SelectFieldAttrsOf[str]):
     """
 
 
-class _TextAreaFieldAttrs[T: AttrText, N: None](
+class _TextAreaFieldAttrs[T: AttrText, N: Literal[None]](
     _FieldAttrs[T, N], _TextAreaAttrs[T, N]
 ):
     """Attributes of the component ``TextAreaField``.
@@ -489,7 +493,9 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
         return div(*elements, *error)
 
 
-class _ChoiceFieldAttrs[T: AttrText, N: None](_FieldAttrs[T, N], _InputAttrs[T, N]):
+class _ChoiceFieldAttrs[T: AttrText, N: Literal[None]](
+    _FieldAttrs[T, N], _InputAttrs[T, N]
+):
     """Attributes of the component ``InputField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.

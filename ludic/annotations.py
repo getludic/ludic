@@ -8,6 +8,7 @@ from typing import (
     Annotated,
     Any,
     Final,
+    Literal,
     NamedTuple,
     NotRequired,
     ReadOnly,
@@ -55,7 +56,7 @@ def _is_never(annotation: Any) -> bool:
 
     The attributes of a component have ``Never`` there. Only elements have ``None``.
     """
-    return getattr(annotation, "__bound__", None) is NoneType
+    return getattr(annotation, "__bound__", None) == Literal[None]
 
 
 def read_field(annotation: Any) -> Field:

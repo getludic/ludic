@@ -14,11 +14,12 @@ passes the texts on to an element.
 
 The fields are in ``_GlobalAttrs[T, N]``, which is not for applications. ``N`` is
 ``None`` in the ``__init__`` of elements, where ``None`` leaves an attribute out, and
-``Never`` everywhere else, so nobody has to expect ``None`` in ``self.attrs``.
+``Never`` everywhere else, so nobody has to expect ``None`` in ``self.attrs``. Its bound
+is ``Literal[None]``, because ``None`` is the same as no bound when ``Parser`` reads it.
 """
 
 _X = TypeVar("_X")
-_N = TypeVar("_N", bound=None)
+_N = TypeVar("_N", bound=Literal[None])
 _OrNone: TypeAlias = _X | _N
 """``X | N`` for a TypedDict. Only the alias keeps mypy fast.
 
@@ -62,7 +63,7 @@ class NoAttrs(TypedDict):
     """Placeholder for element with no attributes."""
 
 
-class _HtmlAttrs[T: AttrText, N: None](Attrs, total=False):
+class _HtmlAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Common attributes for HTML elements."""
 
     id: T | N
@@ -182,7 +183,7 @@ class HtmlAttrs(HtmlAttrsOf[str], total=False):
     """Common attributes for HTML elements."""
 
 
-class _HtmxAttrs[T: AttrText, N: None](Attrs, total=False):
+class _HtmxAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """HTMX attributes for HTML elements.
 
     See: https://htmx.org/
@@ -284,7 +285,7 @@ class HtmxAttrs(HtmxAttrsOf[str], total=False):
     """
 
 
-class _WindowEventAttrs[T: AttrText, N: None](Attrs, total=False):
+class _WindowEventAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Event Attributes for HTML elements."""
 
     on_afterprint: Annotated[T | N, Alias("onafterprint")]
@@ -313,7 +314,7 @@ class WindowEventAttrs(WindowEventAttrsOf[str], total=False):
     """Event Attributes for HTML elements."""
 
 
-class _FormEventAttrs[T: AttrText, N: None](Attrs, total=False):
+class _FormEventAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Event Attributes for HTML Form elements."""
 
     on_blur: Annotated[T | N, Alias("onblur")]
@@ -336,7 +337,7 @@ class FormEventAttrs(FormEventAttrsOf[str], total=False):
     """Event Attributes for HTML Form elements."""
 
 
-class _KeyboardEventAttrs[T: AttrText, N: None](Attrs, total=False):
+class _KeyboardEventAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Event Attributes for Keyboard events."""
 
     on_keydown: Annotated[T | N, Alias("onkeydown")]
@@ -352,7 +353,7 @@ class KeyboardEventAttrs(KeyboardEventAttrsOf[str], total=False):
     """Event Attributes for Keyboard events."""
 
 
-class _MouseEventAttrs[T: AttrText, N: None](Attrs, total=False):
+class _MouseEventAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Event Attributes for Mouse events."""
 
     on_click: Annotated[T | N, Alias("onclick")]
@@ -373,7 +374,7 @@ class MouseEventAttrs(MouseEventAttrsOf[str], total=False):
     """Event Attributes for Mouse events."""
 
 
-class _DragEventAttrs[T: AttrText, N: None](Attrs, total=False):
+class _DragEventAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Event Attributes for Drag events."""
 
     on_drag: Annotated[T | N, Alias("ondrag")]
@@ -393,7 +394,7 @@ class DragEventAttrs(DragEventAttrsOf[str], total=False):
     """Event Attributes for Drag events."""
 
 
-class _ClipboardEventAttrs[T: AttrText, N: None](Attrs, total=False):
+class _ClipboardEventAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     """Event Attributes for Clipboard events."""
 
     on_copy: Annotated[T | N, Alias("oncopy")]
@@ -409,7 +410,7 @@ class ClipboardEventAttrs(ClipboardEventAttrsOf[str], total=False):
     """Event Attributes for Clipboard events."""
 
 
-class _EventAttrs[T: AttrText, N: None](
+class _EventAttrs[T: AttrText, N: Literal[None]](
     _WindowEventAttrs[T, N],
     _FormEventAttrs[T, N],
     _KeyboardEventAttrs[T, N],
@@ -429,7 +430,7 @@ class EventAttrs(EventAttrsOf[str], total=False):
     """Event Attributes for HTML elements."""
 
 
-class _HtmlAndEventAttrs[T: AttrText, N: None](
+class _HtmlAndEventAttrs[T: AttrText, N: Literal[None]](
     _HtmlAttrs[T, N], _EventAttrs[T, N], total=False
 ):
     """Common HTML and event attributes."""
@@ -443,7 +444,7 @@ class HtmlAndEventAttrs(HtmlAndEventAttrsOf[str], total=False):
     """Common HTML and event attributes."""
 
 
-class _GlobalAttrs[T: AttrText, N: None](
+class _GlobalAttrs[T: AttrText, N: Literal[None]](
     _HtmxAttrs[T, N], _HtmlAndEventAttrs[T, N], total=False
 ):
     """Global attributes for HTML elements."""
@@ -457,7 +458,7 @@ class GlobalAttrs(GlobalAttrsOf[str], total=False):
     """Global attributes for HTML elements."""
 
 
-class _HtmlTagAttrs[T: AttrText, N: None](_HtmlAttrs[T, N], total=False):
+class _HtmlTagAttrs[T: AttrText, N: Literal[None]](_HtmlAttrs[T, N], total=False):
     xmlns: T | N
 
 
@@ -469,7 +470,7 @@ class HtmlTagAttrs(HtmlTagAttrsOf[str], total=False):
     pass
 
 
-class _MetaAttrs[T: AttrText, N: None](_HtmlAttrs[T, N], total=False):
+class _MetaAttrs[T: AttrText, N: Literal[None]](_HtmlAttrs[T, N], total=False):
     charset: T | N
     content: T | N
     http_equiv: Annotated[T | N, Alias("http-equiv")]
@@ -486,7 +487,7 @@ class MetaAttrs(MetaAttrsOf[str], total=False):
     pass
 
 
-class _StyleAttrs[T: AttrText, N: None](_HtmlAndEventAttrs[T, N], total=False):
+class _StyleAttrs[T: AttrText, N: Literal[None]](_HtmlAndEventAttrs[T, N], total=False):
     blocking: T | N
     media: T | N
     nonce: T | N
@@ -501,7 +502,7 @@ class StyleAttrs(StyleAttrsOf[str], total=False):
     pass
 
 
-class _ScriptAttrs[T: AttrText, N: None](_HtmlAttrs[T, N], total=False):
+class _ScriptAttrs[T: AttrText, N: Literal[None]](_HtmlAttrs[T, N], total=False):
     async_: bool | N
     blocking: T | N
     crossorigin: Literal["anonymous", "use-credentials"] | N
@@ -534,7 +535,7 @@ class ScriptAttrs(ScriptAttrsOf[str], total=False):
     pass
 
 
-class _HeadLinkAttrs[T: AttrText, N: None](_HtmlAttrs[T, N], total=False):
+class _HeadLinkAttrs[T: AttrText, N: Literal[None]](_HtmlAttrs[T, N], total=False):
     as_: Annotated[T | N, Alias("as")]
     blocking: T | N
     crossorigin: Literal["anonymous", "use-credentials", True] | N
@@ -571,7 +572,7 @@ class HeadLinkAttrs(HeadLinkAttrsOf[str], total=False):
     pass
 
 
-class _InputAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _InputAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     accept: T | N
     alt: T | N
     autocomplete: T | N  # "on", "off" or space-separated autofill tokens
@@ -647,7 +648,7 @@ class InputAttrs(InputAttrsOf[str], total=False):
     pass
 
 
-class _OutputAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _OutputAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     for_: Annotated[T | N, "for"]
     form: T | N
     name: T | N
@@ -661,7 +662,7 @@ class OutputAttrs(OutputAttrsOf[str], total=False):
     pass
 
 
-class _OptionAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _OptionAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     disabled: bool | N
     label: T | N
     selected: bool | N
@@ -676,7 +677,7 @@ class OptionAttrs(OptionAttrsOf[str], total=False):
     pass
 
 
-class _OptgroupAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _OptgroupAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     disabled: bool | N
     label: T | N
 
@@ -689,7 +690,7 @@ class OptgroupAttrs(OptgroupAttrsOf[str], total=False):
     pass
 
 
-class _SelectAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _SelectAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     autocomplete: T | N
     autofocus: bool | N
     disabled: bool | N
@@ -708,7 +709,7 @@ class SelectAttrs(SelectAttrsOf[str], total=False):
     pass
 
 
-class _TextAreaAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _TextAreaAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     autocomplete: T | N
     autofocus: bool | N
     cols: int | N
@@ -733,7 +734,7 @@ class TextAreaAttrs(TextAreaAttrsOf[str], total=False):
     pass
 
 
-class _FieldsetAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _FieldsetAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     disabled: bool | N
     form: T | N
     name: T | N
@@ -747,7 +748,7 @@ class FieldsetAttrs(FieldsetAttrsOf[str], total=False):
     pass
 
 
-class _BlockquoteAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _BlockquoteAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     cite: T | N
 
 
@@ -759,7 +760,7 @@ class BlockquoteAttrs(BlockquoteAttrsOf[str], total=False):
     pass
 
 
-class _FormAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _FormAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     accept_charset: T | N
     action: T | N
     autocomplete: Literal["on", "off"] | N
@@ -784,7 +785,7 @@ class FormAttrs(FormAttrsOf[str], total=False):
     pass
 
 
-class _HyperlinkAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _HyperlinkAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     download: T | N
     href: T | N
     hreflang: T | N
@@ -816,7 +817,7 @@ class HyperlinkAttrs(HyperlinkAttrsOf[str], total=False):
     pass
 
 
-class _ButtonAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _ButtonAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     autofocus: bool | N
     command: (
         Literal[
@@ -858,7 +859,7 @@ class ButtonAttrs(ButtonAttrsOf[str], total=False):
     pass
 
 
-class _LabelAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _LabelAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     for_: Annotated[T | N, "for"]
     form: T | N
 
@@ -871,7 +872,7 @@ class LabelAttrs(LabelAttrsOf[str], total=False):
     pass
 
 
-class _TdAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _TdAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     colspan: int | N
     headers: T | N
     rowspan: int | N
@@ -885,7 +886,7 @@ class TdAttrs(TdAttrsOf[str], total=False):
     pass
 
 
-class _ThAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _ThAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     abbr: T | N
     colspan: int | N
     headers: T | N
@@ -901,7 +902,7 @@ class ThAttrs(ThAttrsOf[str], total=False):
     pass
 
 
-class _LiAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _LiAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     value: int | N
 
 
@@ -913,7 +914,7 @@ class LiAttrs(LiAttrsOf[str], total=False):
     pass
 
 
-class _ImgAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _ImgAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     alt: T | N
     crossorigin: Literal["anonymous", "use-credentials"] | N
     decoding: Literal["sync", "async", "auto"] | N
@@ -950,7 +951,7 @@ class ImgAttrs(ImgAttrsOf[str], total=False):
     pass
 
 
-class _SvgAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _SvgAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     version: T | N
     xmlns: T | N
     height: float | T | N  # a number, or a length such as "2em" or "100%"
@@ -979,7 +980,7 @@ class SvgAttrs(SvgAttrsOf[str], total=False):
     pass
 
 
-class _CircleAttrs[T: AttrText, N: None](_SvgAttrs[T, N], total=False):
+class _CircleAttrs[T: AttrText, N: Literal[None]](_SvgAttrs[T, N], total=False):
     cx: T | N
     cy: T | N
     r: T | N
@@ -993,7 +994,7 @@ class CircleAttrs(CircleAttrsOf[str], total=False):
     pass
 
 
-class _LineAttrs[T: AttrText, N: None](_SvgAttrs[T, N], total=False):
+class _LineAttrs[T: AttrText, N: Literal[None]](_SvgAttrs[T, N], total=False):
     x1: T | N
     x2: T | N
     y1: T | N
@@ -1008,7 +1009,7 @@ class LineAttrs(LineAttrsOf[str], total=False):
     pass
 
 
-class _PathAttrs[T: AttrText, N: None](_SvgAttrs[T, N], total=False):
+class _PathAttrs[T: AttrText, N: Literal[None]](_SvgAttrs[T, N], total=False):
     d: T | N
 
 
@@ -1020,7 +1021,7 @@ class PathAttrs(PathAttrsOf[str], total=False):
     pass
 
 
-class _PolylineAttrs[T: AttrText, N: None](_SvgAttrs[T, N], total=False):
+class _PolylineAttrs[T: AttrText, N: Literal[None]](_SvgAttrs[T, N], total=False):
     points: T | N
 
 
@@ -1032,7 +1033,7 @@ class PolylineAttrs(PolylineAttrsOf[str], total=False):
     pass
 
 
-class _IframeAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _IframeAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     allow: T | N
     allowfullscreen: bool | N
     allowpaymentrequest: bool | N
@@ -1072,7 +1073,7 @@ class IframeAttrs(IframeAttrsOf[str], total=False):
     pass
 
 
-class _ColAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _ColAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     span: int | N
 
 
@@ -1084,7 +1085,7 @@ class ColAttrs(ColAttrsOf[str], total=False):
     pass
 
 
-class _DelAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _DelAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     cite: T | N
     datetime: T | N
 
@@ -1097,7 +1098,7 @@ class DelAttrs(DelAttrsOf[str], total=False):
     pass
 
 
-class _InsAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _InsAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     cite: T | N
     datetime: T | N
 
@@ -1110,7 +1111,7 @@ class InsAttrs(InsAttrsOf[str], total=False):
     pass
 
 
-class _AreaAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _AreaAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     alt: T | N
     coords: T | N
     download: T | N
@@ -1145,7 +1146,7 @@ class AreaAttrs(AreaAttrsOf[str], total=False):
     pass
 
 
-class _SlotAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _SlotAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     name: T | N
 
 
@@ -1157,7 +1158,7 @@ class SlotAttrs(SlotAttrsOf[str], total=False):
     pass
 
 
-class _SourceAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _SourceAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     height: int | N
     media: T | N
     sizes: T | N
@@ -1175,7 +1176,7 @@ class SourceAttrs(SourceAttrsOf[str], total=False):
     pass
 
 
-class _AudioAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _AudioAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     autoplay: bool | N
     controls: bool | N
     controlslist: T | N
@@ -1195,7 +1196,7 @@ class AudioAttrs(AudioAttrsOf[str], total=False):
     pass
 
 
-class _BaseAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _BaseAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     href: T | N
     target: T | N
 
@@ -1208,7 +1209,7 @@ class BaseAttrs(BaseAttrsOf[str], total=False):
     pass
 
 
-class _CanvasAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _CanvasAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     width: int | N
     height: int | N
 
@@ -1221,7 +1222,7 @@ class CanvasAttrs(CanvasAttrsOf[str], total=False):
     pass
 
 
-class _DataAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _DataAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     value: T | N
 
 
@@ -1233,7 +1234,7 @@ class DataAttrs(DataAttrsOf[str], total=False):
     pass
 
 
-class _DetailsAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _DetailsAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     name: T | N
     open: bool | N
 
@@ -1246,7 +1247,7 @@ class DetailsAttrs(DetailsAttrsOf[str], total=False):
     pass
 
 
-class _DialogAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _DialogAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     closedby: Literal["any", "closerequest", "none"] | N
     open: bool | N
 
@@ -1259,7 +1260,7 @@ class DialogAttrs(DialogAttrsOf[str], total=False):
     pass
 
 
-class _EmbedAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _EmbedAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     height: int | N
     src: T | N
     type: T | N
@@ -1274,7 +1275,7 @@ class EmbedAttrs(EmbedAttrsOf[str], total=False):
     pass
 
 
-class _MapAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _MapAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     name: T | N
 
 
@@ -1286,7 +1287,7 @@ class MapAttrs(MapAttrsOf[str], total=False):
     pass
 
 
-class _MeterAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _MeterAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     form: T | N
     high: float | N
     low: float | N
@@ -1304,7 +1305,7 @@ class MeterAttrs(MeterAttrsOf[str], total=False):
     pass
 
 
-class _ObjectAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _ObjectAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     data: T | N
     form: T | N
     height: int | N
@@ -1323,7 +1324,7 @@ class ObjectAttrs(ObjectAttrsOf[str], total=False):
     pass
 
 
-class _OlAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _OlAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     reversed: bool | N
     start: int | N
     type: Literal["1", "a", "A", "i", "I"] | N
@@ -1337,7 +1338,7 @@ class OlAttrs(OlAttrsOf[str], total=False):
     pass
 
 
-class _ParamAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _ParamAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     name: T | N
     value: T | N
 
@@ -1350,7 +1351,7 @@ class ParamAttrs(ParamAttrsOf[str], total=False):
     pass
 
 
-class _ProgressAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _ProgressAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     max: float | N
     value: float | N
 
@@ -1363,7 +1364,7 @@ class ProgressAttrs(ProgressAttrsOf[str], total=False):
     pass
 
 
-class _QAttrs[T: AttrText, N: None](_HtmlAttrs[T, N], total=False):
+class _QAttrs[T: AttrText, N: Literal[None]](_HtmlAttrs[T, N], total=False):
     cite: T | N
 
 
@@ -1375,7 +1376,7 @@ class QAttrs(QAttrsOf[str], total=False):
     pass
 
 
-class _TimeAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _TimeAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     datetime: T | N
 
 
@@ -1387,7 +1388,7 @@ class TimeAttrs(TimeAttrsOf[str], total=False):
     pass
 
 
-class _TrackAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _TrackAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     default: bool | N
     kind: Literal["subtitles", "captions", "descriptions", "chapters", "metadata"] | N
     label: T | N
@@ -1403,7 +1404,7 @@ class TrackAttrs(TrackAttrsOf[str], total=False):
     pass
 
 
-class _VideoAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _VideoAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     autoplay: bool | N
     controls: bool | N
     controlslist: T | N

@@ -1,4 +1,4 @@
-from typing import Never, Unpack, override
+from typing import Literal, Never, Unpack, override
 
 from ludic.attrs import Attrs, AttrText
 from ludic.base import BaseElement
@@ -7,7 +7,7 @@ from ludic.html import a, blockquote, div, footer, p, style
 from ludic.types import AnyChildren, Nested
 
 
-class _QuoteAttrs[T: AttrText, N: None](Attrs, total=False):
+class _QuoteAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     source_url: T | N
     source_text: T | N
 

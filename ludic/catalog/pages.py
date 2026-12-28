@@ -1,5 +1,5 @@
 import json
-from typing import Any, Never, Unpack, override
+from typing import Any, Literal, Never, Unpack, override
 from urllib.parse import urlencode
 
 from ludic.attrs import (
@@ -61,7 +61,7 @@ _SUN_ICON = Safe(
 )
 
 
-class _HtmlHeadAttrs[T: AttrText, N: None](Attrs, total=False):
+class _HtmlHeadAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     title: T | N
     favicon: T | N
     charset: T | N
@@ -85,7 +85,7 @@ class _StylesAttrs(Attrs, total=False):
     media: str
 
 
-class _HtmlBodyAttrs[N: None](Attrs, total=False):
+class _HtmlBodyAttrs[N: Literal[None]](Attrs, total=False):
     htmx_path: str | N
     htmx_enabled: bool | N
     htmx_version: str | N

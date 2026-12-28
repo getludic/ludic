@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from typing import Never, Unpack, override
+from typing import Literal, Never, Unpack, override
 
 from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Component
@@ -39,7 +39,7 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
         return dd(*self.children, **self.attrs)
 
 
-class _PairsAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _PairsAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     """Attributes of the component ``Pairs``."""
 
     items: Iterable[tuple[str, PrimitiveChildren]] | N

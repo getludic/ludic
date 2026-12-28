@@ -1,4 +1,4 @@
-from typing import Never, Unpack, override
+from typing import Literal, Never, Unpack, override
 
 from ludic.attrs import AttrText, _GlobalAttrs
 from ludic.components import Component
@@ -6,7 +6,7 @@ from ludic.html import a, div, style
 from ludic.types import AnyChildren, Nested
 
 
-class _CardAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _CardAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     to: T | N
 
 

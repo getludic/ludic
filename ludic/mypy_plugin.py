@@ -147,8 +147,7 @@ def _without_none(signature: CallableType, call: CallExpr) -> CallableType:
     ``CSSProperties``, it says which key.
     """
     attrs = get_proper_type(signature.arg_types[-1])
-    if not isinstance(attrs, TypedDictType):
-        return signature
+    assert isinstance(attrs, TypedDictType)
     changed: dict[str, Type] = {}
     for name, arg in zip(call.arg_names, call.args, strict=True):
         if name in attrs.items and isinstance(arg, DictExpr):

@@ -23,7 +23,7 @@ from ludic.types import (
 from .utils import add_line_numbers, remove_whitespaces
 
 
-class _LinkAttrs[T: AttrText, N: None](Attrs):
+class _LinkAttrs[T: AttrText, N: Literal[None]](Attrs):
     to: T
     external: NotRequired[bool | N]
     classes: NotRequired[list[str] | N]
@@ -152,7 +152,7 @@ _COPY_CODE = (
 )
 
 
-class _CodeBlockAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+class _CodeBlockAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     language: str | N
     line_numbers: bool | N
     remove_whitespaces: bool | N
