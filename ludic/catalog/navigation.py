@@ -1,6 +1,6 @@
-from typing import NotRequired, Unpack, override
+from typing import Literal, Never, NotRequired, Unpack, override
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.base import BaseElement
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
@@ -13,10 +13,14 @@ from .typography import LinkAttrs
 from .utils import text_to_kebab
 
 
-class NavItemAttrsOf[T: AttrText](GlobalAttrsOf[T]):
+class _NavItemAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N]):
     to: T
-    active: NotRequired[bool]
-    active_subsection: NotRequired[bool]
+    active: NotRequired[bool | N]
+    active_subsection: NotRequired[bool | N]
+
+
+class NavItemAttrsOf[T: AttrText](_NavItemAttrs[T, Never]):
+    pass
 
 
 class NavItemAttrs(NavItemAttrsOf[str]):
@@ -40,7 +44,7 @@ class NavHeader(ComponentStrict[str, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: *tuple[str], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: *tuple[str], **attrs: Unpack[_GlobalAttrs[AttrText, None]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -71,8 +75,8 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
-        **attrs: Unpack[NavItemAttrsOf[AttrText]],
+        *children: Nested[PrimitiveChildren | None],
+        **attrs: Unpack[_NavItemAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -80,7 +84,7 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
     def render(self) -> li:
         # The list can be shared with other elements, so it must not be changed.
         attrs = self.attrs_for(li)
-        attrs["classes"] = self.attrs.get("classes", []).copy()
+        attrs["classes"] = list(self.attrs.get("classes") or [])
 
         if self.attrs.get("active_subsection", False):
             attrs["classes"].append("active-subsection")
@@ -107,13 +111,14 @@ class NavSection(ComponentStrict[NavHeader, *tuple[NavItem, ...], GlobalAttrs]):
     def __init__(
         self,
         *children: *tuple[NavHeader, *tuple[NavItem, ...]],
-        **attrs: Unpack[GlobalAttrsOf[AttrText]],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> li:
-        self.attrs.setdefault("classes", ["stack", "tiny"])
+        if self.attrs.get("classes") is None:
+            self.attrs["classes"] = ["stack", "tiny"]
         return li(
             self.children[0],
             ul(*self.children[1:], classes=["stack", "tiny"]),
@@ -161,8 +166,8 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[NavItem | NavSection],
-        **attrs: Unpack[GlobalAttrsOf[AttrText]],
+        *children: Nested[NavItem | NavSection | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -174,9 +179,15 @@ class Navigation(Component[NavItem | NavSection, GlobalAttrs]):
         )
 
 
-class TableOfContentsAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
-    label: T
-    max_level: int
+class _TableOfContentsAttrs[T: AttrText, N: Literal[None]](
+    _GlobalAttrs[T, N], total=False
+):
+    label: T | N
+    max_level: int | N
+
+
+class TableOfContentsAttrsOf[T: AttrText](_TableOfContentsAttrs[T, Never], total=False):
+    pass
 
 
 class TableOfContentsAttrs(TableOfContentsAttrsOf[str], total=False):
@@ -238,14 +249,16 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
-        **attrs: Unpack[TableOfContentsAttrsOf[AttrText]],
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_TableOfContentsAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> nav:
-        max_level = self.attrs.get("max_level", 2)
+        max_level = self.attrs.get("max_level")
+        if max_level is None:
+            max_level = 2
         items = []
         for child in self.children:
             level = self._heading_level(child)
@@ -257,7 +270,8 @@ class TableOfContents(Component[AnyChildren, TableOfContentsAttrs]):
                 )
 
         label = self.attrs.get("label")
-        self.attrs.setdefault("aria_label", label or "Table of contents")
+        if self.attrs.get("aria_label") is None:
+            self.attrs["aria_label"] = label or "Table of contents"
         return nav(
             *([p(label, classes=["toc-title"])] if label else []),
             ul(*items),
@@ -332,7 +346,9 @@ class NavBar(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 

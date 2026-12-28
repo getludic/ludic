@@ -1,4 +1,4 @@
-from typing import Unpack, override
+from typing import Literal, Never, Unpack, override
 
 from ludic.attrs import Attrs, AttrText
 from ludic.base import BaseElement
@@ -7,9 +7,13 @@ from ludic.html import a, blockquote, div, footer, p, style
 from ludic.types import AnyChildren, Nested
 
 
-class QuoteAttrsOf[T: AttrText](Attrs, total=False):
-    source_url: T
-    source_text: T
+class _QuoteAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
+    source_url: T | N
+    source_text: T | N
+
+
+class QuoteAttrsOf[T: AttrText](_QuoteAttrs[T, Never], total=False):
+    pass
 
 
 class QuoteAttrs(QuoteAttrsOf[str], total=False):
@@ -49,7 +53,9 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[QuoteAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_QuoteAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -65,13 +71,15 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
                     if text:
                         # Keep the type of the text, e.g. Safe stays Safe.
                         paragraphs[-1].append(type(child)(text))
-            else:
+            elif child is not None:
                 paragraphs[-1].append(child)
 
         children: list[BaseElement] = [
             blockquote(*(p(*paragraph) for paragraph in paragraphs if paragraph))
         ]
         if source_url := self.attrs.get("source_url"):
-            source_text = self.attrs.get("source_text", "Source: ")
+            source_text = self.attrs.get("source_text")
+            if source_text is None:
+                source_text = "Source: "
             children.append(footer(source_text, a(source_url, href=source_url)))
         return div(*children)

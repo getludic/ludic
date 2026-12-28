@@ -231,7 +231,6 @@ class _Writer:
     def add_attrs(self, tag: _Tag) -> None:
         """Add the attributes one by one, which is right if no two are related."""
         starts = set()
-        can_be_empty = bool(tag.attrs)
         if "dataset" in tag.attrs or "attrs" in tag.attrs:
             raise ValueError("The attributes are not known")
         for key, value in tag.attrs.items():
@@ -244,9 +243,7 @@ class _Writer:
             starts.add(start)
             if not isinstance(value, _Slot):
                 self.add_html(text := format(value))
-                if text:
-                    can_be_empty = False
-                elif is_related:
+                if not text and is_related:
                     raise ValueError("The attributes are related")
                 continue
             name = value.name
@@ -259,13 +256,10 @@ class _Writer:
                     f"format_{name}({name})[{len(start)}:-1]",
                 )
                 self.add_html('"')
-                can_be_empty = False
             else:
                 self.tests.append(f"type({name}) in simple")
                 call = ast.Call(ast.Name(f"format_{name}"), [ast.Name(name)])
                 self.nodes.append(ast.FormattedValue(call, -1))
-        if can_be_empty:  # They leave a space in the tag, see ``_write_base_element``
-            raise ValueError("All attributes can be empty")
 
 
 _FILL: Final = """

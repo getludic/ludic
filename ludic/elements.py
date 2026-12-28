@@ -63,7 +63,7 @@ class Blank(Element[TChildren, NoAttrs]):
     when rendering a component.
     """
 
-    def __init__(self, *children: Nested[TChildren]) -> None:
+    def __init__(self, *children: Nested[TChildren | None]) -> None:
         self._init_element(children, {})
 
     def to_html(self) -> str:

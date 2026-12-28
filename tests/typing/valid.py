@@ -498,6 +498,50 @@ class Box(Component[AnyChildren, GlobalAttrsOf[AttrText]]):
         return div(*self.children, **self.attrs)
 
 
+# None leaves an attribute out
+is_active = bool(number)
+home = a("Home", href="/", aria_current="page" if is_active else None)
+unset = input(
+    name="x",
+    id=None,
+    style=None,
+    classes=None,
+    disabled=is_active or None,
+    hx_get=None,
+    aria_invalid="true" if is_active else None,
+)
+with_error = div(
+    "x",
+    p("Wrong") if is_active else None,
+    [b(name) if name else None for name in ("a", "")],
+)
+with_none = [
+    Blank("x", None),
+    Stack(None, "x"),
+    title("x", None),
+    Form(input(name="x"), p("Wrong") if is_active else None),
+]
+styled = div(style={"color": "red"} if is_active else None, dataset=None)
+unset_in_catalog = [
+    Link("x", to="/", external=None, aria_current=None),
+    InputField(name="x", label=None, error=None, value=None),
+    Table(TableHead("x"), head_attrs=None, id=None),
+    Block("x", id=None),
+    Body(htmx_version=None),
+]
+
+
+class Reader(Component[AnyChildren, InputFieldAttrs]):
+    """The attributes of components have no None."""
+
+    @override
+    def render(self) -> div:
+        assert_type(self.attrs["id"], str)
+        assert_type(self.attrs["inert"], bool)
+        assert_type(self.attrs.get("name"), str | None)
+        return div(InputField(**self.attrs))
+
+
 box_with_tstring = Box("x", id=t"box-{number}")
 
 

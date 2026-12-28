@@ -1,7 +1,7 @@
 from collections.abc import Iterable
-from typing import Unpack, override
+from typing import Literal, Never, Unpack, override
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Component
 from ludic.html import dd, dl, dt
 from ludic.types import Nested, PrimitiveChildren
@@ -14,8 +14,8 @@ class Key(Component[PrimitiveChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
-        **attrs: Unpack[GlobalAttrsOf[AttrText]],
+        *children: Nested[PrimitiveChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -29,8 +29,8 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren],
-        **attrs: Unpack[GlobalAttrsOf[AttrText]],
+        *children: Nested[PrimitiveChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -39,10 +39,14 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
         return dd(*self.children, **self.attrs)
 
 
-class PairsAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
+class _PairsAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     """Attributes of the component ``Pairs``."""
 
-    items: Iterable[tuple[str, PrimitiveChildren]]
+    items: Iterable[tuple[str, PrimitiveChildren]] | N
+
+
+class PairsAttrsOf[T: AttrText](_PairsAttrs[T, Never], total=False):
+    """Attributes of the component ``Pairs``."""
 
 
 class PairsAttrs(PairsAttrsOf[str], total=False):
@@ -75,7 +79,9 @@ class Pairs(Component[Key | Value, PairsAttrs]):
     """
 
     def __init__(
-        self, *children: Nested[Key | Value], **attrs: Unpack[PairsAttrsOf[AttrText]]
+        self,
+        *children: Nested[Key | Value | None],
+        **attrs: Unpack[_PairsAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -83,7 +89,7 @@ class Pairs(Component[Key | Value, PairsAttrs]):
     def render(self) -> dl:
         from_items: list[Key | Value] = []
 
-        for key, value in self.attrs.get("items", ()):
+        for key, value in self.attrs.get("items") or ():
             from_items.append(Key(attr_to_camel(key)))
             from_items.append(Value(value))
 

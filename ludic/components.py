@@ -3,7 +3,7 @@ from collections.abc import MutableMapping, Sequence
 from copy import copy
 from typing import Any, ClassVar, Final, Unpack, override
 
-from .attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from .attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from .base import (
     _INHERITED,
     WRITERS,
@@ -87,8 +87,10 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         """Render the component as an instance of :class:`BaseElement`."""
 
 
-def _get_list(classes: str | Sequence[str]) -> Sequence[str]:
+def _get_list(classes: str | Sequence[str] | None) -> Sequence[str]:
     """Get the classes, which can also be written as one string."""
+    if classes is None:
+        return ()
     return (classes,) if isinstance(classes, str) else classes
 
 
@@ -117,7 +119,7 @@ def _write_with_classes(
     elsewhere, so neither of them is changed.
     """
     attrs = {**element.attrs}
-    attrs["classes"] = [*_get_list(attrs.get("classes", ())), *classes]
+    attrs["classes"] = [*_get_list(attrs.get("classes")), *classes]
 
     cls = type(element)
     if (
@@ -232,7 +234,9 @@ class Block(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a div."""
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -245,7 +249,9 @@ class Inline(Component[AnyChildren, GlobalAttrs]):
     """Component rendering as a span."""
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 

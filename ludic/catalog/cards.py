@@ -1,13 +1,17 @@
-from typing import Unpack, override
+from typing import Literal, Never, Unpack, override
 
-from ludic.attrs import AttrText, GlobalAttrsOf
+from ludic.attrs import AttrText, _GlobalAttrs
 from ludic.components import Component
 from ludic.html import a, div, style
 from ludic.types import AnyChildren, Nested
 
 
-class CardAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
-    to: T
+class _CardAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
+    to: T | N
+
+
+class CardAttrsOf[T: AttrText](_CardAttrs[T, Never], total=False):
+    pass
 
 
 class CardAttrs(CardAttrsOf[str], total=False):
@@ -66,7 +70,9 @@ class Card(Component[AnyChildren, CardAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[CardAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_CardAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 

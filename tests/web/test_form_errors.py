@@ -17,6 +17,7 @@ from starlette.datastructures import FormData, UploadFile
 from starlette.testclient import TestClient
 
 from ludic.attrs import Attrs
+from ludic.base import BaseElement
 from ludic.catalog.forms import (
     ChoiceField,
     FieldMeta,
@@ -406,8 +407,10 @@ class PersonAttrs(Attrs):
 
 @pytest.fixture
 def checks() -> Iterator[None]:
-    yield
+    was_enabled = BaseElement._init_element.__name__ == "_init_checked"
     check_attributes()
+    yield
+    check_attributes(was_enabled)
 
 
 def test_all_fields(checks: None) -> None:
@@ -830,7 +833,7 @@ def test_application() -> None:
     assert response.text == "<p>Ordered 2</p>"
 
 
-def test_wrong_text_from_a_form_is_no_mistake_in_the_code() -> None:
+def test_wrong_text_from_a_form_is_no_mistake_in_the_code(checks: None) -> None:
     data = FormData({"amount": "1,5"})
     with warnings.catch_warnings():
         warnings.simplefilter("error", InputValueWarning)

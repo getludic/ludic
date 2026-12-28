@@ -85,6 +85,10 @@ type Nested[T] = T | Sequence[T] | Iterator[T]
 
 The element replaces a list with its items when it is created. This is not ``Iterable``,
 because every element is iterable, so ``title(b())`` would be accepted too.
+
+Elements take ``Nested[AnyChildren | None]``, where ``None`` leaves a child out. It
+stays in ``self.children``, so that the others keep their positions. That is why a
+component of an application does not take ``None``, unless its ``__init__`` says so.
 """
 
 TChildren = TypeVar("TChildren", bound=AnyChildren, covariant=True)

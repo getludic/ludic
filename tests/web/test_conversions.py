@@ -8,7 +8,8 @@ from uuid import UUID
 import pytest
 from starlette.datastructures import FormData
 
-from ludic.attrs import Attrs
+from ludic.annotations import get_fields
+from ludic.attrs import Attrs, GlobalAttrs, InputAttrs
 from ludic.catalog.forms import FieldMeta, create_fields
 from ludic.catalog.tables import ColumnMeta
 from ludic.web.parsers import ListParser, Parser, ValidationError
@@ -288,3 +289,20 @@ def test_generated_form_sends_the_same_values() -> None:
         if "value" in field.attrs
     }
     assert Parser[PlanAttrs](FormData(form)).validate() == plan
+
+
+def test_attributes_of_ludic() -> None:
+    """The type variable for ``None`` is not a part of the types."""
+
+    class Spec(GlobalAttrs, total=False):
+        name: str
+
+    for name, field in get_fields(InputAttrs).items():
+        assert "N" not in str(field.type).split(" | "), name
+        assert not field.is_optional, name
+
+    data = FormData({"tabindex": "3", "inert": "on", "name": "x"})
+    assert Parser[Spec](data).validate() == {"tabindex": 3, "inert": True, "name": "x"}
+    for name in ("tabindex", "hidden"):
+        with pytest.raises(ValidationError):
+            Parser[Spec](FormData({name: "wrong"})).validate()

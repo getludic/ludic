@@ -1,6 +1,6 @@
-from typing import NotRequired, Unpack, override
+from typing import Literal, Never, NotRequired, Unpack, override
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Component
 from ludic.html import div, style
 from ludic.types import AnyChildren, Nested, URLType
@@ -72,7 +72,9 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -84,9 +86,13 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
         )
 
 
-class LazyLoaderAttrsOf[T: AttrText](GlobalAttrsOf[T]):
+class _LazyLoaderAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N]):
     load_url: URLType
-    placeholder: NotRequired[AnyChildren]
+    placeholder: NotRequired[AnyChildren | N]
+
+
+class LazyLoaderAttrsOf[T: AttrText](_LazyLoaderAttrs[T, Never]):
+    pass
 
 
 class LazyLoaderAttrs(LazyLoaderAttrsOf[str]):
@@ -105,14 +111,20 @@ class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
 
     def __init__(
         self,
-        *children: Nested[AnyChildren],
-        **attrs: Unpack[LazyLoaderAttrsOf[AttrText]],
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_LazyLoaderAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
-        self.attrs.setdefault("hx_trigger", "load")
-        self.attrs.setdefault("hx_get", self.attrs["load_url"])
-        self.attrs.setdefault("hx_swap", "outerHTML")
-        return div(self.attrs.get("placeholder", Loading()), **self.attrs_for(div))
+        if self.attrs.get("hx_trigger") is None:
+            self.attrs["hx_trigger"] = "load"
+        if self.attrs.get("hx_get") is None:
+            self.attrs["hx_get"] = self.attrs["load_url"]
+        if self.attrs.get("hx_swap") is None:
+            self.attrs["hx_swap"] = "outerHTML"
+        placeholder = self.attrs.get("placeholder")
+        return div(
+            Loading() if placeholder is None else placeholder, **self.attrs_for(div)
+        )
