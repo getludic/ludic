@@ -467,3 +467,12 @@ def test_on_in_pytest(tmp_path: Path, filters: list[str], result: str) -> None:
     )
     assert result in process.stdout
     assert ("Did you mean 'class_'?" in process.stdout) is ("passed in" not in result)
+
+
+def test_docstring_names_all_warnings() -> None:
+    from ludic import child_checks  # noqa: F401
+    from ludic.web import handler_checks  # noqa: F401
+
+    for cls in LudicWarning.__subclasses__():
+        if cls.__module__.startswith("ludic."):
+            assert f"``{cls.__name__}``" in str(check_attributes.__doc__)
