@@ -65,6 +65,8 @@ def function_wrapper[**P](
             return LudicResponse(raw_response, status_code=status_code)
         return raw_response
 
+    # ``__wrapped__`` can also come from a decorator of the user.
+    wrapped_endpoint.__dict__["ludic_handler"] = handler
     return wrapped_endpoint
 
 
@@ -107,9 +109,10 @@ class LudicRoute(APIRoute):
         name = get_name(endpoint) if name is None else name
         wrapped_route = endpoint
 
-        if inspect.isfunction(endpoint) or inspect.ismethod(endpoint):
+        is_method = inspect.ismethod(endpoint)  # It cannot have attributes
+        if inspect.isfunction(endpoint) or is_method:
             wrapped_route = function_wrapper(endpoint, status_code=status_code or 200)
-        if getattr(endpoint, "route", None) is None:
+        if getattr(endpoint, "route", None) is None and not is_method:
             endpoint.route = self  # type: ignore
 
         super().__init__(
