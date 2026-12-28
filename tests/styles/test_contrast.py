@@ -31,6 +31,7 @@ from ludic.catalog.forms import (
 from ludic.catalog.headers import H1, H2, H3, H4
 from ludic.catalog.items import Pairs
 from ludic.catalog.layouts import Box
+from ludic.catalog.lists import Item
 from ludic.catalog.loaders import Loading
 from ludic.catalog.messages import (
     Message,
@@ -54,17 +55,36 @@ from ludic.catalog.tables import Table, TableHead, TableRow
 from ludic.catalog.tabs import Tab, Tabs
 from ludic.catalog.typography import Code, CodeBlock, Link, Paragraph
 from ludic.components import COMPONENT_REGISTRY
-from ludic.html import b, h3
+from ludic.html import (
+    a,
+    b,
+    caption,
+    dd,
+    div,
+    dl,
+    dt,
+    figcaption,
+    figure,
+    footer,
+    h3,
+    header,
+    label,
+    li,
+    nav,
+    table,
+    ul,
+)
 from ludic.styles.collect import format_styles, from_components
 from ludic.styles.themes import DarkTheme, LightTheme, Theme
 from ludic.styles.types import Color
 from ludic.types import AnyChildren
 
-from .cascade import STATES, Page, parse_css, parse_html
+from .cascade import STATES, Node, Page, parse_css, parse_html
 
 for module in pkgutil.iter_modules(ludic.catalog.__path__):
     import_module(f"ludic.catalog.{module.name}")
 
+INLINE = {"b", "code", "span"}
 THEMES = [LightTheme(), DarkTheme()]
 HOVER = "linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%))"
 
@@ -117,7 +137,13 @@ def get_content() -> list[AnyChildren]:
         ButtonLink("Button", to="#"),
         CodeBlock(code),
         CodeBlock(code, language="python", label="hello.py", copy_button=True),
-        Card(h3("Title"), *title),
+        Card(h3("Title"), Paragraph(*title)),
+        Item("Text ", Link("link", to="#")),
+        dl(dt("Text ", Link("link", to="#")), dd("Text ", Link("link", to="#"))),
+        table(caption("Text ", Link("link", to="#"))),
+        figure(figcaption("Text ", Link("link", to="#"))),
+        label("Text ", Link("link", to="#")),
+        Table(TableHead("Text"), TableRow(t"Text {Link('link', to='#')}")),
         Card(h3("Title"), "Text", to="#"),
         Table(TableHead("Name", Link("link", to="#")), TableRow("Text", "Text")),
         Tabs(Tab("Text", label="One"), Tab("Text", label="Two")),
@@ -168,6 +194,92 @@ def test_catalog_contrast(theme: Theme, state: str) -> None:
 
     assert count > 400
     assert failures == {}
+
+
+def get_text(node: Node, without: Node) -> list[Node]:
+    """Get the parts of the text of a block, without the given element and links."""
+    result = [node] if node.text else []
+    for child in node.children:
+        if child is not without and child.tag in INLINE:
+            result += get_text(child, without)
+    return result
+
+
+@pytest.mark.parametrize("theme", THEMES, ids=lambda theme: theme.name)
+def test_links_in_a_text_can_be_told_from_it(theme: Theme) -> None:
+    """Color alone is not enough below 3:1, see the technique G183 of WCAG."""
+    page, hover, focus = (get_page(theme, state) for state in ("", "hover", "focus"))
+    failures = {}
+    count = 0
+    for node, hovered, focused in zip(
+        page.root.walk(), hover.root.walk(), focus.root.walk(), strict=True
+    ):
+        block = node.parent
+        while block and block.tag in INLINE:
+            block = block.parent
+        if node.tag != "a" or not block or not (texts := get_text(block, node)):
+            continue
+        count += 1
+        color = page.text(node)
+        ratio = min(contrast(color, page.text(text)) for text in texts)
+        if ratio < 3 and not page.underline(node):
+            failures[repr(node)] = round(ratio, 2)
+        assert page.underline(node) == "1px"
+        assert hover.underline(hovered) == focus.underline(focused) == "2px"
+
+    assert failures == {}
+    assert count > 80
+
+
+def test_links_in_menus_are_not_underlined() -> None:
+    link = Link("link", to="#")
+    menu = ul(li(link))
+    page = HtmlPage(
+        Head(load_styles=False),
+        Body(
+            Navigation(NavItem("Item", to="#")),
+            NavBar(link, menu),
+            TableOfContents(H2("Title", id="title")),
+            H2("Title", anchor=True),
+            Card(Paragraph("Text"), to="#"),
+            Paragraph("Text ", ButtonLink("Button", to="#")),
+            nav(menu),
+            header(menu),
+            footer(Paragraph(link)),
+            div(menu, role="navigation"),
+            div(link),
+            Paragraph(a("Not a link, only a target", id="target")),
+        ),
+    )
+    css = format_styles(from_components(*catalog_components(), theme=LightTheme()))
+    root = parse_html(page.to_html())
+    links = [node for node in root.walk() if node.tag == "a"]
+    assert len(links) == 13
+    for link_node in links:
+        assert not Page(root, parse_css(css)).underline(link_node), link_node
+
+
+def test_a_class_can_turn_the_underline_off() -> None:
+    page = HtmlPage(
+        Head(load_styles=False),
+        Body(
+            Paragraph(a("link", href="#", class_="plain")),
+            ul(li(a("link", href="#"))),
+            Quote("Text", source_url="/"),
+        ),
+    )
+    css = format_styles(from_components(*catalog_components(), theme=LightTheme()))
+    root = parse_html(page.to_html())
+    links = [node for node in root.walk() if node.tag == "a"]
+    assert [Page(root, parse_css(css)).underline(link) for link in links] == ["1px"] * 3
+
+    # In any order, also before the styles of Ludic
+    for rule, expected in (
+        (".plain { text-decoration: none; }", ["", "1px", "1px"]),
+        ("body a { text-decoration: none; }", ["", "", ""]),
+    ):
+        result = Page(root, parse_css(f"{rule}\n{css}"))
+        assert [result.underline(link) for link in links] == expected
 
 
 @pytest.mark.parametrize("theme", THEMES, ids=lambda theme: theme.name)

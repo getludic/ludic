@@ -17,14 +17,22 @@ type Rule = tuple[str, dict[str, str]]
 type Specificity = tuple[int, int, int]
 
 COMPOUND = re.compile(
-    r"(?P<tag>\*|[\w-]+)|\.(?P<cls>[\w-]+)|\[(?P<attr>[\w-]+)=(?P<value>[\w-]+)\]"
+    r"(?P<tag>\*|[\w-]+)|\.(?P<cls>[\w-]+)|\[(?P<attr>[\w-]+)(?:=(?P<value>[\w-]+))?\]"
     r"|(?P<element>::[\w-]+)|:(?P<pseudo>[\w-]+)(?:\((?P<args>(?:[^()]|\([^()]*\))*)\))?"
 )
 HEX = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 STATES = {"hover": {"hover"}, "focus": {"focus", "focus-visible"}}
 VOID_ELEMENTS = {"br", "hr", "img", "input", "link", "meta"}
-# Rules without these cannot change the colors of a text.
-PROPERTIES = {"color", "background", "background-color", "background-image", "opacity"}
+# Rules without these cannot change the colors of a text or the underline of a link.
+PROPERTIES = {
+    "color",
+    "background",
+    "background-color",
+    "background-image",
+    "opacity",
+    "text-decoration",
+    "text-decoration-thickness",
+}
 
 
 class Node:
@@ -111,7 +119,8 @@ def _split_selector(selector: str) -> list[tuple[str, str]]:
 
 
 def _split_list(selectors: str) -> list[str]:
-    return [selector.strip() for selector in selectors.split(",")]
+    # Not the commas in parentheses
+    return [item.strip() for item in re.split(r",(?![^()]*\))", selectors)]
 
 
 def _match_pseudo(node: Node, name: str, args: str | None, state: str) -> bool:
@@ -136,7 +145,10 @@ def _match_compound(node: Node, compound: str, state: str) -> bool:
             return False
         if part["cls"] and part["cls"] not in node.attrs.get("class", "").split():
             return False
-        if part["attr"] and node.attrs.get(part["attr"]) != part["value"]:
+        if part["attr"] and (
+            part["attr"] not in node.attrs
+            or part["value"] not in (None, node.attrs[part["attr"]])
+        ):
             return False
         if part["element"] and node.tag != part["element"]:
             return False
@@ -220,6 +232,8 @@ class Page:
                     if "background" in declarations:
                         style.pop("background-color", None)
                         style.pop("background-image", None)
+                    if "text-decoration" in declarations:
+                        style.pop("text-decoration-thickness", None)
                     style.update(declarations)
             style.update(parse_declarations(node.attrs.get("style", "")))
 
@@ -245,6 +259,12 @@ class Page:
         ):
             color = blend((0, 0, 0), color, int(match[1]) / 100)
         return color
+
+    def underline(self, node: Node) -> str:
+        """Get the thickness of the underline of the element, or an empty text."""
+        if self._get(node, "text-decoration") != "underline":
+            return ""
+        return str(self._get(node, "text-decoration-thickness", "auto"))
 
     def text(self, node: Node) -> RGB:
         """Get the color of the text, as it is seen on its background."""
