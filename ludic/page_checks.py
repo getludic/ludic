@@ -209,13 +209,16 @@ def _get_field_message(element: BaseElement) -> str:
 
 
 def _warn(element: BaseElement, message: str) -> None:
-    place: Place | None = element.__dict__.get("_place")
-    if place is None:
-        return
+    if place := element.__dict__.get("_place"):
+        message = message.replace("{}", place.cls.__name__, 1)
+        warn_at(place, message, AccessibilityWarning)
+
+
+def warn_at(place: Place, message: str, category: type[Warning]) -> None:
     scope = getattr(sys.modules.get(place.module), "__dict__", {})
     warnings.warn_explicit(
-        message.replace("{}", place.cls.__name__, 1),
-        AccessibilityWarning,
+        message,
+        category,
         place.file,
         place.line,
         place.module,

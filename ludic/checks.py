@@ -1,6 +1,7 @@
 """Warnings about unknown attributes during development, see ``check_attributes``.
 
-It also turns on the checks of whole pages in ``ludic.page_checks``.
+It also turns on the checks of whole pages in ``ludic.page_checks`` and of children in
+``ludic.child_checks``.
 
 It replaces the method that every element calls when it is created, so it costs nothing
 when it is off.
@@ -24,7 +25,14 @@ from .format import _load_attrs_names, _to_attr_name
 _init_element: Final = BaseElement._init_element
 _ROOTS: Final = (BaseElement, Element, ElementStrict)
 _CLASS_NAMES: Final = ("cls", "classname", "class-name")  # In other libraries
-_FREE_PREFIXES: Final = ("data-", "aria-", "hx-on", "x-")
+_FREE_PREFIXES: Final = ("data-", "hx-on", "x-")
+_ARIA_NAMES: Final = {
+    *(name for name in _load_attrs_names().values() if name.startswith("aria-")),
+    # Deprecated ones and new ones, which are not in ``ludic.attrs``.
+    *("aria-dropeffect", "aria-grabbed", "aria-actions", "aria-description"),
+    *("aria-braillelabel", "aria-brailleroledescription"),
+    *("aria-colindextext", "aria-rowindextext"),
+}
 _LIBRARY_PREFIXES: Final = tuple("hx- loading- on path- sse- up- v- ws-".split())
 # Valid names of HTML, SVG and htmx that are not in ``ludic.attrs``.
 _VALID_NAMES: Final = frozenset(
@@ -125,6 +133,32 @@ def _is_typo(name: str, other: str) -> bool:
     return max(len(name), len(other)) == 1 or (len(name) == 2 and name == other[::-1])
 
 
+def _get_aria_message(cls: type[BaseElement], key: str, name: str) -> str | None:
+    """Get the message about a name that is not in the closed list of WAI-ARIA."""
+    if name in _ARIA_NAMES:
+        return None
+    from difflib import get_close_matches
+
+    # The same prefix would make all names similar.
+    names = [item.removeprefix("aria-") for item in sorted(_ARIA_NAMES)]
+    matches = get_close_matches(name.removeprefix("aria-"), names, 1, 0.75)
+    hint = f" Did you mean 'aria_{matches[0]}'?" if matches else ""
+    return f"{cls.__name__} got an unknown attribute {key!r}.{hint}"
+
+
+def _get_advice(cls: type[BaseElement], key: str, known: frozenset[str]) -> str | None:
+    """Get what to write instead of a name that works in other libraries."""
+    if key in ("html_for", "htmlFor") and "for_" in known:
+        return "Did you mean 'for_'?"
+    if key in ("text", "children") and not cls.void_element:
+        return "Children are positional arguments, not attributes."
+    if key == "value" and cls.html_name == "textarea":
+        return "Its text is a child: textarea('text')."
+    if key == "value" and cls.html_name == "select":
+        return "Use selected=True on one of its options."
+    return None
+
+
 @cache
 def _get_message(cls: type[BaseElement], key: str) -> str | None:
     """Get the message about an attribute or None if it can be right."""
@@ -135,6 +169,10 @@ def _get_message(cls: type[BaseElement], key: str) -> str | None:
     names = {_get_html_name(item): item for item in sorted(known, reverse=True)}
     if not name or name in {*names, *_VALID_NAMES} or name.startswith(_FREE_PREFIXES):
         return None
+    if name.startswith("aria-"):
+        return _get_aria_message(cls, key, name)
+    if advice := _get_advice(cls, key, known):
+        return f"{cls.__name__} got an unknown attribute {key!r}. {advice}"
 
     similar = [item for item in sorted(known) if _is_typo(key, item)]
     similar += [names[item] for item in sorted(names) if _is_typo(name, item)]
@@ -187,6 +225,7 @@ def check_call(
 def _init_checked(
     self: BaseElement, children: tuple[Any, ...], attrs: Mapping[str, Any]
 ) -> None:
+    from .child_checks import check_children
     from .page_checks import remember_place
 
     known = _get_known(type(self))
@@ -194,6 +233,8 @@ def _init_checked(
         _check(self, attrs, sys._getframe(1))
     remember_place(self, sys._getframe(1))
     _init_element(self, children, attrs)
+    if self.children and not self._is_component:
+        check_children(self, sys._getframe(1))
 
 
 def _get_caller(self: BaseElement, frame: FrameType | None) -> FrameType | None:
@@ -226,6 +267,8 @@ def check_attributes(enabled: bool = True) -> None:
 
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
     reports a form field without a name for screen readers and a page without ``lang``.
+    A ``ChildWarning`` reports a child that is in the page as something else than
+    expected, for example ``None`` or a function that is not called.
 
     ``LudicApp(debug=True)`` and the development mode of Python (``python -X dev`` or
     ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the same
@@ -234,8 +277,10 @@ def check_attributes(enabled: bool = True) -> None:
     method = _init_checked if enabled else _init_element
     BaseElement._init_element = method  # type: ignore[method-assign]
     if enabled or "ludic.page_checks" in sys.modules:
+        from .child_checks import remember_html
         from .page_checks import check_pages
 
         check_pages(enabled)
+        remember_html(enabled)
     while enabled and _pending:
         _warn(*_pending.pop(0))

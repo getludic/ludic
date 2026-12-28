@@ -14,7 +14,15 @@ import ludic.html as h
 from ludic import Attrs, Block, Component, ComponentStrict, GlobalAttrs, compiled
 from ludic.base import BaseElement
 from ludic.catalog.buttons import ButtonPrimary
-from ludic.checks import UnknownAttributeWarning, _get_known, check_attributes
+from ludic.checks import (
+    _ARIA_NAMES,
+    AccessibilityWarning,
+    LudicWarning,
+    UnknownAttributeWarning,
+    _get_known,
+    check_attributes,
+)
+from ludic.child_checks import ChildWarning
 from ludic.elements import Element
 from ludic.types import AnyChildren, TAttrs
 from ludic.web import LudicApp
@@ -159,6 +167,81 @@ def test_mistakes(create: Callable[[], object], name: str, match: str | None) ->
     assert message.endswith(f" Did you mean {match!r}?" if match else ".")
 
 
+@pytest.mark.parametrize(
+    ("create", "message"),
+    [
+        (
+            lambda: mistakes.div(aria_labeledby="x"),
+            "div got an unknown attribute 'aria_labeledby'. "
+            "Did you mean 'aria_labelledby'?",
+        ),
+        (
+            lambda: mistakes.div(**{"aria-descibedby": "x"}),
+            "div got an unknown attribute 'aria-descibedby'. "
+            "Did you mean 'aria_describedby'?",
+        ),
+        (
+            lambda: mistakes.div(aria_foo="x"),
+            "div got an unknown attribute 'aria_foo'.",
+        ),
+        (
+            lambda: any_card(aria_expandd="true"),
+            "Card got an unknown attribute 'aria_expandd'. "
+            "Did you mean 'aria_expanded'?",
+        ),
+        (
+            lambda: mistakes.label("x", html_for="y"),
+            "label got an unknown attribute 'html_for'. Did you mean 'for_'?",
+        ),
+        (
+            lambda: mistakes.output("x", htmlFor="y"),
+            "output got an unknown attribute 'htmlFor'. Did you mean 'for_'?",
+        ),
+        (
+            lambda: mistakes.p(text="x"),
+            "p got an unknown attribute 'text'. "
+            "Children are positional arguments, not attributes.",
+        ),
+        (
+            lambda: any_card(children=["x"]),
+            "Card got an unknown attribute 'children'. "
+            "Children are positional arguments, not attributes.",
+        ),
+        (
+            lambda: mistakes.textarea(value="x"),
+            "textarea got an unknown attribute 'value'. "
+            "Its text is a child: textarea('text').",
+        ),
+        (
+            lambda: mistakes.select(value="x"),
+            "select got an unknown attribute 'value'. "
+            "Use selected=True on one of its options.",
+        ),
+    ],
+)
+def test_names_of_other_libraries(create: Callable[[], object], message: str) -> None:
+    assert get_messages(create) == [message]
+
+
+def test_all_names_of_wai_aria() -> None:
+    names = """
+        activedescendant atomic autocomplete braillelabel brailleroledescription busy
+        checked colcount
+        colindex colindextext colspan controls current describedby description details
+        disabled dropeffect errormessage expanded flowto grabbed haspopup hidden invalid
+        keyshortcuts label labelledby level live modal multiline multiselectable
+        orientation owns placeholder posinset pressed readonly relevant required
+        roledescription rowcount rowindex rowindextext rowspan selected setsize sort
+        valuemax valuemin valuenow valuetext
+    """
+    attrs: dict[str, Any] = {f"aria_{name}": "x" for name in names.split()}
+    assert get_messages(lambda: h.div(**attrs)) == []
+    assert _ARIA_NAMES == {
+        *(name.replace("_", "-") for name in attrs),
+        "aria-actions",
+    }
+
+
 class ViewerAttrs(Attrs):
     url: str
 
@@ -226,8 +309,14 @@ class Outer(Component[AnyChildren, BadgeAttrs]):
 @pytest.mark.parametrize(
     "create",
     [
-        lambda: mistakes.div(data_x=1, aria_foo="x", hx_on_click="x", x_on="y", _="z"),
+        lambda: mistakes.div(
+            data_x=1, aria_description="x", hx_on_click="x", x_on="y", _="z"
+        ),
         lambda: mistakes.div(attrs={"clas": "x"}, dataset={"clas": "x"}),
+        lambda: mistakes.div(**{"aria-braillelabel": "x"}, aria_grabbed="true"),
+        lambda: mistakes.label(for_="x"),
+        lambda: mistakes.button("x", value="y"),
+        lambda: mistakes.img(text="x"),
         lambda: mistakes.a(h="x", hr="y"),
         lambda: mistakes.div(foo="x", itemprop="y", hx_vars="z", onclick="w"),
         lambda: mistakes.label(**{"for": "x", "class": "y", "hx-get": "/"}),
@@ -245,6 +334,11 @@ class Outer(Component[AnyChildren, BadgeAttrs]):
 )
 def test_what_can_be_right(create: Callable[[], object]) -> None:
     assert get_messages(create) == []
+
+
+def test_one_parent_of_all_warnings() -> None:
+    for cls in (UnknownAttributeWarning, AccessibilityWarning, ChildWarning):
+        assert issubclass(cls, LudicWarning)
 
 
 def test_attributes_passed_on_are_reported_once() -> None:
