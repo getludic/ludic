@@ -1,20 +1,18 @@
 """Warnings about handlers of requests, turned on by ``ludic.checks``."""
 
 import inspect
-import os
 import re
 import warnings
 from collections.abc import Callable, Container, Mapping
 from datetime import date, datetime, time
 from decimal import Decimal
-from pathlib import Path
 from types import NoneType, UnionType
 from typing import Annotated, Any, Final, get_args, get_origin, get_type_hints
 from uuid import UUID
 
 from starlette.convertors import Convertor, PathConvertor, StringConvertor
 
-from ludic.checks import LudicWarning
+from ludic.checks import LudicWarning, warn_caller
 
 
 class UnfilledParameterWarning(LudicWarning):
@@ -29,7 +27,6 @@ class PathValueWarning(LudicWarning):
     """A parameter of a path is probably a mistake: it is ``None`` or has a query."""
 
 
-_LUDIC: Final = f"{Path(__file__).parents[1]}{os.sep}"
 _QUERY: Final = re.compile(r"\?[\w.\[\]-]+=")
 # What to write in the path. The other types have to be converted in the handler.
 _PATH_TYPES: Final = {int: "int", float: "float", UUID: "uuid"}
@@ -138,4 +135,4 @@ def check_path_params(params: Mapping[str, Any]) -> None:
             )
         else:
             continue
-        warnings.warn(message, PathValueWarning, skip_file_prefixes=(_LUDIC,))
+        warn_caller(message, PathValueWarning)

@@ -18,7 +18,7 @@ from ludic.types import (
 )
 from ludic.utils import get_spec_metadata
 
-from .forms import FieldMeta
+from .forms import FieldMeta, SelectField, select_current
 from .utils import attr_to_camel
 
 
@@ -243,7 +243,9 @@ def create_rows(
         attrs_list (list[TAttrs]): The list of attributes to create table rows from.
         spec (type[TAttrs]): The specification of the attributes.
 
-    A key which is missing in a row has an empty cell.
+    A key which is missing in a row has an empty cell. A select in a row without
+    a value starts with an empty option, and a value that is not offered is added, so
+    saving the table does not change the row.
 
     Returns:
         tuple[TableHead, *tuple[TableRow, ...]]: list of table rows including header.
@@ -271,7 +273,10 @@ def create_rows(
             if key in attrs:
                 has_values = True
                 name = f"{key}:{id_col_name}:{attrs.get(id_col_name, str(idx))}"
-                cells.append(meta.format(name, attrs[key]))
+                cell = meta.format(name, attrs[key])
+                if isinstance(cell, SelectField):
+                    select_current(cell, attrs[key])
+                cells.append(cell)
             else:
                 cells.append("")
 

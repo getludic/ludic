@@ -65,6 +65,38 @@ class InputValueWarning(LudicWarning):
     """Browsers do not accept the value of an ``input``, so they do not show it."""
 
 
+class MissingFieldWarning(LudicWarning):
+    """A form created from data has no field for a value that is missing."""
+
+
+class FormEncodingWarning(LudicWarning):
+    """A form sends only the name of a file, because it has no ``enctype``."""
+
+
+class SubmittedText(str):
+    """A text from a form. A wrong one is a mistake of a person, not of the code."""
+
+    __slots__ = ()
+
+
+def warn_caller(message: str, category: type[LudicWarning]) -> None:
+    """Warn at the line outside of Ludic that runs now, if the checks are on."""
+    if BaseElement._init_element is _init_element:
+        return
+    frame: FrameType | None = sys._getframe(1)
+    while frame and frame.f_globals.get("__name__", "").startswith("ludic."):
+        frame = frame.f_back
+    if frame:
+        warnings.warn_explicit(
+            message,
+            category,
+            frame.f_code.co_filename,
+            frame.f_lineno,
+            frame.f_globals.get("__name__"),
+            frame.f_globals.setdefault("__warningregistry__", {}),
+        )
+
+
 def _get_specs(cls: Any, args: tuple[Any, ...] = ()) -> Iterator[Any]:
     """Get the types of attributes that the class gives to its generic bases."""
     params: tuple[Any, ...] = getattr(cls, "__parameters__", ())
@@ -285,6 +317,8 @@ def check_attributes(enabled: bool = True) -> None:
     expected, for example a dictionary or a function that is not called. An
     ``InputValueWarning`` reports a value that browsers do not show, for example a
     ``datetime`` with a time zone in ``input(type="datetime-local")``. A
+    ``MissingFieldWarning`` reports that ``create_fields`` left out a field, and a
+    ``FormEncodingWarning`` that a form sent only the name of a file. A
     ``PathValueWarning`` reports ``None`` or a query in a parameter of
     ``url_path_for``.
 

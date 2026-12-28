@@ -7,14 +7,17 @@ from typing import Any, Generic, get_args, override
 from starlette.datastructures import FormData, UploadFile
 
 from ludic.annotations import Field, get_fields, is_plain
+from ludic.checks import FormEncodingWarning, warn_caller
 from ludic.types import TAttrs
 
 from .conversions import (
     can_convert,
     convert,
     get_item,
+    get_message,
     has_more_than_text,
     is_empty,
+    is_not_chosen,
     read_values,
 )
 from .exceptions import BadRequestError
@@ -59,8 +62,58 @@ Parsers = dict[str, Callable[[Any], Any]]
 
 
 class ValidationError(BadRequestError):
-    def __init__(self, detail: str) -> None:
+    """The data from a form are not valid.
+
+    A function of a field raises it with one message, which is for developers and for
+    the person who fills in the form: ``ValidationError("Enter an email address.")``.
+
+    A check of the whole form names the fields, and :func:`create_fields` from
+    ``ludic.catalog.forms`` shows the messages:
+
+        raise ValidationError(errors={"email": "This email is already used."})
+
+    These are all messages that :class:`Parser` writes by itself. They change only with
+    a note in the release, so they can be the keys of a translation:
+
+    - "Choose a file."
+    - "Choose one of the options."
+    - "Enter a date and a time."
+    - "Enter a date."
+    - "Enter a number."
+    - "Enter a time."
+    - "Enter a valid value."
+    - "Enter a whole number."
+    - "Fill in this field."
+
+    With gettext: ``{name: _(text) for name, text in error.errors.items()}``.
+
+    Args:
+        detail (str): The text of the response if nothing catches the error. By default,
+            it is the first message in ``errors``.
+        errors (Mapping[str, str]): Messages for the person, by the names of the fields.
+    """
+
+    errors: Mapping[str, str]
+
+    def __init__(
+        self, detail: str | None = None, *, errors: Mapping[str, str] | None = None
+    ) -> None:
+        self.errors = dict(errors or {})
+        if detail is None:
+            detail = next(iter(self.errors.values()), "Bad Request")
         super().__init__(detail=detail)
+
+
+def _has_right_type(attrs: Mapping[str, Any], name: str, field: Field) -> bool:
+    if name not in attrs:
+        return field.is_not_required
+    if attrs[name] is None and field.is_optional:
+        return True
+    try:
+        check_type(attrs[name], field.type)
+    except _get_type_check_error():
+        return False
+    return True
 
 
 class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
@@ -118,18 +171,33 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
         function: Callable[[Any], Any],
         value: Any,
         error: Callable[[], str],
+        is_converted: bool,
     ) -> None:
         """Set the result of the function for the value from the form.
 
         An empty field is not a number or a date. If the function fails with it, the
         attribute is ``None`` or left out, if the type allows that. For a text, it is a
-        valid value, so the function can reject it.
+        valid value, so the function can reject it. It is not one for a select which
+        does not offer it.
         """
         field = self._fields[name]
+        not_chosen = (
+            is_empty(value)
+            # The value to convert is not from the form if a function returned it
+            and is_plain(field.function) is is_converted
+            and is_not_chosen(field, value)
+        )
         try:
-            attrs[name] = function(value)
+            if not_chosen and field.can_be_empty:
+                raise ValueError("Nothing is chosen")
+            result = function(value)
+            if not_chosen:
+                raise ValueError("Nothing is chosen")
+            attrs[name] = result
         except Exception as err:
-            if field.can_be_empty and is_empty(value) and can_convert(field.type):
+            if field.can_be_empty and (
+                not_chosen or (is_empty(value) and can_convert(field.type))
+            ):
                 if field.is_optional:
                     attrs[name] = None
                 else:
@@ -137,7 +205,18 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
             elif isinstance(err, ValidationError):
                 raise  # The function says what is wrong
             else:
-                raise ValidationError(error()) from err
+                message = get_message(field, value)
+                raise ValidationError(error(), errors={name: message}) from err
+
+    def _try[T](
+        self,
+        read: Callable[[dict[str, Any], str, T], None],
+        attrs: dict[str, Any],
+        name: str,
+        value: T,
+    ) -> None:
+        """Read one field. A parser can remember the error and read the others."""
+        read(attrs, name, value)
 
     def _parse_value(self, attrs: dict[str, Any], name: str, value: Any) -> None:
         parser = self.parsers[name]
@@ -147,6 +226,7 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
             parser,
             value,
             lambda: f"Could not parse value {value!r} with parser {parser!r}.",
+            is_converted=False,
         )
 
     def _convert_value(self, attrs: dict[str, Any], name: str, value: Any) -> None:
@@ -158,6 +238,7 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
             partial(convert, field),
             value,
             lambda: f"Could not convert {value!r} in {name!r} to {type_name}.",
+            is_converted=True,
         )
 
     def _convert(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -166,7 +247,7 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
         result = dict(attrs)
         for name, field in self._fields.items():
             if name in result:
-                self._convert_value(result, name, result[name])
+                self._try(self._convert_value, result, name, result[name])
             elif (
                 # Browsers send nothing for it
                 field.type is bool
@@ -176,8 +257,8 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
                 result[name] = None if field.is_optional else False
         return result
 
-    def _validate(self, attrs: dict[str, Any]) -> TAttrs:
-        attrs = self._convert(attrs)
+    def _check(self, attrs: dict[str, Any]) -> TAttrs:
+        """Check that all keys are there and that the values have the right types."""
         try:
             return check_type(attrs, self.spec)
         except _get_type_check_error() as err:
@@ -207,6 +288,25 @@ class Parser(BaseParser[TAttrs]):
             order = data.validate()
             return p(t"Ordered {order['amount']}")
 
+    If something is not valid, the response is an error 400 for developers. To show the
+    form again with a message at every wrong field, use fields with ``FieldMeta``:
+
+        @app.post("/orders")
+        async def create_order(data: Parser[OrderAttrs]) -> p | Form:
+            try:
+                order = data.validate()
+            except ValidationError as error:
+                return Form(
+                    *create_fields(
+                        data.form_data, spec=OrderAttrs, errors=error.errors
+                    ),
+                    ButtonPrimary("Order"),
+                    hx_post="/orders",
+                )
+            return p(t"Ordered {order['amount']}")
+
+    The response has the status 200, because htmx 2 ignores the content of errors.
+
     The texts from the form are converted by the declared types: ``int``, ``float``,
     ``Decimal``, ``bool``, ``date``, ``datetime``, ``time``, ``UUID``, ``Literal`` and
     ``Enum``, by the value of the member or by the text that Ludic writes for it. With
@@ -214,15 +314,21 @@ class Parser(BaseParser[TAttrs]):
 
     A ``bool`` is a checkbox. Browsers send nothing for one that is not ticked, so it is
     ``False`` when it is missing, and ``NotRequired[bool]`` leaves it out. An empty
-    text, ``false``, ``0`` and ``off`` are ``False``, everything else is ``True``.
+    text, ``false``, ``0``, ``off``, ``no``, ``n`` and ``f`` are ``False`` in any letter
+    case, everything else is ``True``.
 
     ``list[str]`` has all values with the same name, and ``UploadFile`` from
     ``starlette.datastructures`` is a file. Browsers send nothing for a list where
     nothing is chosen, so it is ``[]`` when it is missing.
 
+    An empty text from a select with ``FieldMeta(kind="select")`` means that nothing is
+    chosen, unless one of the options is empty. It is ``None``, left out or an error.
+
     For another conversion or a check, add a function: ``Annotated[int, parse_amount]``.
-    If it raises a ``ValidationError``, its message is the response. If it fails with an
-    empty text, the types above are ``None`` or left out too, but for a ``str`` it is an
+    If it raises a ``ValidationError``, its message is the response, and also the
+    message at the field. ``FieldMeta(error_message="...")`` sets the message for
+    everything else, for example in another language. If it fails with an empty
+    text, the types above are ``None`` or left out too, but for a ``str`` it is an
     error.
 
     Args:
@@ -234,6 +340,25 @@ class Parser(BaseParser[TAttrs]):
         ValidationError: The class can raise a ValidationError when parsing
             form data was not successful due to a validation error.
     """
+
+    _failed: dict[str, ValidationError] | None = None
+    """The errors of the fields while :meth:`validate` reads them."""
+
+    @override
+    def _try[T](
+        self,
+        read: Callable[[dict[str, Any], str, T], None],
+        attrs: dict[str, Any],
+        name: str,
+        value: T,
+    ) -> None:
+        if self._failed is None:
+            read(attrs, name, value)
+        elif name not in self._failed:
+            try:
+                read(attrs, name, value)
+            except ValidationError as error:
+                self._failed[name] = error
 
     @override
     def parse(self) -> dict[str, Any]:
@@ -250,7 +375,7 @@ class Parser(BaseParser[TAttrs]):
         result: dict[str, Any] = {}
         for key, value in self.form_data.items():
             if key in self.parsers:
-                self._parse_value(result, key, value)
+                self._try(self._parse_value, result, key, value)
         return result
 
     @override
@@ -261,14 +386,46 @@ class Parser(BaseParser[TAttrs]):
             TAttrs: The validated attributes.
 
         Raises:
-            ValidationError: If the attributes are invalid.
+            ValidationError: If the attributes are invalid. Its ``errors`` have a
+                message for every wrong field, and ``detail`` is about the first one.
         """
-        attrs = self.parse()
-        _ = self.parsers  # Loads the fields, also if the form is empty
+        failed: dict[str, ValidationError] = {}
+        self._failed = failed
+        try:
+            attrs = self.parse()
+            _ = self.parsers  # Loads the fields, also if the form is empty
+            for name, field in self._fields.items():
+                if has_more_than_text(field):
+                    self._try(self._read_values, attrs, name, field)
+            attrs = self._convert(attrs)
+        finally:
+            self._failed = None
+
+        first = next(iter(failed.values()), None)
+        if first is None:
+            try:
+                return self._check(attrs)
+            except ValidationError as error:
+                first = error
+        errors = self._get_errors(attrs, failed)
+        if type(first) is ValidationError:
+            # The function can raise the same object in every request
+            raise ValidationError(first.detail, errors=errors) from first
+        first.errors = errors
+        raise first
+
+    def _get_errors(
+        self, attrs: dict[str, Any], failed: Mapping[str, ValidationError]
+    ) -> dict[str, str]:
+        """Get the messages for people in the order of the fields."""
+        errors: dict[str, str] = {}
+        for name, error in failed.items():
+            errors |= error.errors or {name: error.detail}
         for name, field in self._fields.items():
-            if has_more_than_text(field):
-                self._read_values(attrs, name, field)
-        return self._validate(attrs)
+            if name not in failed and not _has_right_type(attrs, name, field):
+                errors.setdefault(name, get_message(field, attrs.get(name)))
+        order = [*self._fields, *errors]
+        return dict(sorted(errors.items(), key=lambda item: order.index(item[0])))
 
     def _read_values(self, attrs: dict[str, Any], name: str, field: Field) -> None:
         values = self.form_data.getlist(name)
@@ -277,16 +434,22 @@ class Parser(BaseParser[TAttrs]):
         if get_item(field).type is UploadFile and any(
             isinstance(value, str) for value in values
         ):
-            raise ValidationError(
+            detail = (
                 f"Could not read {name!r} as a file, the form sent a text. "
                 'It needs enctype="multipart/form-data".'
             )
+            # An application that catches the error does not show the detail
+            warn_caller(detail, FormEncodingWarning)
+            raise ValidationError(detail, errors={name: get_message(field)})
         try:
             value = read_values(field, values)
         except ValidationError:
             raise
         except Exception as err:
-            raise ValidationError(f"Could not read {name!r} as {field.type}.") from err
+            raise ValidationError(
+                f"Could not read {name!r} as {field.type}.",
+                errors={name: get_message(field, values)},
+            ) from err
         # An empty list is a list where nothing is chosen
         if value or (value is not None and not field.can_be_empty):
             attrs[name] = value
@@ -355,5 +518,5 @@ class ListParser(BaseParser[TAttrs]):
         """
         result = []
         for attrs in self.parse():
-            result.append(self._validate(attrs))
+            result.append(self._check(self._convert(attrs)))
         return result
