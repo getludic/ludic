@@ -1,5 +1,6 @@
 """User code that every supported type checker must accept without errors."""
 
+from datetime import date
 from typing import (
     Any,
     Generic,
@@ -25,6 +26,7 @@ from ludic.attrs import (
 from ludic.base import BaseElement as BaseElement
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import (
+    FieldMeta,
     Form,
     FormField,
     InputField,
@@ -36,7 +38,7 @@ from ludic.catalog.headers import H1, Anchor
 from ludic.catalog.layouts import Cluster, Stack
 from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.pages import Body, Head, HtmlPage
-from ludic.catalog.tables import Table, TableHead, TableRow
+from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow
 from ludic.catalog.typography import Link, Paragraph
 from ludic.compiler import compiled
 from ludic.components import Block, Component, ComponentStrict
@@ -497,6 +499,10 @@ class Box(Component[AnyChildren, GlobalAttrsOf[AttrText]]):
         assert_type(self.attrs["id"], AttrText)
         return div(*self.children, **self.attrs)
 
+
+# A parser can return any type
+date_field = FieldMeta(type="date", parser=date.fromisoformat)
+date_column = ColumnMeta(parser=date.fromisoformat)
 
 # None leaves an attribute out
 is_active = bool(number)

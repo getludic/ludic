@@ -43,7 +43,7 @@ class ColumnMeta:
     identifier: bool = False
     label: str | None = None
     kind: Literal["text"] | FieldMeta = "text"
-    parser: Callable[[Any], PrimitiveChildren] | None = None
+    parser: Callable[[Any], Any] | None = None
 
     def format(self, key: str, value: Any) -> Any:
         if isinstance(self.kind, FieldMeta):
@@ -57,12 +57,12 @@ class ColumnMeta:
             return kind.format(key, value)
         return value
 
-    def parse(self, value: Any) -> PrimitiveChildren:
+    def parse(self, value: Any) -> Any:
         if isinstance(self.kind, FieldMeta) and (self.kind.parser or not self.parser):
             return self.kind(value)
         return value if self.parser is None else self.parser(value)
 
-    def __call__(self, value: Any) -> PrimitiveChildren:
+    def __call__(self, value: Any) -> Any:
         return self.parse(value)
 
 

@@ -131,7 +131,7 @@ class FieldMeta:
         "week",
     ] = "text"
     attrs: InputAttrs | TextAreaAttrs | SelectMetaAttrs | None = None
-    parser: Callable[[Any], PrimitiveChildren] | None = None
+    parser: Callable[[Any], Any] | None = None
     error_message: str | None = None
 
     def format(self, key: str, value: Any) -> BaseElement:
@@ -188,7 +188,7 @@ class FieldMeta:
             ("label", "aria-label", "aria-labelledby", "aria-hidden", "title", "hidden")
         )
 
-    def parse(self, value: Any) -> PrimitiveChildren:
+    def parse(self, value: Any) -> Any:
         if self.parser:
             return self.parser(value)
         elif self.kind == "checkbox" and self.attrs:
@@ -197,7 +197,7 @@ class FieldMeta:
         else:
             return DEFAULT_FIELD_PARSERS.get(self.kind, str)(value)
 
-    def __call__(self, value: Any) -> PrimitiveChildren:
+    def __call__(self, value: Any) -> Any:
         return self.parse(value)
 
 
