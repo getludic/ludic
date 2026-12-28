@@ -318,7 +318,9 @@ def check_attributes(enabled: bool = True) -> None:
     ``InputValueWarning`` reports a value that browsers do not show, for example a
     ``datetime`` with a time zone in ``input(type="datetime-local")``. A
     ``MissingFieldWarning`` reports that ``create_fields`` left out a field, and a
-    ``FormEncodingWarning`` that a form sent only the name of a file.
+    ``FormEncodingWarning`` that a form sent only the name of a file. A
+    ``PathValueWarning`` reports ``None`` or a query in a parameter of
+    ``url_path_for``.
 
     ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
     dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the

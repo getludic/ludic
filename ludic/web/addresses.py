@@ -1,13 +1,20 @@
-"""Finds the address of a handler, see ``Request.url_path_for``.
+"""Finds the address of a handler and quotes it, see ``Request.url_path_for``.
 
 Two modules can have a function of the same name, so the name is not enough. This walks
 through the routes and compares the handlers themselves.
+
+Starlette writes the parameters as they are, so they are quoted before it gets them. It
+is the only place that works for the routes of all libraries.
 """
 
 import inspect
 import operator
-from collections.abc import Iterable, Iterator, Mapping
+import re
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import suppress
+from pathlib import PurePath
 from typing import Any, Final, NamedTuple
+from urllib.parse import quote, unquote
 
 from starlette.datastructures import URLPath
 from starlette.routing import (
@@ -21,6 +28,9 @@ from starlette.routing import (
     replace_params,
 )
 
+from ludic import checks
+from ludic.base import BaseElement
+
 type _Routes = Iterable[Any]
 type _Mounts = tuple[Mount | Host, ...]
 
@@ -28,6 +38,9 @@ _ROUTES: Final = (Route, WebSocketRoute)
 _MOUNTS: Final = (Mount, Host)
 _HANDLER: Final = "ludic_handler"  # Set by the wrappers of handlers in Ludic
 _NOTHING: Final[dict[str, Any]] = {}
+_SAFE: Final = "/:@!$&'()*+,;=~"
+_PERCENT: Final = "\ue000"  # Instead of a "%" that is not quoted yet
+_DOTS: Final = re.compile(r"(?:(?<=/)|(?<=%2F))\.{1,2}(?![^/])")
 _check_context: Final = operator.attrgetter(
     "endpoint", "name", "path_format", "param_convertors", "url_path_for"
 )
@@ -231,7 +244,7 @@ def find_address(
     return max(
         [first, *same],
         key=lambda item: (
-            len(item[0]) if f"{mounted_at}/".startswith(f"{item[0]}/") else -1
+            len(item[0]) if f"{mounted_at}/".startswith(f"{unquote(item[0])}/") else -1
         ),
     )[1]
 
@@ -247,3 +260,82 @@ def select_params(
             break
         names = names or place.params
     return {key: params[key] for key in params if names is None or key in names}
+
+
+def _resolve_dots(path: str) -> str:
+    """Remove ``.`` and ``..`` like browsers do, if they stay inside of this path."""
+    parts: list[str] = []
+    for part in (items := path.split("/")):
+        if part == "..":
+            if not parts:
+                return path
+            parts.pop()
+        elif part != ".":
+            parts.append(part)
+    if items[-1] in (".", ".."):
+        parts.append("")
+    return "/".join(parts)
+
+
+def _quote(text: str) -> str:
+    return quote(text if text == "." else _resolve_dots(text), _SAFE)
+
+
+def quote_address(
+    find: Callable[[dict[str, Any]], URLPath], params: Mapping[str, Any]
+) -> URLPath:
+    """Get the address from the function with the parameters quoted.
+
+    A value with ``?`` or ``#`` would end the path and ``%`` would change it. Browsers
+    remove ``..`` together with the part before it, also when it is written as
+    ``%2E%2E``. If that part is not in the value, the dots are quoted twice: the handler
+    gets ``%2E%2E``, which it should not find, but one strange name does not break the
+    whole page.
+    """
+    if BaseElement._init_element is not checks._init_element:
+        from .handler_checks import check_path_params
+
+        check_path_params(params)
+
+    params = {
+        name: value.as_posix() if isinstance(value, PurePath) else value
+        for name, value in params.items()
+    }
+    for name, value in params.items():
+        if str(value) == ".":
+            # The folder itself, like ``Path("a").parent``. Only a path can be empty.
+            with suppress(Exception):
+                find({**params, name: ""})
+                params[name] = ""
+
+    # An own convertor can need the type of other objects, also of an enum with texts.
+    quoted = {
+        name: _quote(value) if type(value) is str else value
+        for name, value in params.items()
+    }
+    path = find({**quoted})
+
+    # Only the path shows how the route writes the value. A mount removes a slash at the
+    # start and other routes do not. Other objects than texts can be used as a text.
+    changed: dict[str, Any] = {}
+    for name, value in quoted.items():
+        text = str(value)
+        new = text if type(value) is str else _quote(text)
+        is_written = text.lstrip("/") in f"{path.host}{path}"
+        if new.startswith("/") and f"/{text}" in path:
+            new = f"%2F{new[1:]}"
+        if new != text and is_written:
+            changed[name] = new
+        elif type(value) is str and value != params[name] and not is_written:
+            # An own convertor, for example for slugs, needs the original
+            changed[name] = params[name].replace("%", _PERCENT)
+    if changed:
+        path = find({**quoted, **changed})
+        result = quote(path, f"{_SAFE}%").replace(quote(_PERCENT), "%25")
+    else:
+        result = str(path)
+
+    # Two slashes at the start would be another server. New Starlette does it itself.
+    result = f"/%2F{result[2:]}" if result.startswith("//") else result
+    result = _DOTS.sub(lambda match: "%252E" * len(match[0]), result)
+    return path if result == path else URLPath(result, path.protocol, path.host)

@@ -98,7 +98,7 @@ Higher-level, opinionated components (layouts, forms, tables, navigation, typogr
 
 ### Web integration (`ludic/web/`)
 
-Thin Starlette wrapper: `LudicApp`, `routing`, `endpoints` (the attributes of an `Endpoint` are checked by the mypy plugin like those of a component), `responses`, `parsers`, `requests`, `datastructures`. `addresses.py` finds the path of a handler by its identity, never by its name, because two modules can have a function of the same name. The routes of FastAPI are private classes there, so test a change with an old version too: `--with "fastapi==0.121.0"`. Optional — the core has no Starlette dependency.
+Thin Starlette wrapper: `LudicApp`, `routing`, `endpoints` (the attributes of an `Endpoint` are checked by the mypy plugin like those of a component), `responses`, `parsers`, `requests`, `datastructures`. `addresses.py` finds the path of a handler by its identity, never by its name, because two modules can have a function of the same name. It also quotes the parameters of paths, once for the routes of all libraries. The routes of FastAPI are private classes there, so test a change with an old version too: `--with "fastapi==0.121.0"`. Optional — the core has no Starlette dependency.
 
 ### Framework contrib (`ludic/contrib/`)
 
