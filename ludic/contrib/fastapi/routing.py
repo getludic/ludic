@@ -20,8 +20,14 @@ from ludic.web.responses import (
     call_handler,
     extract_response_status_headers,
     get_element,
+    get_empty_response,
     has_element,
+    is_from_htmx,
 )
+
+
+class _NoneResponse(Response):
+    """None without a status. The route changes it, because it knows the request."""
 
 
 def _get_types(annotation: Any) -> Iterator[Any]:
@@ -67,7 +73,8 @@ def function_wrapper[**P](
     tuple with a status code, headers or both, like in a LudicApp.
 
     An empty list is JSON and ``None`` is ``null``, as usual in FastAPI, unless the
-    return type of the handler says that it returns HTML.
+    return type of the handler says that it returns HTML. For a request from htmx,
+    ``None`` is always an empty response, see `LudicRoute`.
 
     Args:
         handler (Callable[..., Any]): The FastAPI endpoint handler function.
@@ -95,7 +102,9 @@ def function_wrapper[**P](
         if element is not None:
             return LudicResponse(element, status or status_code or 200, headers)
         if content is None and returns_html:
-            return Response(status_code=status or status_code or 204, headers=headers)
+            if status := status or status_code:
+                return Response(status_code=status, headers=headers)
+            return _NoneResponse(headers=headers)
         return raw_response
 
     # ``__wrapped__`` can also come from a decorator of the user.
@@ -110,6 +119,10 @@ class LudicRoute(APIRoute):
     elements are properly wrapped in `LudicResponse`. The return type can be a
     union, such as ``Form | RedirectResponse``. If a response model is not explicitly
     provided, it infers the return type annotation from the endpoint function.
+
+    For a request from htmx, ``None`` is an empty response and not ``null``, which htmx
+    would write into the page. Its status is 200 for ``DELETE``, so that htmx removes
+    what was deleted, and 204 otherwise, unless the route has its own status.
 
     Args:
         path (str): The API route path.
@@ -164,6 +177,27 @@ class LudicRoute(APIRoute):
 
         async def custom_route_handler(request: Request) -> Response:
             request = LudicRequest(request.scope, request.receive)
-            return await original_route_handler(request)
+            return self._replace_none(request, await original_route_handler(request))
 
         return custom_route_handler
+
+    def _replace_none(self, request: Request, response: Response) -> Response:
+        """Get an empty response if the handler returned None and htmx would show it."""
+        status: int | None = None
+        if not isinstance(response, _NoneResponse):
+            is_null = getattr(response, "body", None) == b"null"
+            is_json = response.headers.get("content-type") == "application/json"
+            if not (is_null and is_json and is_from_htmx(request)):
+                return response
+            # The handler can also set a status in a parameter with the response
+            if self.status_code or response.status_code != 200:
+                status = response.status_code
+
+        empty = get_empty_response(request, status)
+        empty.background = response.background
+        empty.raw_headers += [
+            (name, value)
+            for name, value in response.raw_headers
+            if name not in (b"content-length", b"content-type")
+        ]
+        return empty

@@ -88,7 +88,8 @@ For a query parameter, always annotate `str | None`:
 | `(element, 201, {"HX-Trigger": "saved"})` | HTML with this status and headers |
 | a Starlette `Response` | sent as it is |
 | a `str`, `int`, `float` or `bool` | plain text |
-| `None` | an empty `204 No Content` |
+| `None` | an empty `204 No Content`, for which htmx leaves the page as it is |
+| `None` for a `DELETE` request from htmx | an empty page with status 200, so htmx removes the target; Ludic 1.5 and older send 204 |
 
 To answer with an error status and plain text, raise an exception from `ludic.web.exceptions`, such as `NotFoundError` (404) or `BadRequestError` (400). For a status without its own exception, pass it to `ClientError`: `raise ClientError("Name already taken", status_code=409)`. To answer with HTML, such as a form with its errors, [return the element with the status](#error-statuses-with-html).
 

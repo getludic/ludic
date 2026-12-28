@@ -106,6 +106,24 @@ def get_element(content: Any, accepts_empty: bool = True) -> BaseElement | None:
     return None
 
 
+def is_from_htmx(request: Request) -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def get_empty_response(
+    request: Request, status_code: int | None = None, headers: Headers | None = None
+) -> Response:
+    """Get the response for a handler that returned None.
+
+    The status is 204, for which htmx leaves the page as it is. A ``DELETE`` request
+    from htmx gets 200, so the empty response replaces what was deleted.
+    """
+    if not status_code:
+        is_deleted = request.method == "DELETE" and is_from_htmx(request)
+        status_code = 200 if is_deleted else 204
+    return Response(status_code=status_code, headers=headers)
+
+
 def extract_response_status_headers[T](
     raw_response: T, status_code: int | None = None, headers: Headers | None = None
 ) -> tuple[T, int | None, Headers | None]:
@@ -171,7 +189,7 @@ async def prepare_response(
     elif isinstance(raw_response, Response):
         response = raw_response
     elif raw_response is None:
-        response = Response(status_code=status_code or 204, headers=headers)
+        response = get_empty_response(request, status_code, headers)
     else:
         raise ValueError(
             f"Invalid response type: {type(raw_response)}. Return an element, a "

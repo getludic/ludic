@@ -404,3 +404,25 @@ def test_status_of_none(result: Any, status: int) -> None:
     response = TestClient(app).get("/")
     assert (response.status_code, response.text) == (status, "")
     assert response.headers.get("X-A") == ("b" if "X-A" in str(result) else None)
+
+
+@pytest.mark.parametrize(
+    ("result", "method", "is_htmx", "status"),
+    [
+        (None, "DELETE", True, 200),
+        ((None, {"HX-Trigger": "deleted"}), "DELETE", True, 200),
+        ((None, 204), "DELETE", True, 204),
+        ((None, 404), "DELETE", True, 404),
+        (None, "DELETE", False, 204),
+        (None, "POST", True, 204),
+        (None, "GET", True, 204),
+    ],
+)
+def test_none_for_htmx(result: Any, method: str, is_htmx: bool, status: int) -> None:
+    app = LudicApp()
+    app.add_route("/", lambda: result, methods=[method])
+    headers = {"HX-Request": "true"} if is_htmx else {}
+    response = TestClient(app).request(method, "/", headers=headers)
+    assert (response.status_code, response.text) == (status, "")
+    has_trigger = "HX-Trigger" in str(result)
+    assert response.headers.get("HX-Trigger") == ("deleted" if has_trigger else None)

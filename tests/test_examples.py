@@ -175,7 +175,9 @@ def test_delete_row() -> None:
     with ExampleClient(app) as client:
         assert client.get("/").status_code == 200
         assert client.get("/people/").status_code == 200
-        assert client.delete("/people/1").status_code == 204
+        response = client.delete("/people/1", headers={"HX-Request": "true"})
+        # With 204, htmx would leave the row in the page
+        assert (response.status_code, response.text) == (200, "")
         assert client.delete("/people/123").status_code == 404
         assert db.people.get("1") is None
 

@@ -4,7 +4,7 @@ from string.templatelib import Template
 from typing import Annotated, Any
 
 import pytest
-from fastapi import APIRouter, FastAPI, Response, WebSocket
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Response, WebSocket
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -503,3 +503,59 @@ def test_status_code_of_the_route() -> None:
         response = client.post(path)
         assert (response.status_code, response.text) == (status, text)
         assert list(paths[path]["post"]["responses"]) == [str(status)]
+
+
+@pytest.mark.parametrize(
+    ("annotation", "method", "route_status", "for_htmx", "for_others"),
+    [
+        (None, "DELETE", None, (200, ""), (200, "null")),
+        (Any, "DELETE", None, (200, ""), (200, "null")),
+        (None, "POST", None, (204, ""), (200, "null")),
+        (None, "DELETE", 204, (204, ""), (204, "")),
+        (None, "POST", 200, (200, ""), (200, "null")),
+        (div | None, "DELETE", None, (200, ""), (204, "")),
+        (div | None, "POST", None, (204, ""), (204, "")),
+        (div | None, "DELETE", 202, (202, ""), (202, "")),
+    ],
+)
+def test_none_for_htmx(
+    annotation: Any,
+    method: str,
+    route_status: int | None,
+    for_htmx: tuple[int, str],
+    for_others: tuple[int, str],
+) -> None:
+    router, app = APIRouter(route_class=LudicRoute), FastAPI()
+
+    def handler() -> None: ...
+
+    handler.__annotations__["return"] = annotation
+    router.add_api_route("/", handler, methods=[method], status_code=route_status)
+    app.include_router(router, prefix="/in")
+    client = TestClient(app)
+    for headers, expected in (({"HX-Request": "true"}, for_htmx), ({}, for_others)):
+        response = client.request(method, "/in/", headers=headers)
+        assert (response.status_code, response.text) == expected
+        if not response.text:
+            assert "content-type" not in response.headers or response.status_code == 204
+
+
+def test_none_for_htmx_keeps_headers_and_tasks() -> None:
+    app = FastAPI()
+    done: list[int] = []
+    app.router.route_class = LudicRoute
+
+    @app.delete("/{status}")
+    def delete(status: int, response: Response, tasks: BackgroundTasks) -> None:
+        response.status_code = status
+        response.headers["HX-Trigger"] = "deleted"
+        response.set_cookie("a", "b")
+        tasks.add_task(done.append, status)
+
+    client = TestClient(app)
+    for status in (200, 202):
+        response = client.delete(f"/{status}", headers={"HX-Request": "true"})
+        assert (response.status_code, response.text) == (status, "")
+        assert response.headers["HX-Trigger"] == "deleted"
+        assert response.cookies["a"] == "b"
+    assert done == [200, 202]
