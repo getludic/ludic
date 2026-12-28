@@ -638,6 +638,12 @@ def test_truth_of_an_element() -> None:
     class EmptyField(Field[NoChildren]):
         pass
 
+    class Swapped[A: Attrs, T: AnyChildren](Field[T]):
+        pass
+
+    class EmptySwapped(Swapped[Attrs, NoChildren]):
+        pass
+
     class Page(ComponentStrict[Attrs]):
         def render(self) -> html.b:
             return html.b("x")
@@ -665,7 +671,7 @@ def test_truth_of_an_element() -> None:
         Badge(),
         Logo(),
     ]
-    full += [EmptyField(), Page(), CustomVoid(), Person()]
+    full += [EmptyField(), EmptySwapped(), Page(), CustomVoid(), Person()]
     for element in full:
         assert element, type(element)
         assert len(element) == 0
@@ -677,6 +683,7 @@ def test_truth_of_an_element() -> None:
         Stack(),
         Untyped(),
         Field(),
+        Swapped(),
         Pair(),  # type: ignore[call-arg]  # ty: ignore[missing-argument]
         Blank(),
     ]
