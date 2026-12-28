@@ -4,7 +4,9 @@ from typing import Any
 
 import starlette
 from starlette.datastructures import URL, URLPath
-from starlette.routing import NoMatchFound, Route, Router
+from starlette.routing import NoMatchFound, Router
+
+from .addresses import find_address
 
 
 def join_mounts(prefix: str, suffix: str) -> str:
@@ -30,9 +32,11 @@ class Request(starlette.requests.Request):
     ) -> URLPath:
         """Get URL path for an endpoint.
 
+        A function, a method or a class gets its own address, also if it is in another
+        app that is mounted together with this one. A name works as in Starlette.
+
         Args:
-            endpoint: The endpoint to get the URL path for, can be name or a registered
-                endpoint class.
+            endpoint: The registered function, method or class, or the name of a route.
             **path_params: URL path parameters.
 
         Returns:
@@ -40,19 +44,18 @@ class Request(starlette.requests.Request):
         """
         router: Router = self.scope["router"]
 
-        if isinstance(endpoint, str):
-            endpoint_name = endpoint
-        elif (route := getattr(endpoint, "route", None)) and isinstance(route, Route):
-            endpoint_name = route.name
-        else:
-            raise NoMatchFound(str(endpoint), path_params)
+        if not isinstance(endpoint, str):
+            root_path: str = self.scope.get("root_path", "")
+            outer_path = self.scope.get("app_root_path", root_path)
+            mounted_at = root_path.removeprefix(outer_path)
+            return find_address(router.routes, endpoint, path_params, mounted_at)
 
         try:
-            return router.url_path_for(endpoint_name, **path_params)
+            return router.url_path_for(endpoint, **path_params)
         except NoMatchFound as e:
             if partial_mount := self.scope.get("partial_mount"):
                 return router.url_path_for(
-                    join_mounts(partial_mount, endpoint_name),
+                    join_mounts(partial_mount, endpoint),
                     **path_params,
                 )
             else:
@@ -62,8 +65,7 @@ class Request(starlette.requests.Request):
         """Get URL for an endpoint.
 
         Args:
-            endpoint: The endpoint to get the URL for, can be name or a registered
-                endpoint class.
+            endpoint: The registered function, method or class, or the name of a route.
             **path_params: URL path parameters.
 
         Returns:
