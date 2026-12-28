@@ -24,7 +24,7 @@ from ludic.base import BaseElement, call_with_context, render_element
 from ludic.elements import Blank
 from ludic.format import is_expanded
 from ludic.styles.linked import rendering_response
-from ludic.types import AnyChildren, Nested
+from ludic.types import AnyChildren, JavaScript, Nested, Safe
 from ludic.web import datastructures as ds
 from ludic.web.parsers import BaseParser
 
@@ -78,14 +78,16 @@ async def call_handler(handler: Callable[..., Any], *args: Any, **kwargs: Any) -
 
 
 def has_element(content: Any) -> bool:
-    """Check if it is an element or a t-string, or a list with one."""
+    """Check if it is an element, a t-string or finished HTML, or a list with one."""
     if isinstance(content, list | tuple):
         return any(map(has_element, content))
-    return isinstance(content, BaseElement | Template)
+    if isinstance(content, JavaScript):  # It is safe, but it is not HTML
+        return False
+    return isinstance(content, BaseElement | Template | Safe)
 
 
 def get_element(content: Any, accepts_empty: bool = True) -> BaseElement | None:
-    """Get what to render for an element, a t-string or a list of elements.
+    """Get what to render for an element, a t-string, `Safe` or a list of elements.
 
     Args:
         content: What a handler returned, without the status and the headers.
@@ -101,7 +103,9 @@ def get_element(content: Any, accepts_empty: bool = True) -> BaseElement | None:
         and isinstance(content, list)
         and not any(item is not None for item in content)
     )
-    if is_empty or (isinstance(content, list | Template) and has_element(content)):
+    if is_empty or (
+        isinstance(content, list | Template | Safe) and has_element(content)
+    ):
         return Blank(content)
     return None
 

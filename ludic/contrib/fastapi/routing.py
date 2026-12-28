@@ -14,6 +14,7 @@ from starlette.responses import Response
 from starlette.routing import get_name
 
 from ludic.base import BaseElement
+from ludic.types import Safe
 from ludic.web.requests import Request as LudicRequest
 from ludic.web.responses import (
     LudicResponse,
@@ -53,10 +54,11 @@ def _is_list_of_elements(type_: Any) -> bool:
 def is_base_element(type_: Any) -> bool:
     """Check if a handler with this return type can return HTML.
 
-    That is an element, a t-string or a list of them, also in a union or in a tuple.
+    That is an element, a t-string, `Safe` or a list of them, also in a union or in a
+    tuple.
     """
     return any(
-        lenient_issubclass(get_origin(item) or item, (BaseElement, Template))
+        lenient_issubclass(get_origin(item) or item, (BaseElement, Template, Safe))
         or _is_list_of_elements(item)
         for item in _get_types(type_)
     )

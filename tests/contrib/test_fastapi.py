@@ -17,7 +17,7 @@ from ludic.catalog.layouts import Center, Stack
 from ludic.components import Blank, Component
 from ludic.contrib.fastapi import LudicRoute
 from ludic.html import div, p, span
-from ludic.types import AnyChildren
+from ludic.types import AnyChildren, Safe
 from ludic.web import LudicApp, Request
 from ludic.web.addresses import find_address
 
@@ -437,6 +437,8 @@ REDIRECT = RedirectResponse("/a", 303)
         (Any, [div("x"), p("y")], 200, "<div>x</div><p>y</p>"),
         (Any, ([div("x")], 201), 201, "<div>x</div>"),
         (Any, (t"{p('x')}", 201), 201, "<p>x</p>"),
+        (Safe, Safe("<b>x</b>"), 200, "<b>x</b>"),
+        (Any, (Safe("<b>x</b>"), 201), 201, "<b>x</b>"),
         # These stay JSON
         (div | dict[str, int], {"a": 1}, 200, '{"a":1}'),
         (div | Item, Item(name="x"), 200, '{"name":"x"}'),
@@ -445,6 +447,7 @@ REDIRECT = RedirectResponse("/a", 303)
         (list[Item], [Item(name="x")], 200, '[{"name":"x"}]'),
         (list[int], [], 200, "[]"),
         (Any, [], 200, "[]"),
+        (str, "<b>", 200, '"<b>"'),
         (Any, [1, "a"], 200, '[1,"a"]'),
         (Any, ([], 201), 200, "[[],201]"),
         (None, None, 200, "null"),

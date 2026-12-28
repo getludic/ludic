@@ -19,7 +19,7 @@ from ludic.attrs import NoAttrs
 from ludic.base import BaseElement
 from ludic.components import Component
 from ludic.html import b, li
-from ludic.types import NoChildren, Safe
+from ludic.types import JavaScript, NoChildren, Safe
 from ludic.web import Endpoint, LudicApp
 from ludic.web.parsers import BaseParser
 from ludic.web.responses import (
@@ -330,6 +330,9 @@ class Rows(Endpoint[NoAttrs]):
             "<li>a</li><li>b</li><li>c</li>",
         ),
         (lambda: ([li("a")], 201), 201, "<li>a</li>"),
+        (lambda: Safe("<b>x</b>"), 200, "<b>x</b>"),
+        (lambda: (Safe("<b>x</b>"), 404), 404, "<b>x</b>"),
+        (lambda: [Safe("<b>x</b>"), "<"], 200, "<b>x</b>&lt;"),
         (lambda: (numbers(), 201, {"X-A": "b"}), 201, "<li>1</li><li>2</li>"),
         (lambda: (li(i) for i in "ab"), 200, "<li>a</li><li>b</li>"),
         (lambda: [RequestMethod()], 200, "<li>GET</li>"),
@@ -426,3 +429,12 @@ def test_none_for_htmx(result: Any, method: str, is_htmx: bool, status: int) -> 
     assert (response.status_code, response.text) == (status, "")
     has_trigger = "HX-Trigger" in str(result)
     assert response.headers.get("HX-Trigger") == ("deleted" if has_trigger else None)
+
+
+def test_texts_that_are_not_html() -> None:
+    for text in ("<b>x</b>", li("x").to_html(), JavaScript("alert('x')")):
+        app = LudicApp()
+        app.add_route("/", lambda text=text: text)
+        response = TestClient(app).get("/")
+        assert response.headers["content-type"] == "text/plain; charset=utf-8"
+        assert response.text == text

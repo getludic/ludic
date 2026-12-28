@@ -305,7 +305,9 @@ class LudicApp(Starlette):
 
         - an element, or a t-string with elements in it, whose text is escaped,
         - a list or a generator of elements, for example rows of a table,
-        - a text, which is not HTML, or ``None`` for an empty response,
+        - a text, which is HTML only if it is ``Safe``,
+        - ``None`` for an empty response with 204, or with 200 for a ``DELETE`` request
+          from htmx, so that htmx removes what was deleted,
         - one of these with a status, headers or both: ``return p("Gone"), 410``,
         - a response, for example ``JSONResponse({"hello": "world"})``.
         """
