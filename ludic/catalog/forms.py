@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, NotRequired, Unpack, override
 
+from ludic.annotations import get_fields
 from ludic.attrs import (
     Attrs,
     AttrText,
@@ -479,8 +480,11 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
         form = Form(*fields)
 
     Args:
-        attrs (Any): The mapping or object to create form fields from. Values which
-            are missing or None have no field, all others do, even when empty.
+        attrs (Any): The mapping or object to create form fields from. A value which
+            is missing or None has an empty field if the specification allows that,
+            with ``NotRequired`` or ``| None``. Otherwise it has no field. Browsers
+            choose the first option of an empty ``select``, so give it an option with
+            the value ``""``.
         spec (type[TAttrs]): The specification of the attributes.
 
     Returns:
@@ -489,8 +493,11 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
     fields: list[ComplexChildren] = []
 
     metadata_list = get_spec_metadata(spec, FieldMeta)  # type: ignore[arg-type]
+    declared = get_fields(spec)  # type: ignore[arg-type]
     for name, metadata in metadata_list.items():
         value = _get_value(attrs, name)
+        if value is None and declared[name].can_be_empty:
+            value = ""
         if value is not None:
             fields.append(metadata.format(name, value))
 

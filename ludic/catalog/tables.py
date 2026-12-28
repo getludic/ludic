@@ -243,6 +243,8 @@ def create_rows(
         attrs_list (list[TAttrs]): The list of attributes to create table rows from.
         spec (type[TAttrs]): The specification of the attributes.
 
+    A key which is missing in a row has an empty cell.
+
     Returns:
         tuple[TableHead, *tuple[TableRow, ...]]: list of table rows including header.
     """

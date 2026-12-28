@@ -77,13 +77,16 @@ def test_empty_missing_and_wrong_values(type_: Any, is_list: bool) -> None:
     assert read(type_ | None, "", is_list) is None
     assert read(type_ | None, " ", is_list) is None
     assert read(NotRequired[type_], MISSING, is_list) is MISSING
+    # Browsers send an empty text for an empty field
+    assert read(NotRequired[type_], "", is_list) is MISSING
+    assert read(NotRequired[type_ | None], "", is_list) is None
     for annotation, value in [
         (type_, ""),
         (type_, "wrong"),
         (type_, MISSING),
         (type_ | None, "wrong"),
         (type_ | None, MISSING),
-        (NotRequired[type_], ""),
+        (NotRequired[type_], "wrong"),
     ]:
         with pytest.raises(ValidationError) as error:
             read(annotation, value, is_list)
@@ -160,9 +163,27 @@ def test_function_is_used_in_every_order() -> None:
         assert read(annotation, "5") == 10
         with pytest.raises(ValidationError):
             read(annotation, "wrong")
-    assert read(Annotated[int, double] | None, "") is None
-    with pytest.raises(ValidationError):  # Here the function gets the empty text
-        read(Annotated[int | None, double], "")
+
+
+def test_function_and_an_empty_field() -> None:
+    for annotation in (
+        Annotated[int, double] | None,
+        Annotated[int | None, double],
+        NotRequired[Annotated[int | None, FieldMeta(parser=double)]],
+    ):
+        assert read(annotation, "") is None
+    for annotation in (
+        NotRequired[Annotated[int, double]],
+        Annotated[NotRequired[int], double],  # ty: ignore[invalid-type-form]
+        NotRequired[Annotated[int, FieldMeta(parser=double)]],
+    ):
+        assert read(annotation, "") is MISSING
+        assert read(annotation, "", is_list=True) is MISSING
+    with pytest.raises(ValidationError):
+        read(Annotated[int, double], "")
+    # The function decides if it knows what to do with an empty text
+    assert read(NotRequired[Annotated[str, lambda text: text or "-"]], "") == "-"
+    assert read(Annotated[str, lambda text: text or "-"] | None, "") == "-"
 
 
 def test_parse_does_not_convert() -> None:

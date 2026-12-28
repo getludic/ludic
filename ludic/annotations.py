@@ -1,0 +1,96 @@
+"""Reads what the annotations of a ``TypedDict`` say about its keys."""
+
+from collections.abc import Callable, Mapping
+from functools import lru_cache
+from types import MappingProxyType, NoneType, UnionType
+from typing import (
+    Annotated,
+    Any,
+    NamedTuple,
+    NotRequired,
+    ReadOnly,
+    Required,
+    TypeAliasType,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
+
+
+class Field(NamedTuple):
+    """What the annotation of one key says."""
+
+    type: Any
+    """The type without ``None``, or the whole annotation if it is something else."""
+
+    metadata: tuple[Any, ...]
+    is_optional: bool = False
+    """The annotation is ``X | None``."""
+
+    is_not_required: bool = False
+
+    @property
+    def function(self) -> Callable[[Any], Any] | None:
+        """The function in the metadata that gets the value."""
+        return next((item for item in self.metadata if callable(item)), None)
+
+    @property
+    def can_be_empty(self) -> bool:
+        """The key can be missing or ``None``."""
+        return self.is_optional or self.is_not_required
+
+
+def read_field(annotation: Any) -> Field:
+    """Get the type and the metadata, in any order of the qualifiers around them."""
+    metadata: tuple[Any, ...] = ()
+    is_not_required = False
+    while True:
+        origin = get_origin(annotation)
+        if origin is Annotated:
+            metadata = (*annotation.__metadata__, *metadata)
+            annotation = annotation.__origin__
+        elif origin in (NotRequired, Required, ReadOnly):
+            is_not_required |= origin is NotRequired
+            (annotation,) = get_args(annotation)
+        elif isinstance(annotation, TypeAliasType):
+            annotation = annotation.__value__
+        else:
+            break
+
+    if origin is UnionType:
+        types = [arg for arg in get_args(annotation) if arg is not NoneType]
+        if len(types) == 1 and len(get_args(annotation)) == 2:
+            field = read_field(types[0])
+            metadata = (*field.metadata, *metadata)
+            return Field(field.type, metadata, True, is_not_required)
+    return Field(annotation, metadata, False, is_not_required)
+
+
+@lru_cache
+def get_fields(spec: Any) -> Mapping[str, Field]:
+    """Read all annotations of a class, also those of ``total=False``."""
+    optional = getattr(spec, "__optional_keys__", ())
+    fields = {
+        name: read_field(annotation)
+        for name, annotation in get_type_hints(spec, include_extras=True).items()
+    }
+    return MappingProxyType(
+        {
+            name: field._replace(is_not_required=True) if name in optional else field
+            for name, field in fields.items()
+        }
+    )
+
+
+def is_plain(function: Any) -> bool:
+    """Check if it is metadata of a field or a column without its own function.
+
+    ``FieldMeta`` and ``ColumnMeta`` can be called, but without a ``parser`` they only
+    describe how the value is shown.
+    """
+    if function is None:
+        return True
+    if not hasattr(function, "parser") or function.parser is not None:
+        return False
+    kind = getattr(function, "kind", None)
+    return is_plain(kind) if callable(kind) else True
