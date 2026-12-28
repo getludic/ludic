@@ -136,8 +136,14 @@ class FormField(Component[TChildren, TAttrs]):
                 "font-weight": "bold",
                 "margin-block-end": theme.sizes.xxs,
             },
+            # The text of the inputs is smaller, so their own limit would be narrower
+            # than the one of a button in the same form.
+            ".form-field": {
+                "max-inline-size": theme.measure,
+            },
             (".form-field input", ".form-field textarea", ".form-field select"): {
                 "inline-size": "100%",
+                "max-inline-size": "none",
                 "padding": f"{theme.sizes.xxxxs} {theme.sizes.xs}",
                 "border": (
                     f"{theme.borders.thin} solid {theme.colors.light.darken(2)}"

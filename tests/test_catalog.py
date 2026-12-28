@@ -29,7 +29,7 @@ from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.quotes import Quote
 from ludic.catalog.tables import Table, TableHead, TableRow
 from ludic.catalog.typography import Code, Link, Paragraph
-from ludic.html import b, span
+from ludic.html import b, li, span, style
 from ludic.styles import themes
 from ludic.types import Safe
 from ludic.utils import get_element_attrs_annotations
@@ -480,3 +480,17 @@ def test_nav_item_with_active_subsection_does_not_change_the_list_of_classes() -
             '<a href="/" class="btn">Home</a></li>'
         )
     assert classes == ["item"]
+
+
+def test_lists_keep_li() -> None:
+    items = ("A", li("B", id="b"), Item("C"))
+    html = '<li>A</li><li id="b">B</li><li>C</li>'
+    assert List(*items).to_html() == f"<ul>{html}</ul>"
+    assert NumberedList(*items).to_html() == f"<ol>{html}</ol>"
+
+
+def test_form_fields_are_as_wide_as_buttons() -> None:
+    """The limit of an input would be narrower, because its text is smaller."""
+    css = style.from_components(InputField, theme=themes.LightTheme()).to_html()
+    assert ".form-field { max-inline-size: 70ch; }" in css
+    assert "inline-size: 100%; max-inline-size: none;" in css
