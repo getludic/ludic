@@ -95,6 +95,9 @@ class Tabs(Component[Tab, TabsAttrs]):
                 "color": theme.colors.dark,
                 "border-block-end-color": theme.colors.primary,
             },
+            ".box.invert .tabs > .tab-input + .tab-label": {
+                "color": "inherit",
+            },
             ".tabs > .tab-input:focus-visible + .tab-label": {
                 "outline": f"{theme.borders.normal} solid {theme.colors.primary}",
                 "outline-offset": theme.borders.normal,

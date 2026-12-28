@@ -42,11 +42,7 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
                     "color": theme.colors.dark.lighten(1),
                 },
                 "footer a": {
-                    "text-decoration": "none",
                     "color": theme.colors.dark.darken(1),
-                },
-                "footer a:hover": {
-                    "text-decoration": "underline",
                 },
             }
         }

@@ -9,6 +9,7 @@ from typing import (
     SupportsIndex,
     TypedDict,
     TypeVar,
+    override,
 )
 
 from .utils import (
@@ -77,15 +78,30 @@ class Color(str):
         """
         return type(self)(pick_readable_color_for(self))
 
+    @property
+    def text(self) -> Color:
+        """The shade for text such as links, which is the color itself by default."""
+        return self
+
 
 class ColorRange(Color):
-    """Color class."""
+    """Shades of one color from the darkest to the lightest.
+
+    The color itself is the shade at the ``position``, the middle one by default. If it
+    is not readable as text, such as links on the page, set another shade as ``text``:
+
+        ColorRange(["#276662", "#4ecdc4", "#dbf5f3"], text="#237a74")
+    """
 
     variants: list[str]
     position: int
+    _text: str | None
 
     def __new__(
-        cls, variants: list[str] | str, position: int | None = None
+        cls,
+        variants: list[str] | str,
+        position: int | None = None,
+        text: str | None = None,
     ) -> ColorRange:
         if isinstance(variants, str):
             variants = [variants]
@@ -96,7 +112,14 @@ class ColorRange(Color):
         self = super().__new__(cls, variants[position])
         self.variants = variants
         self.position = position
+        self._text = text
         return self
+
+    @property
+    @override
+    def text(self) -> Color:
+        """The shade for text such as links, which is the color itself by default."""
+        return self if self._text is None else Color(self._text)
 
     def darken(self, shift: int = 1) -> Self:
         """Pick darker color from the range by given shift.

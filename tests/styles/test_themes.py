@@ -7,9 +7,13 @@ from typing import Any, override
 import pytest
 
 from ludic.attrs import GlobalAttrs
+from ludic.catalog.pages import HtmlPage
 from ludic.components import Component
 from ludic.html import a, b, div, style
+from ludic.styles.collect import from_components
+from ludic.styles.highlight import LudicLight
 from ludic.styles.themes import (
+    CodeBlock,
     Colors,
     DarkTheme,
     Fonts,
@@ -49,6 +53,35 @@ def test_theme_colors() -> None:
     assert theme.colors.dark.lighten(10).rgb == (153, 153, 153)
 
     assert theme.colors.primary.darken(10).rgb == (97, 115, 126)
+
+
+def test_color_for_text() -> None:
+    shades = ["#111", "#222", "#333"]
+    assert Color("#123456").text == "#123456"
+    assert ColorRange(shades).text == "#222"
+
+    color = ColorRange(shades, text="#444")
+    assert color == "#222"
+    assert color.text == "#444"
+    assert color.darken().text == "#111"
+
+
+def test_links_have_the_color_for_text() -> None:
+    def get_link_color(colors: Colors) -> object:
+        styles = from_components(HtmlPage, theme=LightTheme(colors=colors))
+        return dict(styles)["a"]["color"]
+
+    shades = ["#111", "#222", "#333"]
+    assert get_link_color(Colors(primary=ColorRange(shades))) == "#222"
+    assert get_link_color(Colors(primary=ColorRange(shades, text="#444"))) == "#444"
+
+
+def test_defaults_for_other_themes_do_not_change() -> None:
+    """Other themes combine them with their own colors, so they must stay the same."""
+    assert Colors().primary.text == "#4ecdc4"
+    assert CodeBlock().color == "#414549"
+    assert CodeBlock().line_number_color == "#c2c2c2"
+    assert CodeBlock().style is LudicLight
 
 
 def test_theme_font_sizes() -> None:
