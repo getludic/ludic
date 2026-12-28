@@ -19,7 +19,10 @@ class Anchor(Component[str, AnchorAttrs]):
         lambda theme: {
             "a.anchor": {
                 "font-family": theme.fonts.secondary,
-                "color": theme.colors.light.darken(1),
+                # Less visible than the heading, but still readable
+                "color": (
+                    f"color-mix(in srgb, {theme.colors.dark} 80%, {theme.colors.white})"
+                ),
                 "text-decoration": "none",
             },
             "a.anchor:hover": {

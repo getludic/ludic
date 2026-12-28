@@ -48,6 +48,8 @@ class NavItem(Component[PrimitiveChildren, NavItemAttrs]):
             "li.nav-item.section.active-subsection .btn": {
                 "font-weight": "bold",
                 "background": "none",
+                # The color of a button is made for the background it does not have here
+                "color": "inherit",
             },
             "li.nav-item.subsection": {
                 "padding-inline-start": theme.sizes.m,

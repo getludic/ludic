@@ -8,11 +8,22 @@ from .types import BaseSize, Color, ColorRange, Size, SizeClamp
 
 highlight_light: str | type = "default"
 highlight_dark: str | type = "default"
+# The built-in themes have styles that are readable on their backgrounds. The others are
+# kept as they are for themes with their own background.
+_readable_light: str | type = "default"
+_readable_dark: str | type = "default"
 try:
-    from .highlight import LudicDark, LudicLight
+    from .highlight import (
+        LudicDark,
+        LudicDarkReadable,
+        LudicLight,
+        LudicLightReadable,
+    )
 
     highlight_light = LudicLight
     highlight_dark = LudicDark
+    _readable_light = LudicLightReadable
+    _readable_dark = LudicDarkReadable
 except ImportError:
     pass
 
@@ -239,14 +250,14 @@ class DarkTheme(Theme):
 
     colors: Colors = field(
         default_factory=lambda: Colors(
-            primary=ColorRange(["#de946f", "#bd7b5b", "#9e674c"]),
+            primary=ColorRange(["#de946f", "#bd7b5b", "#9e674c"], text="#de946f"),
             secondary=Color("#a79272"),
             success=Color("#56A677"),
             info=Color("#518eb5"),
             warning=Color("#d09d3c"),
             danger=Color("#e15c4d"),
-            light=ColorRange(["#665949", "#52473a", "#302a22"]),
-            dark=ColorRange(["#cfc5b6", "#cab8a5", "#a69685"]),
+            light=ColorRange(["#665949", "#43392f", "#302a22"]),
+            dark=ColorRange(["#cfc5b6", "#cab8a5", "#b1a394"]),
             white=ColorRange(["#302a22", "#231f1a", "#12100e"]),
             black=ColorRange(["#f2ebe1", "#ebe4da", "#cfc5b6"]),
         ),
@@ -256,7 +267,7 @@ class DarkTheme(Theme):
             color=ColorRange(["#ebe4da", "#cfc5b6", "#cab8a5"]),
             background_color=ColorRange(["#52473a", "#302a22", "#231f1a"]),
             line_number_color=Color("#a69685"),
-            style=highlight_dark,
+            style=_readable_dark,
         )
     )
 
@@ -266,6 +277,21 @@ class LightTheme(Theme):
     """Light theme."""
 
     name: str = "light"
+
+    # The defaults of ``Colors`` and ``CodeBlock`` stay as they are, because other
+    # themes combine them with their own colors.
+    colors: Colors = field(
+        default_factory=lambda: Colors(
+            primary=ColorRange(["#276662", "#4ecdc4", "#dbf5f3"], text="#237a74"),
+        ),
+    )
+    code: CodeBlock = field(
+        default_factory=lambda: CodeBlock(
+            color=Color("#3e4246"),
+            line_number_color=Color("#6e6e6e"),
+            style=_readable_light,
+        )
+    )
 
 
 _DEFAULT_THEME: Theme = LightTheme()
