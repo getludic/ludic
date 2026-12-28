@@ -2,9 +2,9 @@ name: Test
 
 on:
   push:
-    branches: [ v0.5 ]
+    branches: [ v0.5, "release/**" ]
   pull_request:
-    branches: [ v0.5 ]
+    branches: [ v0.5, "release/**" ]
 
 jobs:
 
