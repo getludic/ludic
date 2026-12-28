@@ -123,7 +123,9 @@ def _get_message(cls: type[BaseElement], key: str) -> str | None:
         return None
     name = _get_html_name(key)
     names = {_get_html_name(item): item for item in sorted(known, reverse=True)}
-    if not name or name in {*names, *_VALID_NAMES} or name.startswith(_FREE_PREFIXES):
+    if not name.strip("_") or name in {*names, *_VALID_NAMES}:  # hyperscript has "_"
+        return None
+    if name.startswith(_FREE_PREFIXES):
         return None
 
     similar = [item for item in sorted(known) if _is_typo(key, item)]
