@@ -297,5 +297,22 @@ def test_cache_does_not_grow_with_themes_created_in_requests(
         styles = from_loaded(cache=True, theme=theme)
         assert from_loaded(cache=True, theme=theme) is styles
         assert format_styles(styles) == format_styles(from_loaded(theme=theme))
-    [entries] = empty_cache.values()
+    [(_, entries)] = empty_cache.values()
     assert len(entries) == 3
+
+
+def test_cached_styles_contain_components_imported_later(
+    empty_cache: dict[str, Any],
+) -> None:
+    theme = LightTheme()
+    assert ".late" not in from_loaded(cache=True, theme=theme)
+
+    class Late(Component[AnyChildren, Attrs]):
+        styles = {".late": {"color": "red"}}
+
+    try:
+        styles = from_loaded(cache=True, theme=theme)
+        assert styles[".late"] == {"color": "red"}
+        assert from_loaded(cache=True, theme=theme) is styles
+    finally:
+        del COMPONENT_REGISTRY["Late"]

@@ -9,9 +9,9 @@ from ludic.base import BaseElement
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
 
-# The styles per theme name. Themes with the same name can have other values, so there
-# can be more styles for one name.
-GLOBAL_STYLES_CACHE: MutableMapping[str, tuple["_CacheEntry", ...]] = {}
+# The number of loaded components and their styles per theme name. Themes with the same
+# name can have other values, so there can be more styles for one name.
+GLOBAL_STYLES_CACHE: MutableMapping[str, tuple[int, tuple["_CacheEntry", ...]]] = {}
 
 # The most themes with the same name to keep, because apps can create them in requests.
 _MAX_THEMES_PER_NAME = 64
@@ -211,9 +211,9 @@ def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles
     """Global styles collector from loaded components.
 
     Args:
-        cache (bool): Whether to cache the result. Default is False. Themes with other
-            values have their own styles, but a theme changed after its styles were
-            cached keeps them. Change a copy.
+        cache (bool): Whether to cache the result until more components are loaded.
+            Default is False. Themes with other values have their own styles, but a
+            theme changed after its styles were cached keeps them. Change a copy.
         theme (Theme): The theme of the styles, the default theme if None.
 
     Returns:
@@ -223,17 +223,18 @@ def from_loaded(cache: bool = False, theme: Theme | None = None) -> GlobalStyles
 
     theme = theme or get_default_theme()
 
-    entries = GLOBAL_STYLES_CACHE.get(theme.name, ())
+    loaded = [cls for classes in list(COMPONENT_REGISTRY.values()) for cls in classes]
+    count, entries = GLOBAL_STYLES_CACHE.get(theme.name, (0, ()))
+    if count != len(loaded):
+        entries = ()
     if cache and (entry := _find_entry(entries, theme)):
         return entry.styles
 
     # Before the styles are made, because they can fill cached properties
     snapshot = _take_snapshot(theme) if cache else None
-    loaded = (
-        element for elements in COMPONENT_REGISTRY.values() for element in elements
-    )
     result = from_components(*loaded, theme=theme)
     if snapshot and result:
         entry = _CacheEntry(theme, snapshot, result)
-        GLOBAL_STYLES_CACHE[theme.name] = (*entries, entry)[-_MAX_THEMES_PER_NAME:]
+        entries = (*entries, entry)[-_MAX_THEMES_PER_NAME:]
+        GLOBAL_STYLES_CACHE[theme.name] = (len(loaded), entries)
     return result
