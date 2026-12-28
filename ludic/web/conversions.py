@@ -4,10 +4,14 @@ import math
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Any, Final
+from enum import Enum
+from functools import lru_cache
+from typing import Any, Final, Literal, get_args, get_origin
 from uuid import UUID
 
-from ludic.annotations import Field
+from starlette.datastructures import UploadFile
+
+from ludic.annotations import Field, is_plain, read_field
 
 _FALSE: Final = ("", "false", "0", "off")
 
@@ -36,10 +40,23 @@ CONVERTERS: Final[Mapping[Any, Callable[[str], Any]]] = {
 }
 
 
+@lru_cache
+def _get_converter(type_: Any) -> Callable[[str], Any] | None:
+    if get_origin(type_) is Literal:
+        # The texts are the last ones, so "1" stays a text in ``Literal[1, "1"]``
+        args = sorted(get_args(type_), key=lambda arg: isinstance(arg, str))
+        return {str(arg): arg for arg in args}.__getitem__
+    if isinstance(type_, type) and issubclass(type_, Enum):
+        # Ludic writes ``Color.RED`` if the member is not from StrEnum or IntEnum
+        members = {str(member.value): member for member in type_}
+        members |= {str(member): member for member in type_}
+        return lambda text: members[text] if text in members else type_(text)
+    return CONVERTERS.get(type_)
+
+
 def convert(field: Field, value: Any) -> Any:
     """Convert a text if the type is not a text, and leave other values."""
-    converter = CONVERTERS.get(field.type)
-    if converter is None or not isinstance(value, str):
+    if not isinstance(value, str) or not (converter := _get_converter(field.type)):
         return value
     if field.is_optional and field.type is bool and is_empty(value):
         return None  # The other types do not accept an empty text
@@ -49,3 +66,27 @@ def convert(field: Field, value: Any) -> Any:
 def is_empty(value: Any) -> bool:
     """Check if the browser sent an empty field."""
     return isinstance(value, str) and not value.strip()
+
+
+def has_more_than_text(field: Field) -> bool:
+    """Check if the type is a file or a list, so one text is not enough."""
+    is_known = field.type is UploadFile or get_origin(field.type) is list
+    return is_known and is_plain(field.function)
+
+
+def read_values(field: Field, values: list[Any]) -> Any:
+    """Get the file, or a list of all values with the same name."""
+    # Browsers send a file without a name if nothing is chosen
+    values = [
+        value for value in values if not isinstance(value, UploadFile) or value.filename
+    ]
+    if field.type is UploadFile:
+        return values[-1] if values else None
+    item = read_field(get_args(field.type)[0])
+    if any(
+        isinstance(value, UploadFile) != (item.type is UploadFile) for value in values
+    ):
+        raise TypeError("The form has a file instead of a text or the opposite")
+    if function := None if is_plain(item.function) else item.function:
+        values = [function(value) for value in values]
+    return [convert(item, value) for value in values]

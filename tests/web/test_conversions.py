@@ -141,7 +141,7 @@ def test_types_that_are_not_converted() -> None:
     assert read(int | str, "5") == "5"
     assert read(Any, "5") == "5"
     assert read(Number, "5") == 5
-    for annotation in (list[int], int | float, bytes):
+    for annotation in (list, dict[str, str], int | float, bytes):
         with pytest.raises(ValidationError):
             read(annotation, "5")
 
