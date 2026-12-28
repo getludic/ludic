@@ -1,12 +1,15 @@
+import asyncio
 import re
 from collections import UserString
+from enum import StrEnum
 from html import unescape
 from pathlib import PurePosixPath
-from typing import override
+from typing import Any, override
 from urllib.parse import unquote, urljoin, urlsplit
 
 import pytest
 from starlette.applications import Starlette
+from starlette.convertors import CONVERTOR_TYPES, Convertor
 from starlette.requests import Request as StarletteRequest
 from starlette.responses import PlainTextResponse
 from starlette.routing import Mount as StarletteMount
@@ -199,7 +202,6 @@ values = LudicApp(
         ("hidden", {"name": "."}, "/hidden/%252E%252E"),
         ("file", {"name": "a/../../b"}, "/files/a/%252E%252E/%252E%252E/b"),
         ("in:show", {"org": "..", "name": "."}, "/in/%252E%252E/%252E"),
-        ("file", {"name": "/../b"}, "/files/%2F%252E%252E/b"),
         ("static", {"path": "../a"}, "/static/%252E%252E/a"),
         ("any", {"name": ".."}, "/%252E%252E"),
     ],
@@ -216,15 +218,155 @@ def test_dots_do_not_change_the_path(
     assert urljoin("http://a.b/c/d", path) == f"http://a.b{url}"
 
 
-@pytest.mark.parametrize("value", ["/x.com", "//x.com/a", "/", "a//b", "/../x"])
+@pytest.mark.parametrize("value", ["/x.com", "//x.com/a", "/", "a//b"])
 def test_slash_at_the_start_of_a_path_is_quoted(value: str) -> None:
     client = TestClient(values)
     for name in ("any", "file"):
         path = values.url_path_for(name, name=value)
         assert not urlsplit(path).netloc
         assert "//" not in path or value == "a//b"
-        if ".." not in value:
-            assert unescape(client.get(path).text) == f"<div>{value!r}</div>"
+        assert unescape(client.get(path).text) == f"<div>{value!r}</div>"
+
+
+class SlugConvertor(Convertor[str]):
+    regex = "[a-z0-9-]+"
+
+    def convert(self, value: str) -> str:
+        return value
+
+    def to_string(self, value: str) -> str:
+        return re.sub("[^a-z0-9]+", "-", value.lower()).strip("-")
+
+
+class LowerConvertor(Convertor[str]):
+    regex = "[^/]+"
+
+    def convert(self, value: str) -> str:
+        return value
+
+    def to_string(self, value: str) -> str:
+        return value.lower()
+
+
+class Color(StrEnum):
+    RED = "red?"
+
+
+class ColorConvertor(Convertor[Color]):
+    regex = "[a-z]+"
+
+    def convert(self, value: str) -> Color:
+        return Color[value.upper()]
+
+    def to_string(self, value: Color) -> str:
+        return value.name.lower()
+
+
+@pytest.fixture
+def pages(monkeypatch: pytest.MonkeyPatch) -> LudicApp:
+    for name, convertor in {
+        "slug": SlugConvertor(),
+        "lower": LowerConvertor(),
+        "color": ColorConvertor(),
+    }.items():
+        monkeypatch.setitem(CONVERTOR_TYPES, name, convertor)
+
+    def page(request: Request) -> PlainTextResponse:
+        return PlainTextResponse(repr([*request.path_params.values()]))
+
+    static = LudicApp(routes=[Route("/{path:path}", page)])
+    return LudicApp(
+        routes=[
+            Route("/items/", page, name="items"),
+            Route("/items/{name}", page, name="item"),
+            Route("/items/{name}/edit", page, name="edit"),
+            Route("/browse/{path:path}", page, name="browse"),
+            Route("/posts/{title:slug}", page, name="post"),
+            Route("/lower/{title:lower}", page, name="lower"),
+            Route("/colors/{color:color}", page, name="color"),
+            Route("/both/{name}/{path:path}", page, name="both"),
+            Mount("/static", app=static, name="static"),
+        ]
+    )
+
+
+def open_page(app: LudicApp, path: str) -> str:
+    """Open the page like a browser and a real server, which decodes the path once.
+
+    ``TestClient`` decodes it twice, so it hides mistakes.
+    """
+    url = urlsplit(urljoin("http://a.b/", path))
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": unquote(url.path),
+        "query_string": url.query.encode(),
+        "headers": [],
+    }
+    sent: list[Any] = []
+
+    async def receive() -> Any:
+        return {"type": "http.request"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    assert sent[0]["status"] == 200, path
+    return b"".join(message.get("body", b"") for message in sent).decode()
+
+
+@pytest.mark.parametrize(
+    ("name", "params", "url", "value"),
+    [
+        ("browse", {"path": PurePosixPath("a").parent}, "/browse/", ""),
+        ("browse", {"path": "."}, "/browse/", ""),
+        ("browse", {"path": "a/b/.."}, "/browse/a/", "a/"),
+        ("browse", {"path": "a/.."}, "/browse/", ""),
+        ("browse", {"path": "/../b"}, "/browse/b", "b"),
+        ("browse", {"path": "./a?/./b"}, "/browse/a%3F/b", "a?/b"),
+        ("browse", {"path": UserString("a?/../b?")}, "/browse/b%3F", "b?"),
+        ("static", {"path": "."}, "/static/", ""),
+        ("static", {"path": "./style.css"}, "/static/style.css", "style.css"),
+        ("static", {"path": "css/../js/x.js"}, "/static/js/x.js", "js/x.js"),
+        ("both", {"name": ".", "path": "."}, "/both/%252E/", None),
+        # They would lead to another page
+        ("browse", {"path": ".."}, "/browse/%252E%252E", "%2E%2E"),
+        (
+            "browse",
+            {"path": "../../items/"},
+            "/browse/%252E%252E/%252E%252E/items/",
+            None,
+        ),
+        (
+            "browse",
+            {"path": "a/../../items/"},
+            "/browse/a/%252E%252E/%252E%252E/items/",
+            None,
+        ),
+        ("item", {"name": "."}, "/items/%252E", "%2E"),
+        ("edit", {"name": "."}, "/items/%252E/edit", "%2E"),
+        ("edit", {"name": ".."}, "/items/%252E%252E/edit", "%2E%2E"),
+        # Own convertors
+        ("post", {"title": "Hello, World!"}, "/posts/hello-world", "hello-world"),
+        ("post", {"title": "100% Cotton"}, "/posts/100-cotton", "100-cotton"),
+        ("lower", {"title": "Who?#"}, "/lower/who%3F%23", "who?#"),
+        ("lower", {"title": "A%2E"}, "/lower/a%252e", "a%2e"),
+        ("lower", {"title": "a?"}, "/lower/a%3F", "a?"),
+        ("color", {"color": Color.RED}, "/colors/red", None),
+        ("item", {"name": Color.RED}, "/items/red%3F", "red?"),
+        ("static", {"path": Color.RED}, "/static/red%3F", "red?"),
+    ],
+)
+def test_values_that_people_write(
+    pages: LudicApp, name: str, params: dict[str, Any], url: str, value: str | None
+) -> None:
+    path = pages.url_path_for(name, **params)
+    assert path == url
+    assert urlsplit(urljoin("http://a.b/", path)).path == url
+    text = open_page(pages, path)
+    if value is not None:
+        assert text == repr([value])
 
 
 def test_mount_removes_slashes_at_the_start() -> None:

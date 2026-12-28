@@ -19,11 +19,11 @@ from ludic.web.datastructures import QueryParams
 from ludic.web.endpoints import HTTPEndpoint
 from ludic.web.handler_checks import (
     PathParameterWarning,
-    QueryInPathWarning,
+    PathValueWarning,
     UnfilledParameterWarning,
     check_query,
 )
-from ludic.web.routing import Mount
+from ludic.web.routing import Mount, Route
 
 app = LudicApp()
 
@@ -226,7 +226,7 @@ static.mount("/static", LudicApp(), name="static")
 
 
 def test_query_in_a_parameter_of_a_path() -> None:
-    with pytest.warns(QueryInPathWarning) as caught:
+    with pytest.warns(PathValueWarning) as caught:
         url = static.url_path_for("static", path="style.css?v=3")
     assert url == "/static/style.css%3Fv=3"
     (item,) = caught
@@ -255,9 +255,21 @@ def test_query_in_a_parameter_of_a_request() -> None:
 
     app = LudicApp(routes=[Mount("/static", app=LudicApp(), name="static")])
     app.add_route("/", Links)
-    with pytest.warns(QueryInPathWarning) as caught:
+    with pytest.warns(PathValueWarning) as caught:
         TestClient(app).get("/")
     assert [item.filename for item in caught] == [__file__, __file__]
+
+
+def test_none_in_a_path() -> None:
+    app = LudicApp(routes=[Route("/users/{id}", create_handler(Any), name="user")])
+    with pytest.warns(PathValueWarning) as caught:
+        assert app.url_path_for("user", id=None) == "/users/None"
+    (item,) = caught
+    assert str(item.message) == (
+        "The address has id=None, so its path has the text 'None'. Is it an object "
+        "that is not saved yet?"
+    )
+    assert item.filename == __file__
 
 
 def test_no_false_alarm_about_a_query_in_a_path() -> None:

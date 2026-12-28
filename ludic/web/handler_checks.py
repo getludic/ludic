@@ -25,8 +25,8 @@ class PathParameterWarning(LudicWarning):
     """A handler declares a type, but it gets a text from the path."""
 
 
-class QueryInPathWarning(LudicWarning):
-    """A parameter of a path has a query, which gets quoted."""
+class PathValueWarning(LudicWarning):
+    """A parameter of a path is probably a mistake: it is ``None`` or has a query."""
 
 
 _LUDIC: Final = f"{Path(__file__).parents[1]}{os.sep}"
@@ -122,14 +122,20 @@ def check_query(
 
 
 def check_path_params(params: Mapping[str, Any]) -> None:
-    """Warn if somebody adds a query to a parameter instead of the whole address."""
+    """Warn about ``None`` and about a query, which belongs after the address."""
     for name, value in params.items():
-        if isinstance(value, str) and (match := _QUERY.search(value)):
+        if value is None:
+            message = (
+                f"The address has {name}=None, so its path has the text 'None'. Is it "
+                "an object that is not saved yet?"
+            )
+        elif isinstance(value, str) and (match := _QUERY.search(value)):
             path, query = value[: match.start()], value[match.start() :]
-            warnings.warn(
+            message = (
                 f"The address has {name}={value!r}, where the '?' is quoted, because "
                 f"it is a part of the path. If {query!r} is a query, add it after the "
-                f'address: f"{{request.url_path_for(..., {name}={path!r})}}{query}".',
-                QueryInPathWarning,
-                skip_file_prefixes=(_LUDIC,),
+                f'address: f"{{request.url_path_for(..., {name}={path!r})}}{query}".'
             )
+        else:
+            continue
+        warnings.warn(message, PathValueWarning, skip_file_prefixes=(_LUDIC,))

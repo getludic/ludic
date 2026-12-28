@@ -285,7 +285,8 @@ def check_attributes(enabled: bool = True) -> None:
     expected, for example a dictionary or a function that is not called. An
     ``InputValueWarning`` reports a value that browsers do not show, for example a
     ``datetime`` with a time zone in ``input(type="datetime-local")``. A
-    ``QueryInPathWarning`` reports a query in a parameter of ``url_path_for``.
+    ``PathValueWarning`` reports ``None`` or a query in a parameter of
+    ``url_path_for``.
 
     ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
     dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the
