@@ -58,7 +58,7 @@ class UnknownAttributeWarning(LudicWarning):
 
 
 class AccessibilityWarning(LudicWarning):
-    """A page does not work for people who use a screen reader."""
+    """A page does not work for people who use a screen reader or a phone."""
 
 
 class InputValueWarning(LudicWarning):
@@ -314,7 +314,8 @@ def check_attributes(enabled: bool = True) -> None:
     That is an ``UnknownAttributeWarning``. All warnings inherit from ``LudicWarning``.
 
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
-    reports a form field without a name for screen readers and a page without ``lang``.
+    reports a form field without a name for screen readers and a page without ``lang``
+    or without a ``viewport`` for phones.
     A ``ChildWarning`` reports a child that is in the page as something else than
     expected, for example a dictionary or a function that is not called. An
     ``InputValueWarning`` reports a value that browsers do not show, for example a

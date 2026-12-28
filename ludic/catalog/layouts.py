@@ -38,6 +38,10 @@ class Stack(Block):
             ".stack > * + *": {
                 "margin-block-start": theme.sizes.xl,
             },
+            # The padding of Center is added to its width
+            ".stack > .center": {
+                "inline-size": f"calc(100% - 2 * {_get_center_padding(theme)})",
+            },
             ".stack.recursive *": {
                 "margin-block": "0",
             },

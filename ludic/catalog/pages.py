@@ -1,4 +1,6 @@
 import json
+import re
+from collections.abc import Iterable
 from typing import Any, Literal, Never, Unpack, override
 from urllib.parse import urlencode
 
@@ -11,7 +13,7 @@ from ludic.attrs import (
     _HtmlTagAttrs,
 )
 from ludic.base import BaseElement
-from ludic.components import Component, ComponentStrict
+from ludic.components import Blank, Component, ComponentStrict
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
 from ludic.styles.collect import from_loaded
 from ludic.styles.linked import get_styles_path
@@ -26,6 +28,8 @@ DARK_STYLES_ID = "ludic-dark-styles"
 
 COLOR_SCHEME_KEY = "ludic-color-scheme"
 """The localStorage key that remembers the color scheme picked by the visitor."""
+
+_VIEWPORT = re.compile(r"""<meta\s[^>]*\bname\s*=\s*["']?\s*viewport\b""", re.I)
 
 _RESTORE_COLOR_SCHEME = JavaScript(
     "(() => {"
@@ -68,6 +72,7 @@ class _HtmlHeadAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     title: T | N
     favicon: T | N
     charset: T | N
+    viewport: T | N
     load_styles: bool | N
     style_plain_elements: bool | N
     styles_url: str | N  # changed as a text, so it cannot be a t-string
@@ -99,6 +104,20 @@ class HtmlBodyAttrs(_HtmlBodyAttrs[Never], total=False):
     pass
 
 
+def _has_viewport(children: Iterable[Any]) -> bool:
+    """Check if there is a ``meta`` with the name "viewport", in any case of letters."""
+    for child in children:
+        if isinstance(child, meta):
+            if str(child.attrs.get("name")).strip().lower() == "viewport":
+                return True
+        elif isinstance(child, Safe):
+            if _VIEWPORT.search(child):
+                return True
+        elif isinstance(child, Blank) and _has_viewport(child.children):
+            return True
+    return False
+
+
 class Head(Component[AnyChildren, HtmlHeadAttrs]):
     """The head of an HTML page with the styles of all loaded components.
 
@@ -107,13 +126,15 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     - ``title``, by default "Ludic App"
     - a link to the ``favicon``, if there is one
     - ``charset``, by default "utf-8"
+    - ``viewport``, by default "width=device-width, initial-scale=1", so that phones
+      show the page in its real size and do not make it smaller. A ``meta`` with this
+      name among the children replaces it.
     - ``htmx_config``. By default, htmx replaces the whole target (``outerHTML``) if an
       element has no ``hx_swap``. ``htmx_config={}`` leaves it out.
     - the styles
     - with ``dark_theme``, its styles and a script that restores the color scheme
       which the visitor picked. There is no other script.
-    - the children, for example ``meta(name="viewport", content="width=device-width")``,
-      which is not there by itself
+    - the children, for example ``meta(name="description", content="...")``
 
     The styles of every imported component are included, whether the page uses it
     or not. ``load_styles=False`` leaves them out, for a page with its own
@@ -131,7 +152,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     and the choice is remembered in the browser.
 
     Other elements and components take ``None`` like an attribute that is not given.
-    Here, it leaves out what the attribute adds: ``charset=None`` and
+    Here, it leaves out what the attribute adds: ``charset=None``, ``viewport=None`` and
     ``htmx_config=None`` write no ``meta``, ``load_styles=None`` no styles, and
     ``title=None`` leaves the title empty. ``style_plain_elements=None`` does what the
     theme says.
@@ -195,6 +216,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
             elements.append(link(rel="icon", href=favicon, type="image/x-icon"))
         if charset := self.attrs.get("charset", "utf-8"):
             elements.append(meta(charset=charset))
+        viewport = self.attrs.get("viewport", "width=device-width, initial-scale=1")
+        if viewport and not _has_viewport(self.children):
+            elements.append(meta(name="viewport", content=viewport))
         # The key is "defaultSwapStyle" in htmx 2 and "defaultSwap" in htmx 4.
         default_config = {"defaultSwapStyle": "outerHTML", "defaultSwap": "outerHTML"}
         if config := self.attrs.get("htmx_config", default_config):
@@ -280,6 +304,9 @@ _LINKS_IN_TEXT = (
     ".quote *)"  # Its source is in a footer
 )
 
+# The components whose children are in a row
+_ROWS = ":where(.cluster, .navbar-content, .with-sidebar)"
+
 
 def _get_lists(theme: Theme) -> GlobalStyles:
     lists: tuple[str, ...] = ("ul", "ol")
@@ -346,6 +373,7 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
           <head>
             <title>My App</title>
             <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta name="htmx-config" content="{...}">
           </head>
           <body>Hello!</body>
@@ -455,6 +483,36 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
                 if theme.style_plain_elements
                 else {("img", "svg"): {"width": "100%"}}
             ),
+            # Nothing should be wider than a phone. Larger windows stay as they are.
+            "@media (max-width: 48em)": {
+                ("input", "select", "textarea", "iframe", "video", "canvas"): {
+                    "max-inline-size": f"min(100%, {theme.measure})",
+                },
+                # A percentage in a cell would make its column too narrow
+                (
+                    ":where(td, th) input",
+                    ":where(td, th) select",
+                    ":where(td, th) textarea",
+                ): {
+                    "max-inline-size": theme.measure,
+                },
+                # Otherwise, it would keep its height and get empty bands
+                "video:where([width][height])": {
+                    "block-size": "auto",
+                },
+                "fieldset": {
+                    "min-inline-size": "auto",
+                },
+                # Long words break. With ``min-inline-size: 0``, they would too, but
+                # buttons and icons would shrink in a row that does not wrap.
+                f"{_ROWS} > *": {
+                    "max-inline-size": f"min(100%, {theme.measure})",
+                },
+                f"{_ROWS} > :is(div, header, nav, main, footer)": {
+                    "max-inline-size": "100%",
+                },
+                **looks.get_narrow_elements(theme),
+            },
             # utilities
             ".text-align-center": {
                 "text-align": _important("center"),

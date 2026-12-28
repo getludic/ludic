@@ -1,6 +1,5 @@
 """Plain elements in a page look like the catalog, and everything else is stronger."""
 
-import re
 from typing import Any
 
 import pytest
@@ -107,14 +106,13 @@ def get_space(node: Node) -> str:
 @pytest.mark.parametrize("theme", THEMES, ids=lambda theme: theme.name)
 def test_rules_have_no_specificity(theme: Theme) -> None:
     rules: Any = looks.get_plain_elements(theme)
-    selectors = [key for key in rules if not key.startswith("@")]
-    [media] = [rule for key, rule in rules.items() if key.startswith("@")]
-    assert len(selectors) > 30
-    for selector in (*selectors, *media):
-        elements = selector.count("::")
-        assert get_specificity(selector) == (0, 0, elements), selector
-        # A browser would skip the whole rule
-        assert not re.search(r":where\([^()]*::", selector), selector
+    assert len(rules) > 30
+    for selector in (*rules, *looks.get_narrow_elements(theme)):
+        assert isinstance(selector, str)
+        before, colons, _ = selector.partition("::")
+        assert get_specificity(selector) == (0, 0, 1 if colons else 0), selector
+        # In parentheses, a browser would skip the whole rule
+        assert before.count("(") == before.count(")") or not colons, selector
     assert "!important" not in str(rules)
 
 
@@ -122,7 +120,7 @@ def test_switch_does_not_leave_anything_behind() -> None:
     theme = LightTheme()
     off = theme.with_plain_elements(False)
     css = format_styles(from_components(*COMPONENTS, theme=off))
-    assert ":where(table)" not in css
+    assert ":where(table" not in css
     assert "--ludic" not in css
     assert "blockquote," not in css
     assert "img { width: 100%; }" in css
@@ -273,10 +271,11 @@ def test_forms() -> None:
 
 
 def test_wide_tables_scroll_on_phones() -> None:
-    rules: Any = looks.get_plain_elements(LightTheme())
-    [(query, media)] = [item for item in rules.items() if item[0].startswith("@")]
-    assert "max-width" in query
-    [selector] = media
+    [selector] = looks.get_narrow_elements(LightTheme())
+    assert isinstance(selector, str)
+    css = format_styles(from_components(HtmlPage, theme=LightTheme()))
+    [media] = [line for line in css.splitlines() if line.startswith("@media")]
+    assert selector in media
     root = get_page(main(table()), Table(TableHead("A"), TableRow("1")))
     assert match(find(root, "table"), selector)
     # The component has an element around that scrolls

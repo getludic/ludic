@@ -243,6 +243,19 @@ def get_texts(theme: Theme) -> CSSProperties:
     }
 
 
+def get_narrow_elements(theme: Theme) -> GlobalStyles:
+    """Get the rules of plain elements for phones, see ``HtmlPage``."""
+    if not theme.style_plain_elements:
+        return {}
+    return {
+        # A wide table scrolls and not the whole page
+        ":where(table:not(.table > *))": {
+            "display": "block",
+            "overflow-x": "auto",
+        },
+    }
+
+
 def get_plain_elements(theme: Theme) -> GlobalStyles:
     """Get the rules that make plain elements look like components of the catalog.
 
@@ -361,7 +374,6 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
         },
         f":where({_FIELDS}:focus-visible)": get_focused_field(theme),
         ":where(fieldset)": {
-            "min-inline-size": "0",
             "padding": theme.sizes.m,
             "border": get_line(theme),
             "border-radius": theme.rounding.more,
@@ -391,15 +403,6 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
         ":where(table)": get_table(),
         ":where(thead)": get_table_head(theme),
         ":where(th, td)": get_table_cell(theme),
-        # On a phone, a wide table scrolls and not the whole page. The same query in
-        # other components would be merged with this one and lose its order, so it
-        # is written in an unusual way.
-        f"@media screen and (max-width: {theme.layouts.switcher.threshold})": {
-            ":where(table:not(.table > *))": {
-                "display": "block",
-                "overflow-x": "auto",
-            },
-        },
         # Texts
         ":where(blockquote:not([class]))": get_quote(theme),
         ":where(code, kbd, samp):where(:not(pre *))": get_code(theme),
