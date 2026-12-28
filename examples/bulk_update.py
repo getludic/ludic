@@ -24,7 +24,7 @@ class PersonAttrs(Attrs, total=False):
     email: Annotated[str, ColumnMeta()]
     active: Annotated[
         bool,
-        ColumnMeta(kind=FieldMeta(kind="checkbox", label=None)),
+        ColumnMeta(kind=FieldMeta(kind="checkbox")),
     ]
 
 

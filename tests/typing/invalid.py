@@ -11,7 +11,7 @@ This module is only type-checked, never imported.
 from typing import override
 
 from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import InputField
+from ludic.catalog.forms import ChoiceField, InputField, SelectField, TextAreaField
 from ludic.catalog.layouts import Stack
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead
@@ -224,6 +224,12 @@ def local() -> None:
 
 def heading_level(card: Card) -> str:
     return card.attrs["level"]  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
+
+
+# Fields without a value
+ChoiceField(choices=[("r", "Red")], value="r")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+SelectField(name="color", value="r")  # type: ignore[call-arg]
+TextAreaField(name="note", value="x")  # type: ignore[call-arg]
 
 
 # Compiled functions

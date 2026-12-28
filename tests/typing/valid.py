@@ -38,7 +38,7 @@ from ludic.catalog.headers import H1, Anchor
 from ludic.catalog.layouts import Cluster, Stack
 from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.pages import Body, Head, HtmlPage
-from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow
+from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow, create_rows
 from ludic.catalog.typography import Link, Paragraph
 from ludic.compiler import compiled
 from ludic.components import Block, Component, ComponentStrict
@@ -570,6 +570,11 @@ class SmallButton(ButtonPrimary):
     def render(self) -> button:
         assert_type(self.attrs["name"], str)
         return button(*self.children, **self.attrs)
+
+
+people: dict[int, PersonAttrs] = {}
+people_table = Table(*create_rows(people.values(), spec=PersonAttrs))
+people_rows = create_rows((person for person in people.values()), spec=PersonAttrs)
 
 
 def merge(names: list[str], data: dict[str, str], **attrs: Unpack[GlobalAttrs]) -> div:

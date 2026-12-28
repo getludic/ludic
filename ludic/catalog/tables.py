@@ -1,6 +1,6 @@
 """An experimental module for creating HTML tables."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from copy import copy
 from dataclasses import dataclass
 from typing import Any, Literal, Never, TypeVar, Unpack, cast, override
@@ -47,12 +47,13 @@ class ColumnMeta:
 
     def format(self, key: str, value: Any) -> Any:
         if isinstance(self.kind, FieldMeta):
-            kind = self.kind
+            kind = copy(self.kind)
+            if kind.label == "auto":
+                kind.label = None  # The header of the column has it already
             if self.label and kind.label is None:
                 # Screen readers should use the text in the header of the column.
                 attrs: Any = dict(kind.attrs or {})
                 if kind._needs_aria_label(attrs):
-                    kind = copy(kind)
                     kind.attrs = attrs | {"aria_label": self.label}
             return kind.format(key, value)
         return value
@@ -228,7 +229,7 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
 
 
 def create_rows(
-    attrs_list: list[TAttrs], spec: type[TAttrs], include_id_column: bool = True
+    attrs_list: Iterable[TAttrs], spec: type[TAttrs], include_id_column: bool = True
 ) -> tuple[TableHead, *tuple[TableRow, ...]]:
     """Create table rows from the given attributes.
 
@@ -248,8 +249,11 @@ def create_rows(
         table = Table(*rows)
 
     Args:
-        attrs_list (list[TAttrs]): The list of attributes to create table rows from.
+        attrs_list (Iterable[TAttrs]): The rows, for example ``people.values()``.
         spec (type[TAttrs]): The specification of the attributes.
+
+    With ``kind=FieldMeta(...)``, a cell has a field. Its label is the header of the
+    column, which only screen readers get again. A ``label`` of the field is visible.
 
     A key which is missing in a row has an empty cell. A select in a row without
     a value starts with an empty option, and a value that is not offered is added, so

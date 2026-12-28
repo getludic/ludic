@@ -53,6 +53,13 @@ class HandlerAddressError(NoMatchFound):
         Exception.__init__(self, message)
 
 
+class PathParameterError(HandlerAddressError, AssertionError):
+    """The path cannot have this value of a parameter.
+
+    Starlette raises an ``AssertionError``, so an application can catch that one too.
+    """
+
+
 class _Place(NamedTuple):
     """A route with the mounts around it, from the outer one."""
 
@@ -281,10 +288,41 @@ def _quote(text: str) -> str:
     return quote(text if text == "." else _resolve_dots(text), _SAFE)
 
 
+def _get_refused(
+    endpoint: Any,
+    find: Callable[[dict[str, Any]], URLPath],
+    params: Mapping[str, Any],
+    error: AssertionError,
+) -> AssertionError:
+    """Get the error that names the parameter which the path does not accept."""
+    for name, value in params.items():
+        try:
+            # All convertors of Starlette accept "1", so only this one can fail.
+            find({**dict.fromkeys(params, "1"), name: value})
+        except AssertionError:
+            text = str(value)
+            if "/" in text or not text:
+                reason = (
+                    f"which {'has a slash' if text else 'is empty'}. "
+                    f"Only {{{name}:path}} in the path accepts that."
+                )
+            else:
+                reason = f"which its path does not accept: {error}."
+            handler = endpoint if isinstance(endpoint, str) else get_name(endpoint)
+            return PathParameterError(
+                f"The address of {handler} got {name}={value!r}, {reason}"
+            )
+        except Exception:  # An own convertor needs something else
+            break
+    return error
+
+
 def quote_address(
-    find: Callable[[dict[str, Any]], URLPath], params: Mapping[str, Any]
+    endpoint: Any,
+    find: Callable[[dict[str, Any]], URLPath],
+    params: Mapping[str, Any],
 ) -> URLPath:
-    """Get the address from the function with the parameters quoted.
+    """Get the address of the endpoint from the function with the parameters quoted.
 
     A value with ``?`` or ``#`` would end the path and ``%`` would change it. Browsers
     remove ``..`` together with the part before it, also when it is written as
@@ -313,7 +351,10 @@ def quote_address(
         name: _quote(value) if type(value) is str else value
         for name, value in params.items()
     }
-    path = find({**quoted})
+    try:
+        path = find({**quoted})
+    except AssertionError as error:
+        raise _get_refused(endpoint, find, params, error) from error
 
     # Only the path shows how the route writes the value. A mount removes a slash at the
     # start and other routes do not. Other objects than texts can be used as a text.
