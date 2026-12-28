@@ -354,8 +354,9 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
           <input name="name" required="required" id="name">
         </div>
 
-    All attributes except ``label`` go to the ``input``, also ``class_``, ``type`` and
-    ``hx_get``. The ``id`` is the ``name`` if you do not set another one.
+    ``error="Enter a name."`` shows a message under the field. All other attributes
+    except ``label`` go to the ``input``, also ``class_``, ``type`` and ``hx_get``. The
+    ``id`` is the ``name`` if you do not set another one.
     """
 
     def __init__(
@@ -411,8 +412,8 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
           </select>
         </div>
 
-    All attributes except ``label`` go to the ``select``. The ``id`` is the ``name`` if
-    you do not set another one.
+    All attributes except ``label`` and ``error`` go to the ``select``. The ``id`` is
+    the ``name`` if you do not set another one.
     """
 
     def __init__(
@@ -464,7 +465,7 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
 
     It makes this HTML:
 
-        <div role="group" aria-labelledby="color-label" class="form-field">
+        <div role="radiogroup" aria-labelledby="color-label" class="form-field">
           <p id="color-label" class="form-label">Color</p>
           <div class="choice-field">
             <input id="r" value="r" name="color" type="radio">
@@ -574,8 +575,9 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
           <textarea name="note" rows="3" id="note">Ring twice.</textarea>
         </div>
 
-    The text is a child, there is no ``value``. All attributes except ``label`` go to
-    the ``textarea``. The ``id`` is the ``name`` if you do not set another one.
+    The text is a child, there is no ``value``. All attributes except ``label`` and
+    ``error`` go to the ``textarea``. The ``id`` is the ``name`` if you do not set
+    another one.
     """
 
     def __init__(
