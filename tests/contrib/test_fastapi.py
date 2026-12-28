@@ -1,3 +1,4 @@
+import pytest
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 
@@ -115,6 +116,60 @@ def test_return_different_status_code() -> None:
     response = client.get("/status-code")
 
     assert response.status_code == 202
+
+
+@app.get("/with-status")
+async def with_status() -> tuple[span, int]:
+    return span("gone"), 410
+
+
+@app.get("/with-headers", status_code=202)
+def with_headers() -> tuple[MyTestComponent, dict[str, str]]:
+    return MyTestComponent(), {"HX-Trigger": "saved"}
+
+
+@app.get("/with-both")
+def with_both():  # type: ignore[no-untyped-def]
+    return span("a"), 201, {"HX-Trigger": {"saved": 1}}
+
+
+@app.get("/wrong-order", response_model=None)
+def wrong_order() -> tuple[int, span]:
+    return 404, span("a")
+
+
+@app.get("/pair")
+def pair() -> tuple[int, str]:
+    return 1, "a"
+
+
+@app.get("/empty-pair")
+def empty_pair() -> tuple[()]:
+    return ()
+
+
+def test_tuples_with_an_element() -> None:
+    client = TestClient(app)
+
+    response = client.get("/with-status")
+    assert (response.status_code, response.text) == (410, "<span>gone</span>")
+
+    response = client.get("/with-headers")
+    assert response.status_code == 202
+    assert response.headers["HX-Trigger"] == "saved"
+
+    response = client.get("/with-both")
+    assert (response.status_code, response.text) == (201, "<span>a</span>")
+    assert response.headers["HX-Trigger"] == '{"saved": 1}'
+
+    with pytest.raises(ValueError, match=r"\(int, span\)\. Return \(element, status\)"):
+        client.get("/wrong-order")
+
+
+def test_other_tuples_stay_json() -> None:
+    client = TestClient(app)
+    assert client.get("/pair").json() == [1, "a"]
+    assert client.get("/empty-pair").json() == []
 
 
 def test_blank_component() -> None:

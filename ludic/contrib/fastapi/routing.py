@@ -14,11 +14,17 @@ from starlette.routing import get_name
 
 from ludic.base import BaseElement
 from ludic.web.requests import Request as LudicRequest
-from ludic.web.responses import LudicResponse, run_in_threadpool_safe
+from ludic.web.responses import (
+    LudicResponse,
+    extract_response_status_headers,
+    run_in_threadpool_safe,
+)
 
 
 def is_base_element(type_: type[Any]) -> bool:
-    """Check if type is ludic's BaseElement"""
+    """Check if type is ludic's BaseElement or a tuple that begins with it"""
+    if get_origin(type_) is tuple and (args := get_args(type_)):
+        return is_base_element(args[0])
     if get_args(type_) and lenient_issubclass(get_origin(type_), BaseElement):
         return True
     return lenient_issubclass(type_, BaseElement)
@@ -31,7 +37,8 @@ def function_wrapper[**P](
 
     This function determines whether the handler is asynchronous or synchronous and
     executes it accordingly. If the handler returns a BaseElement instance, it wraps
-    the response in a LudicResponse object.
+    the response in a LudicResponse object. The element can also be in a tuple with
+    a status code, headers or both, like in a LudicApp.
 
     Args:
         handler (Callable[..., Any]): The FastAPI endpoint handler function.
@@ -49,6 +56,11 @@ def function_wrapper[**P](
         else:
             raw_response = await run_in_threadpool_safe(handler, *args, **kwargs)
 
+        if isinstance(raw_response, tuple) and any(
+            isinstance(item, BaseElement) for item in raw_response
+        ):
+            element, status, headers = extract_response_status_headers(raw_response)
+            return LudicResponse(element, status or status_code, headers)
         if isinstance(raw_response, BaseElement):
             return LudicResponse(raw_response, status_code=status_code)
         return raw_response

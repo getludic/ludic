@@ -2,7 +2,7 @@ from typing import Any, override
 
 import pytest
 
-from ludic.attrs import Attrs, NoAttrs
+from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.components import Component
 from ludic.html import div, span
 from ludic.types import AnyChildren, NoChildren
@@ -28,6 +28,28 @@ def test_component_classes() -> None:
             '<div class="class-f">content</div>'
         '</div>'
     )  # fmt: skip
+
+
+def test_component_classes_as_a_string() -> None:
+    class Card(Component[AnyChildren, GlobalAttrs]):
+        classes = "card large"
+
+        @override
+        def render(self) -> div:
+            return div(*self.children, **self.attrs)
+
+    class Page(Component[AnyChildren, GlobalAttrs]):
+        classes = ["page"]
+
+        @override
+        def render(self) -> Card:
+            return Card(*self.children, **self.attrs)
+
+    assert Card("a").to_html() == '<div class="card large">a</div>'
+    assert Page("a").to_html() == '<div class="page card large">a</div>'
+    root: Any = {"classes": "own"}
+    assert Card("a", **root).to_html() == '<div class="own card large">a</div>'
+    assert root == {"classes": "own"}
 
 
 class Broken(Component[NoChildren, NoAttrs]):
