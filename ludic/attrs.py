@@ -77,7 +77,8 @@ class HtmlAttrsOf[T: AttrText](Attrs, total=False):
     translate: Literal["yes", "no"]
 
     # Accessibility (WAI-ARIA 1.2) attributes
-    # "false" often differs from a missing attribute, so these take strings, not bool.
+    # "false" often differs from a missing attribute, so most of these take strings, not
+    # bool. The four that take bool write False as "false".
     # Leave the attribute out instead of using the value "undefined".
     aria_activedescendant: Annotated[T, Alias("aria-activedescendant")]
     aria_atomic: Annotated[Literal["true", "false"], Alias("aria-atomic")]
@@ -85,7 +86,9 @@ class HtmlAttrsOf[T: AttrText](Attrs, total=False):
         Literal["none", "inline", "list", "both"], Alias("aria-autocomplete")
     ]
     aria_busy: Annotated[Literal["true", "false"], Alias("aria-busy")]
-    aria_checked: Annotated[Literal["true", "false", "mixed"], Alias("aria-checked")]
+    aria_checked: Annotated[
+        bool | Literal["true", "false", "mixed"], Alias("aria-checked")
+    ]
     aria_colcount: Annotated[int, Alias("aria-colcount")]
     aria_colindex: Annotated[int, Alias("aria-colindex")]
     aria_colspan: Annotated[int, Alias("aria-colspan")]
@@ -98,7 +101,7 @@ class HtmlAttrsOf[T: AttrText](Attrs, total=False):
     aria_details: Annotated[T, Alias("aria-details")]
     aria_disabled: Annotated[Literal["true", "false"], Alias("aria-disabled")]
     aria_errormessage: Annotated[T, Alias("aria-errormessage")]
-    aria_expanded: Annotated[Literal["true", "false"], Alias("aria-expanded")]
+    aria_expanded: Annotated[bool | Literal["true", "false"], Alias("aria-expanded")]
     aria_flowto: Annotated[T, Alias("aria-flowto")]
     aria_haspopup: Annotated[
         Literal["true", "false", "menu", "listbox", "tree", "grid", "dialog"],
@@ -124,7 +127,9 @@ class HtmlAttrsOf[T: AttrText](Attrs, total=False):
     aria_owns: Annotated[T, Alias("aria-owns")]
     aria_placeholder: Annotated[T, Alias("aria-placeholder")]
     aria_posinset: Annotated[int, Alias("aria-posinset")]
-    aria_pressed: Annotated[Literal["true", "false", "mixed"], Alias("aria-pressed")]
+    aria_pressed: Annotated[
+        bool | Literal["true", "false", "mixed"], Alias("aria-pressed")
+    ]
     aria_readonly: Annotated[Literal["true", "false"], Alias("aria-readonly")]
     # Space-separated tokens, for example "additions text"
     aria_relevant: Annotated[T, Alias("aria-relevant")]
@@ -133,7 +138,7 @@ class HtmlAttrsOf[T: AttrText](Attrs, total=False):
     aria_rowcount: Annotated[int, Alias("aria-rowcount")]
     aria_rowindex: Annotated[int, Alias("aria-rowindex")]
     aria_rowspan: Annotated[int, Alias("aria-rowspan")]
-    aria_selected: Annotated[Literal["true", "false"], Alias("aria-selected")]
+    aria_selected: Annotated[bool | Literal["true", "false"], Alias("aria-selected")]
     aria_setsize: Annotated[int, Alias("aria-setsize")]
     aria_sort: Annotated[
         Literal["none", "ascending", "descending", "other"], Alias("aria-sort")

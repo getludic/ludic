@@ -658,15 +658,29 @@ def test_false_in_classes_is_left_out() -> None:
     assert format_attr_value("data-x", [True, False]) == "True False"
 
 
-@pytest.mark.parametrize("name", ["contenteditable", "draggable", "spellcheck"])
-def test_attributes_with_true_and_false_as_keywords(name: str) -> None:
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [
+        *((name, name) for name in ("contenteditable", "draggable", "spellcheck")),
+        *(
+            (f"aria_{name}", f"aria-{name}")
+            for name in ("checked", "expanded", "pressed", "selected")
+        ),
+    ],
+)
+def test_attributes_with_true_and_false_as_keywords(key: str, name: str) -> None:
     for value, text in ((True, "true"), (False, "false")):
         expected = f'<div {name}="{text}"></div>'
-        attrs: dict[str, Any] = {name: value}
+        attrs: dict[str, Any] = {key: value}
         custom: dict[str, Any] = {"custom": ""}
         assert div(**attrs).to_html() == expected
-        assert div(attrs=attrs).to_html() == expected
+        assert div(attrs={name: value}).to_html() == expected
         assert div(**attrs, **custom).to_html() == expected
         assert div(**attrs).aliased_attrs == {name: text}
-    none: dict[str, Any] = {name: None}
+    none: dict[str, Any] = {key: None}
     assert div(**none).to_html() == "<div ></div>"
+
+
+def test_false_leaves_out_other_aria_attributes() -> None:
+    attrs: Any = {"aria_label": False, "aria_hidden": False, "aria_current": False}
+    assert div(**attrs).to_html() == "<div ></div>"
