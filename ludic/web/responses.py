@@ -106,12 +106,14 @@ def get_element(content: Any, accepts_empty: bool = True) -> BaseElement | None:
     return None
 
 
-def is_from_htmx(request: Request) -> bool:
+def is_from_htmx(request: Request | WebSocket) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
 def get_empty_response(
-    request: Request, status_code: int | None = None, headers: Headers | None = None
+    request: Request | WebSocket,
+    status_code: int | None = None,
+    headers: Headers | None = None,
 ) -> Response:
     """Get the response for a handler that returned None.
 
@@ -119,7 +121,7 @@ def get_empty_response(
     from htmx gets 200, so the empty response replaces what was deleted.
     """
     if not status_code:
-        is_deleted = request.method == "DELETE" and is_from_htmx(request)
+        is_deleted = request.scope.get("method") == "DELETE" and is_from_htmx(request)
         status_code = 200 if is_deleted else 204
     return Response(status_code=status_code, headers=headers)
 
@@ -148,6 +150,45 @@ def extract_response_status_headers[T](
     return raw_response, status_code, headers
 
 
+def create_response(
+    content: Any,
+    request: Request | WebSocket,
+    status_code: int | None = None,
+    headers: Headers | None = None,
+) -> Response:
+    """Create the response for what a handler returned, without its status and headers.
+
+    Handlers of requests and of exceptions use it, so they can return the same things.
+    """
+    response: Response
+    if (element := get_element(content)) is not None:
+        # The handler can return the same element again, so the request must not stay in
+        # its context. The element is rendered when the response is created.
+        response, _ = call_with_context(
+            element,
+            lambda: LudicResponse(
+                element, status_code=status_code or 200, headers=headers
+            ),
+            {"request": request},
+        )
+    elif isinstance(content, str | bool | int | float):
+        response = PlainTextResponse(
+            str(content), status_code=status_code or 200, headers=headers
+        )
+    elif isinstance(content, Response):
+        response = content
+    elif content is None:
+        response = get_empty_response(request, status_code, headers)
+    else:
+        raise ValueError(
+            f"Invalid response type: {type(content)}. Return an element, a "
+            "t-string, a list of elements, a text, None or a Response, such as "
+            "JSONResponse(...) for data."
+        )
+
+    return response
+
+
 async def prepare_response(
     handler: Callable[..., Any],
     request: Request,
@@ -171,33 +212,7 @@ async def prepare_response(
         raw_response, status_code, headers
     )
 
-    response: Response
-    if (element := get_element(raw_response)) is not None:
-        # The handler can return the same element again, so the request must not stay in
-        # its context. The element is rendered when the response is created.
-        response, _ = call_with_context(
-            element,
-            lambda: LudicResponse(
-                element, status_code=status_code or 200, headers=headers
-            ),
-            {"request": request},
-        )
-    elif isinstance(raw_response, str | bool | int | float):
-        response = PlainTextResponse(
-            str(raw_response), status_code=status_code or 200, headers=headers
-        )
-    elif isinstance(raw_response, Response):
-        response = raw_response
-    elif raw_response is None:
-        response = get_empty_response(request, status_code, headers)
-    else:
-        raise ValueError(
-            f"Invalid response type: {type(raw_response)}. Return an element, a "
-            "t-string, a list of elements, a text, None or a Response, such as "
-            "JSONResponse(...) for data."
-        )
-
-    return response
+    return create_response(raw_response, request, status_code, headers)
 
 
 async def extract_from_request(  # noqa
