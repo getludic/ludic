@@ -548,3 +548,12 @@ assert_type(PersonRow(1, "Joe", active=False), tr)
 assert_type(PersonList().render(), div)
 compiled_in_elements = div(b("People"), PersonRow(1, name="Joe"))
 compiled_in_a_component = Table[TableHead, tr](TableHead("Name"), PersonRow(1, "Joe"))
+
+# A list, a tuple or a generator of children
+rows = [li("a"), li("b")]
+ul(rows, li("c"), *rows)
+ul(li(name) for name in ("a", "b"))
+p(("a", 1, b("x")), [b("y")], t"{rows}")
+Card([b("x"), "y"], heading="x")
+TypedCard("x", heading="x")
+Blank([b("x")])

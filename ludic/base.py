@@ -5,9 +5,11 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, ClassVar, Final
 
 from .format import (
+    EXPANDED,
     ElementHTML,
     Template,
     escape,
+    expand,
     format_attrs,
     format_element,
     format_html_attrs,
@@ -180,6 +182,7 @@ class BaseElement(metaclass=ABCMeta):
     html_name: ClassVar[str | None] = None
     void_element: ClassVar[bool] = False
     _is_component: ClassVar[bool] = False
+    _keeps_lists: ClassVar[bool] = False
 
     # Support for wrapping processed template strings in a specific element
     template_wrap_in: ClassVar[type[BaseElement] | None] = None
@@ -204,23 +207,15 @@ class BaseElement(metaclass=ABCMeta):
         """
         self.attrs = attrs
         for child in children:
-            if type(child) is Template:
-                self.children = self._process_templates(children)
+            if type(child) in EXPANDED:
+                wrap_in = self.template_wrap_in
+                if len(children) == 1 and type(child) is Template:  # The most common
+                    self.children = process_template(child, wrap_in, True)
+                else:
+                    self.children = tuple(expand(children, wrap_in, self._keeps_lists))
                 break
         else:
             self.children = children
-
-    def _process_templates(self, children: tuple[Any, ...]) -> tuple[Any, ...]:
-        """Replace the t-strings in the children with their parts."""
-        processed_children: list[Any] = []
-        for child in children:
-            if type(child) is Template:
-                processed_children.extend(
-                    process_template(child, wrap_in=self.template_wrap_in)
-                )
-            else:
-                processed_children.append(child)
-        return tuple(processed_children)
 
     @property
     def context(self) -> dict[str, Any]:

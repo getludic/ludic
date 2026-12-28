@@ -54,7 +54,7 @@ from typing import Literal, Unpack
 
 from ludic.attrs import GlobalAttrs
 from ludic.elements import Element
-from ludic.types import AnyChildren
+from ludic.types import AnyChildren, Nested
 
 # The manifest does not say precisely which values the attribute accepts.
 type Unmapped = str | int | float | bool
@@ -83,7 +83,9 @@ class XButton(Element[AnyChildren, XButtonAttrs]):
 
     html_name = "x-button"
 
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[XButtonAttrs]) -> None:
+    def __init__(
+        self, *children: Nested[AnyChildren], **attrs: Unpack[XButtonAttrs]
+    ) -> None:
         super().__init__(*children, **attrs)
 '''
     )
@@ -114,7 +116,9 @@ class XTooltipWithAReallyLongName(
     html_name = "x-tooltip-with-a-really-long-name"
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[XTooltipWithAReallyLongNameAttrs]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[XTooltipWithAReallyLongNameAttrs],
     ) -> None:
         super().__init__(*children, **attrs)
 '''

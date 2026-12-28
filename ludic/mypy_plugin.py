@@ -29,6 +29,8 @@ from mypy.types import (
     Type,
     TypedDictType,
     TypeOfAny,
+    UninhabitedType,
+    UnionType,
     UnpackType,
     get_proper_type,
     has_type_vars,
@@ -71,7 +73,15 @@ def _has_generated_init(node: TypeInfo) -> bool:
 
 def _get_children_type(ctx: ClassDefContext, element: Instance) -> Type:
     if element.type.fullname == ELEMENT:
-        return element.args[0]
+        child = element.args[0]
+        if isinstance(get_proper_type(child), UninhabitedType):  # NoChildren
+            return child
+        # The same as ``ludic.types.Nested``
+        sequence = ctx.api.named_type("typing.Sequence", [child])
+        generator = ctx.api.named_type(
+            "typing.Generator", [child, NoneTyp(), NoneTyp()]
+        )
+        return UnionType.make_union([child, sequence, generator])
     fallback = ctx.api.named_type("builtins.tuple")
     return UnpackType(TupleType(list(element.args[:-1]), fallback))
 

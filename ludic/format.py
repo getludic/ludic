@@ -2,10 +2,13 @@ import html
 import inspect
 import json
 import re
-from collections.abc import Mapping
+from collections import deque
+from collections.abc import Iterable, Mapping
 from functools import lru_cache
+from itertools import chain
 from string.templatelib import Template as Template
 from string.templatelib import convert
+from types import GeneratorType
 from typing import Any, Final, Literal
 
 # Characters that end an attribute name or are not allowed in one.
@@ -20,6 +23,18 @@ _BOOL_KEYWORD_ATTRS: Final = frozenset({"contenteditable", "draggable", "spellch
 
 # htmx reads the values of these as JSON.
 _JSON_ATTRS: Final = frozenset({"hx-vals", "hx-headers"})
+
+# Children of these types are replaced with their items. The types are exact, because
+# a subclass, such as a named tuple, can have a text of its own. Sets have no order, and
+# iterating over a dictionary would lose its values, so they are not here.
+MANY: Final[frozenset[type]] = frozenset(
+    {
+        *(list, tuple, range, deque, GeneratorType),
+        *(map, filter, zip, reversed, enumerate, chain),
+        *(type({}.keys()), type({}.values())),
+    }
+)
+EXPANDED: Final[frozenset[type]] = MANY | {Template}
 
 # Empty attributes are not rendered, so that `class_="x" if cond else ""` works. These
 # are the exceptions: the HTML Standard allows them to be empty and an empty value means
@@ -480,8 +495,34 @@ def format_css_template(template: Template) -> str:
     return text.replace("</", "<\\/")
 
 
+def expand(
+    children: Iterable[Any], wrap_in: type | None = None, keeps_lists: bool = False
+) -> list[Any]:
+    """Replace t-strings and lists in the children with their parts and items.
+
+    Args:
+        children: The children, which can contain lists of any depth.
+        wrap_in: Optional element type to wrap the parts of each t-string in.
+        keeps_lists: Whether a list is one child, because its position has a meaning.
+            What can be read only once is changed to a tuple, so that the element can
+            be rendered again.
+    """
+    result: list[Any] = []
+    for child in children:
+        cls = type(child)
+        if cls not in EXPANDED:
+            result.append(child)
+        elif cls is Template:
+            result += process_template(child, wrap_in, True)
+        elif not keeps_lists:
+            result += expand(child, wrap_in)
+        else:
+            result.append(tuple(child) if hasattr(child, "__next__") else child)
+    return result
+
+
 def process_template(
-    template: Template, wrap_in: type | None = None
+    template: Template, wrap_in: type | None = None, expands_lists: bool = False
 ) -> tuple[Any, ...]:
     """Process a t-string template into a tuple of children.
 
@@ -500,6 +541,7 @@ def process_template(
     Args:
         template: The Template object from a t-string literal.
         wrap_in: Optional element type to wrap the processed parts in.
+        expands_lists: Whether lists are replaced with their items, as in children.
 
     Returns:
         tuple[Any, ...]: A tuple of children elements and strings.
@@ -512,8 +554,12 @@ def process_template(
         value = part.value
         if part.conversion or part.format_spec:
             parts.append(format_interpolation(value, part.conversion, part.format_spec))
+        elif type(value) not in EXPANDED:
+            parts.append(value)
         elif type(value) is Template:
-            parts.extend(process_template(value))
+            parts += process_template(value, None, expands_lists)
+        elif expands_lists:
+            parts += expand(value)
         else:
             parts.append(value)
 

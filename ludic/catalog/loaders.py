@@ -3,7 +3,7 @@ from typing import NotRequired, Unpack, override
 from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from ludic.components import Component
 from ludic.html import div, style
-from ludic.types import AnyChildren, URLType
+from ludic.types import AnyChildren, Nested, URLType
 
 
 class Loading(Component[AnyChildren, GlobalAttrs]):
@@ -72,7 +72,7 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -104,7 +104,9 @@ class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
     """
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[LazyLoaderAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[LazyLoaderAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 

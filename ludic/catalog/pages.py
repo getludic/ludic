@@ -16,7 +16,7 @@ from ludic.html import body, button, head, html, link, meta, script, span, style
 from ludic.styles.collect import from_loaded
 from ludic.styles.linked import get_styles_path
 from ludic.styles.themes import Theme, get_default_theme
-from ludic.types import AnyChildren, JavaScript, Safe
+from ludic.types import AnyChildren, JavaScript, Nested, Safe
 
 DARK_STYLES_ID = "ludic-dark-styles"
 """The id of the element with the styles of the dark theme, see :class:`Head`."""
@@ -145,7 +145,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     """
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[HtmlHeadAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[HtmlHeadAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -194,7 +194,9 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):
-    def __init__(self, *children: AnyChildren, **attrs: Unpack[HtmlBodyAttrs]) -> None:
+    def __init__(
+        self, *children: Nested[AnyChildren], **attrs: Unpack[HtmlBodyAttrs]
+    ) -> None:
         self._init_element(children, attrs)
 
     @override
@@ -459,7 +461,7 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

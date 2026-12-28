@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Mapping
+from collections.abc import Generator, Iterable, Mapping, Sequence
 from string.templatelib import Template
 from typing import Never, TypeAlias, TypedDict, TypeVar, TypeVarTuple
 
@@ -80,6 +80,13 @@ The element splits it into its parts when it is created, so ``children``
 never contains the ``Template`` itself.
 """
 
+type Nested[T] = T | Sequence[T] | Generator[T]
+"""One child, or a list, a tuple or a generator of them.
+
+The element replaces a list with its items when it is created. This is not ``Iterable``,
+because every element is iterable, so ``title(b())`` would be accepted too.
+"""
+
 TChildren = TypeVar("TChildren", bound=AnyChildren, covariant=True)
 """Type variable for elements representing type of children (the type of *args).
 
@@ -105,6 +112,7 @@ __all__ = (
     "HXHeaders",
     "URLType",
     "JavaScript",
+    "Nested",
     "NoChildren",
     "PrimitiveChildren",
     "Safe",

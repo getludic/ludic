@@ -4,7 +4,7 @@ from ludic.attrs import Attrs, AttrText
 from ludic.base import BaseElement
 from ludic.components import Component
 from ludic.html import a, blockquote, div, footer, p, style
-from ludic.types import AnyChildren
+from ludic.types import AnyChildren, Nested
 
 
 class QuoteAttrsOf[T: AttrText](Attrs, total=False):
@@ -49,7 +49,7 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
     )
 
     def __init__(
-        self, *children: AnyChildren, **attrs: Unpack[QuoteAttrsOf[AttrText]]
+        self, *children: Nested[AnyChildren], **attrs: Unpack[QuoteAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

@@ -2,7 +2,7 @@ from typing import Any, ClassVar, Generic
 
 from .attrs import NoAttrs
 from .base import WRITERS, BaseElement, write_children
-from .types import TAttrs, TChildren, TChildrenArgs
+from .types import Nested, TAttrs, TChildren, TChildrenArgs
 
 
 class Element(Generic[TChildren, TAttrs], BaseElement):
@@ -22,7 +22,7 @@ class Element(Generic[TChildren, TAttrs], BaseElement):
 
     def __init__(
         self,
-        *children: TChildren,
+        *children: Nested[TChildren],
         # ``Unpack`` does not accept a type variable, see
         # https://github.com/python/typing/issues/1399. The mypy plugin generates
         # an ``__init__`` with the attributes for each subclass.
@@ -63,7 +63,7 @@ class Blank(Element[TChildren, NoAttrs]):
     when rendering a component.
     """
 
-    def __init__(self, *children: TChildren) -> None:
+    def __init__(self, *children: Nested[TChildren]) -> None:
         self._init_element(children, {})
 
     def to_html(self) -> str:

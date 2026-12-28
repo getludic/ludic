@@ -4,7 +4,7 @@ from typing import Unpack, override
 from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
 from ludic.components import Component
 from ludic.html import dd, dl, dt
-from ludic.types import PrimitiveChildren
+from ludic.types import Nested, PrimitiveChildren
 
 from .utils import attr_to_camel
 
@@ -13,7 +13,9 @@ class Key(Component[PrimitiveChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``dt`` element."""
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[PrimitiveChildren],
+        **attrs: Unpack[GlobalAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -26,7 +28,9 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
     """Simple component rendering as the HTML ``dd`` element."""
 
     def __init__(
-        self, *children: PrimitiveChildren, **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[PrimitiveChildren],
+        **attrs: Unpack[GlobalAttrsOf[AttrText]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -71,7 +75,7 @@ class Pairs(Component[Key | Value, PairsAttrs]):
     """
 
     def __init__(
-        self, *children: Key | Value, **attrs: Unpack[PairsAttrsOf[AttrText]]
+        self, *children: Nested[Key | Value], **attrs: Unpack[PairsAttrsOf[AttrText]]
     ) -> None:
         self._init_element(children, attrs)
 

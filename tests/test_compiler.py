@@ -423,6 +423,7 @@ class SourceGenerator:
             "b'<'",
             "...",
             "[]",
+            '[1, ("<", [])]',
             '"checkbox"',
         ),
     )
@@ -449,7 +450,7 @@ class SourceGenerator:
         return self.rng.choice(forms)
 
     def get_child(self, depth: int) -> str:
-        kind = self.rng.randrange(10)
+        kind = self.rng.randrange(12)
         if kind < 2:
             return self.rng.choice(self.CONSTANTS)
         if kind < 5 or depth > 3:
@@ -461,6 +462,10 @@ class SourceGenerator:
             return f"*({self.get_value()}, {element})"
         if kind == 7:
             return f't"a {{{element}}} & {{{self.get_value()}}}"'
+        if kind == 8:
+            return f"[{element}, {self.get_value()}]"
+        if kind == 9:
+            return f"(x for x in ({self.get_value()}, [{element}]))"
         return element
 
     def get_element(self, depth: int) -> str:
@@ -603,7 +608,7 @@ def test_arguments_and_signature() -> None:
 
     fast: Any = item
     line = fast.__code__.co_firstlineno + 3
-    assert item(1).to_html() == "<p><b>a</b>1y[1]<a>y</a></p>"
+    assert item(1).to_html() == "<p><b>a</b>1y1<a>y</a></p>"
     assert item(1, "<", 2, "3", z=4, href="/").to_html() == (
         '<p><b>a</b>1&lt;234<a href="/">&lt;</a></p>'
     )
