@@ -17,7 +17,7 @@ from contextvars import ContextVar
 from importlib import import_module
 from pathlib import Path
 from types import FunctionType, SimpleNamespace
-from typing import Any, override
+from typing import Any, cast, override
 
 import pytest
 
@@ -281,6 +281,27 @@ def test_values() -> None:
         same(place_in_attributes, value)
 
 
+def place_in_conditions(x: Any) -> div:
+    icon = img(src="a.png")
+    active: Any = bool(x) and "active"
+    return div(
+        icon or "none",
+        div(img(src="b.png") and p("Shown"), id="a"),
+        ul(*x) or p("Nothing", id="b"),
+        div(p("x"), hx_vals={"id": x}, style=cast(Any, {"max_width": x})),
+        div(p("x"), draggable=bool(x), classes=["a", active]),
+    )
+
+
+def test_elements_in_conditions_and_converted_attributes() -> None:
+    function = get_copy(place_in_conditions)
+    for x in ([], ["a", "<"]):
+        html = same(function, x)
+        assert html.count("<img") == 1
+        assert ("Nothing" in html) is (not x)
+        assert "max-width:" in html
+
+
 def test_values_of_other_types() -> None:
     class Text(str):
         @override
@@ -392,10 +413,18 @@ class SourceGenerator:
     KEYS = (
         *("id", "class_", "classes", "style", "title", "value", "type", "href"),
         *("hidden", "selected", "hx_get", "aria_label", "dataset", "data_id", "lang"),
+        *("hx_vals", "draggable"),
     )
     CONSTANTS = (
         *('"<a>"', '""', '"a & b"', "1", "-2", "1.5", "None", "True", "False"),
-        *('["a", "<"]', '{"color": "red"}', "b'<'", "...", "[]", '"checkbox"'),
+        *(
+            '["a", "<", False]',
+            '{"max_width": "1<"}',
+            "b'<'",
+            "...",
+            "[]",
+            '"checkbox"',
+        ),
     )
 
     def __init__(self, seed: int) -> None:

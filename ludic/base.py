@@ -1,3 +1,4 @@
+import sys
 import threading
 from abc import ABCMeta
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -12,6 +13,7 @@ from .format import (
     format_html_attrs,
     process_template,
 )
+from .utils import never_has_children
 
 type Context = Mapping[str, Any] | None
 type Writer = Callable[[Any, list[str], Context], None]
@@ -22,6 +24,21 @@ WRITERS: Final[dict[Any, Writer]] = {}
 Joining one list at the end is faster than joining the HTML of every element again in
 each of its parents. The key is the method and not the class, so an element with its own
 ``to_html`` has no writer and the method is called.
+"""
+
+RESPONSE_MODULES: Final = frozenset(
+    {
+        "bottle",  # An element returned from a handler
+        "django.http.response",
+        "flask.helpers",  # stream_with_context
+        "quart.wrappers.response",
+        "starlette.concurrency",  # StreamingResponse iterates there, also in FastAPI
+        "werkzeug.wrappers.response",  # Also the responses of Flask
+    }
+)
+"""Modules of web frameworks that iterate over the content of a response.
+
+They get the HTML of an element as the only item, see ``BaseElement.__iter__``.
 """
 
 
@@ -259,7 +276,16 @@ class BaseElement(metaclass=ABCMeta):
         return len(self.children)
 
     def __iter__(self) -> Iterator[Any]:
-        return iter(self.children)
+        """Iterate over the children, or over the whole HTML in a response class.
+
+        ``HttpResponse(element)`` and similar classes iterate over their content and
+        send the items. Nothing but the caller tells them from ``*element``.
+        """
+        try:
+            is_response = sys._getframemodulename(1) in RESPONSE_MODULES
+        except Exception:  # Not every Python has the function
+            is_response = False
+        return iter((render_element(self),) if is_response else self.children)
 
     def __repr__(self) -> str:
         return self.to_string(pretty=False)
@@ -306,6 +332,14 @@ class BaseElement(metaclass=ABCMeta):
     def is_simple(self) -> bool:
         """Check if the element is simple (i.e. contains only one primitive type)."""
         return len(self) == 1 and isinstance(self.children[0], str | int | float | bool)
+
+    def __bool__(self) -> bool:
+        """Check if the element has children, or if it can never have any.
+
+        ``ul(*rows) or p("Nothing here")`` finds out if there are rows. An element such
+        as ``img`` is never empty, so ``icon and span(icon)`` shows the icon.
+        """
+        return never_has_children(type(self)) or bool(self.children)
 
     def has_attributes(self) -> bool:
         """Check if the element has any attributes."""

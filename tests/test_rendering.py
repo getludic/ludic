@@ -248,15 +248,54 @@ def test_threads_can_share_elements() -> None:
             assert set(pool.map(render, [shared] * 16)) == {expected}
 
 
-def test_component_has_to_render_an_element() -> None:
+class Inner(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> div:
+        return div()
+
+
+@pytest.mark.parametrize("classes", [[], ["card"]])
+@pytest.mark.parametrize(
+    ("result", "message"),
+    [
+        ("<b>", "'<b>', but it has to return an element. Return Blank(...)"),
+        ([p("a"), p("b")], "a list, but"),
+        ((p("a"), p("b")), "a tuple, but"),
+        (None, "None, but"),
+        (t"Hello {p('a')}", "a Template, but"),
+        (div, "the class div, but it has to return an element. Write div(...)."),
+        (Inner, "the class Inner, but it has to return an element. Write Inner(...)."),
+    ],
+)
+def test_component_has_to_render_an_element(
+    result: Any, message: str, classes: list[str]
+) -> None:
     class Text(Component[AnyChildren, GlobalAttrs]):
         @override
         def render(self) -> Any:
-            return "<b>"
+            return result
 
-    with pytest.raises(AttributeError, match="str") as info:
+    Text.classes = classes
+    with pytest.raises(TypeError) as info:
         div(Text()).to_html()
+    assert str(info.value).startswith("Text.render() returned ")
+    assert message in str(info.value)
     assert info.value.__notes__ == ["While rendering: Text"]
+
+
+def test_error_of_an_element_is_not_changed() -> None:
+    class Failing(div):
+        @override
+        def to_html(self) -> str:
+            raise ValueError("broken")
+
+    class Page(Component[AnyChildren, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            return Failing()
+
+    with pytest.raises(ValueError, match="^broken"):
+        Page().to_html()
 
 
 def test_own_to_html_inherits_the_context() -> None:

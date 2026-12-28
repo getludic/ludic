@@ -354,6 +354,10 @@ dialog_form = form(
 sandbox = iframe(sandbox="allow-forms allow-scripts", referrerpolicy="strict-origin")
 image = img(src="/x.png", referrerpolicy="strict-origin-when-cross-origin")
 editable = div("x", contenteditable="plaintext-only")
+fixed = div("x", contenteditable=False, draggable=True, spellcheck=False)
+payload: dict[str, int] = {"id": 5}
+sent = button("x", hx_vals={"id": 5, "tags": ["a"]}, hx_headers={"X-Token": "x"})
+sent_later = button("x", hx_vals=payload, hx_headers="js:{a: 1}")
 ranges = div(
     input(type="number", min=0, max=10, step=1),
     input(type="number", min=-0.5, max=0.5, step=0.01),

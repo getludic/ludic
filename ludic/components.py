@@ -87,6 +87,27 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         """Render the component as an instance of :class:`BaseElement`."""
 
 
+def _get_list(classes: str | Sequence[str]) -> Sequence[str]:
+    """Get the classes, which can also be written as one string."""
+    return (classes,) if isinstance(classes, str) else classes
+
+
+def _get_render_error(component: str, result: Any) -> Exception | None:
+    """Get an error if the result of ``render`` is not an element."""
+    if isinstance(result, type):
+        text = f"the class {result.__name__}, but it has to return an element. "
+        text += f"Write {result.__name__}(...)."
+    elif not hasattr(result, "to_html"):
+        # Elements in a list would be rendered by its repr, which can fail as well.
+        shown = result is None or isinstance(result, str)
+        name = repr(result) if shown else f"a {type(result).__name__}"
+        text = f"{name:.80}, but it has to return an element. "
+        text += "Return Blank(...) for a text, several elements or nothing."
+    else:
+        return None
+    return TypeError(f"{component}.render() returned {text}")
+
+
 def _write_with_classes(
     element: BaseElement, classes: list[str], out: list[str], context: Context
 ) -> None:
@@ -96,7 +117,7 @@ def _write_with_classes(
     elsewhere, so neither of them is changed.
     """
     attrs = {**element.attrs}
-    attrs["classes"] = attrs["classes"] + classes if "classes" in attrs else classes
+    attrs["classes"] = [*_get_list(attrs.get("classes", ())), *classes]
 
     cls = type(element)
     if (
@@ -121,7 +142,7 @@ def _write_component(
         # The same as isinstance, which is slow for abstract classes.
         while getattr(dom, "_is_component", False):
             path.append(type(dom).__name__)
-            classes += dom.classes
+            classes += _get_list(dom.classes)
             dom, context = call_with_context(dom, dom.render, context)
 
         if classes:
@@ -129,6 +150,12 @@ def _write_component(
         else:
             write_element(dom, out, context)
     except Exception as exc:
+        # Checking every result before would make all components slower.
+        if isinstance(dom, type) and getattr(dom, "_is_component", False):
+            path.pop()
+        if error := _get_render_error(path[-1], dom):
+            _add_render_path(error, path)
+            raise error from None
         _add_render_path(exc, path)
         raise
 

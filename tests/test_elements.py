@@ -2,8 +2,13 @@ from typing import Any
 
 import pytest
 
-from ludic import html
+from ludic import Attrs, Blank, Component, ComponentStrict, html
+from ludic.base import BaseElement
+from ludic.catalog.forms import InputField
+from ludic.catalog.layouts import Stack
 from ludic.styles import CSSProperties
+from ludic.types import AnyChildren, NoChildren
+from ludic.web import Endpoint
 
 
 def test_str_and_bytes() -> None:
@@ -614,3 +619,75 @@ def test_link_preload() -> None:
         '<link rel="preload" href="/fonts/inter.woff2" as="font" '
         'type="font/woff2" crossorigin="crossorigin">'
     )
+
+
+def test_truth_of_an_element() -> None:
+    """An element that cannot have children is never empty, others can be."""
+
+    class Badge(Component[NoChildren, Attrs]):
+        def render(self) -> html.b:
+            return html.b("x")
+
+    class Logo(Badge):
+        pass
+
+    class Field[T: AnyChildren](Component[T, Attrs]):
+        def render(self) -> html.b:
+            return html.b("x")
+
+    class EmptyField(Field[NoChildren]):
+        pass
+
+    class Swapped[A: Attrs, T: AnyChildren](Field[T]):
+        pass
+
+    class EmptySwapped(Swapped[Attrs, NoChildren]):
+        pass
+
+    class Page(ComponentStrict[Attrs]):
+        def render(self) -> html.b:
+            return html.b("x")
+
+    class Pair(ComponentStrict[str, str, Attrs]):
+        def render(self) -> html.b:
+            return html.b("x")
+
+    class Untyped(Component):  # type: ignore[type-arg]
+        def render(self) -> html.b:
+            return html.b("x")
+
+    class CustomVoid(BaseElement):
+        void_element = True
+
+    class Person(Endpoint[Attrs]):
+        def render(self) -> html.b:
+            return html.b("x")
+
+    full: list[BaseElement] = [
+        html.img(),
+        html.br(),
+        html.iframe(),
+        InputField(),
+        Badge(),
+        Logo(),
+    ]
+    full += [EmptyField(), EmptySwapped(), Page(), CustomVoid(), Person()]
+    for element in full:
+        assert element, type(element)
+        assert len(element) == 0
+        assert (element or "none") is element
+
+    empty: list[BaseElement] = [
+        html.ul(),
+        html.div(id="x"),
+        Stack(),
+        Untyped(),
+        Field(),
+        Swapped(),
+        Pair(),  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+        Blank(),
+    ]
+    for element in empty:
+        assert not element, type(element)
+    assert html.ul(html.li())
+    assert html.div("")

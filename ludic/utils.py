@@ -1,9 +1,10 @@
-from collections.abc import Hashable, Mapping
-from functools import lru_cache
-from types import MappingProxyType
+from collections.abc import Hashable, Iterator, Mapping
+from functools import cache, lru_cache
+from types import MappingProxyType, get_original_bases
 from typing import (
     Annotated,
     Any,
+    Never,
     get_args,
     get_origin,
     get_type_hints,
@@ -32,6 +33,45 @@ def get_element_generic_args(obj_or_type: Hashable) -> tuple[type, ...] | None:
         if issubclass(get_origin(base), BaseElement):
             return get_args(base)
     return None
+
+
+def _get_children_types(cls: Any, args: tuple[Any, ...] = ()) -> Iterator[Any]:
+    """Get the types of children that the class gives to its generic bases."""
+    from ludic.base import BaseElement
+    from ludic.elements import Element, ElementStrict
+
+    params: tuple[Any, ...] = getattr(cls, "__parameters__", ())
+    for base in get_original_bases(cls):
+        origin = get_origin(base) or base
+        if origin is BaseElement or not issubclass(origin, BaseElement):
+            continue
+        base_params: tuple[Any, ...] = getattr(base, "__parameters__", ())
+        if args and base_params:  # The class fills in the types of the base
+            if base_params == params:
+                base = base[args]
+            elif len(params) == len(args):
+                known = dict(zip(params, args, strict=True))
+                base = base[tuple(known[param] for param in base_params)]
+        base_args = get_args(base)
+        if origin is ElementStrict:
+            yield base_args[:-1]
+        elif origin is Element:
+            yield base_args[:1]
+        else:
+            yield from _get_children_types(origin, base_args)
+
+
+@cache
+def never_has_children(cls: type[Any]) -> bool:
+    """Check if the class of an element is declared without any children.
+
+    Such an element is always empty, which does not say anything about it. If the types
+    are not known for sure, the result is False.
+    """
+    if cls.void_element:
+        return True
+    types = [*_get_children_types(cls)]
+    return bool(types) and all(type_ in ((), (Never,)) for type_ in types)
 
 
 @lru_cache

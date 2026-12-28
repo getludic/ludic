@@ -1,5 +1,5 @@
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from types import NoneType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints
 
@@ -18,6 +18,7 @@ from starlette.responses import (
 )
 from starlette.websockets import WebSocket
 
+from ludic import checks
 from ludic.base import BaseElement, call_with_context, render_element
 from ludic.styles.linked import rendering_response
 from ludic.web import datastructures as ds
@@ -52,17 +53,21 @@ def extract_response_status_headers[T](
 ) -> tuple[T, int | None, Headers | None]:
     """Extracts status code and headers from response if it is a tuple."""
     if isinstance(raw_response, tuple):
-        if len(raw_response) == 2:
-            raw_response, status_or_headers = raw_response
-            if isinstance(status_or_headers, dict):
-                headers = ds.Headers(status_or_headers)
-            else:
-                status_code = status_or_headers
-        elif len(raw_response) == 3:
-            raw_response, status_code, headers = raw_response
-            headers = ds.Headers(headers)
-        else:
-            raise ValueError(f"Invalid response tuple: {raw_response}")
+        match raw_response:
+            case (_, Mapping() as headers_only):
+                headers = ds.Headers(headers_only)
+            case (_, int() | None as status_code):
+                pass
+            case (_, int() | None as status_code, Mapping() | None as all_headers):
+                headers = ds.Headers(all_headers)
+            case _:
+                types = ", ".join(type(item).__name__ for item in raw_response)
+                raise ValueError(
+                    f"Invalid response tuple: ({types}). Return (element, status), "
+                    "(element, headers) or (element, status, headers) in this order, "
+                    "and Blank(...) for several elements."
+                )
+        raw_response = raw_response[0]
 
     return raw_response, status_code, headers
 
@@ -182,6 +187,12 @@ async def extract_from_request(  # noqa
                 f"Error extracting parameter '{name}' "
                 f"with annotation {annotation!r}: {exc}"
             ) from exc
+
+    # They are on only during development, see ``ludic.checks``.
+    if BaseElement._init_element is not checks._init_element and request.query_params:
+        from .handler_checks import check_query
+
+        check_query(handler, handler_kwargs, request.query_params)
 
     return handler_kwargs
 
