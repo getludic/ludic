@@ -428,8 +428,10 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
         f"{_NAV} > * > :where(li + li)": {
             "margin-block-start": "0",
         },
-        # The width set in the element is respected, which 100% would not do.
-        ":where(img, video, canvas, iframe)": {
+        # The width set in the element is respected, which 100% would not do. A link
+        # with a class can be as wide as its picture, such as a logo, and the picture
+        # would be squeezed there.
+        ":where(img:not(a[class] > *), video, canvas, iframe)": {
             "max-inline-size": "100%",
         },
         ":where(img, video)": {

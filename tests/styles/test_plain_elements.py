@@ -20,6 +20,7 @@ from ludic.html import (
     fieldset,
     form,
     h1,
+    img,
     input,
     label,
     main,
@@ -268,6 +269,19 @@ def test_forms() -> None:
     assert get_style(field, "inline-size") == "100%"
     assert get_style(submit, "inline-size") == ""
     assert get_style(submit, "cursor") == "pointer"
+
+
+def test_pictures_keep_their_size() -> None:
+    root = get_page(
+        main(
+            img(src="ann.png", alt="Ann", width=32),
+            a(img(src="logo.png", alt="Home"), href="/", class_="logo"),
+        )
+    )
+    picture, logo = find(root, "img"), find(root, "img", 1)
+    assert get_style(picture, "width") == ""
+    assert get_style(picture, "max-inline-size") == "100%"
+    assert get_style(logo, "max-inline-size") == THEMES[0].measure
 
 
 def test_wide_tables_scroll_on_phones() -> None:
