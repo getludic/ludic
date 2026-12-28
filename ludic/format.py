@@ -25,6 +25,9 @@ _BOOL_KEYWORD_ATTRS: Final = frozenset(
     {
         *("contenteditable", "draggable", "spellcheck"),
         *("aria-checked", "aria-expanded", "aria-pressed", "aria-selected"),
+        # htmx would read "false" in others as a value: ``hx-get="false"`` asks for
+        # the page "/false". The last one is only known to htmx 4.
+        *("hx-boost", "hx-history", "hx-push-url", "hx-replace-url", "hx-validate"),
     }
 )
 
@@ -171,24 +174,24 @@ def _format_dict(key: str, value: dict[Any, Any], is_html: bool) -> str:
 def _format_list(key: str, value: list[Any], is_html: bool) -> str:
     if key == "class":
         value = [item for item in value if item is not False]
-    return " ".join(
-        [
-            (escape(item) if is_html else item)
-            if type(item) is str
-            else _format_attr_text(item, is_html)
-            for item in value
-            if item is not None
-        ]
-    )
+    texts = [
+        (escape(item) if is_html else item)
+        if type(item) is str
+        else _format_attr_text(item, is_html)
+        for item in value
+        if item is not None
+    ]
+    return " ".join(filter(None, texts) if key == "class" else texts)
 
 
 def _format_bool(key: str, value: bool, is_html: bool) -> str:
-    if not is_html or key.startswith("hx") or key in _BOOL_KEYWORD_ATTRS:
+    # htmx 4 has modifiers, such as ``hx-boost:inherited``.
+    if not is_html or key.partition(":")[0] in _BOOL_KEYWORD_ATTRS:
         return "true" if value else "false"
     if not value:
         return ""
-    # ARIA attributes are not boolean, so True is the keyword "true".
-    if key.startswith(("aria-", "aria_")):
+    # The attributes of ARIA and htmx are not boolean, so True is the keyword "true".
+    if key.startswith(("aria-", "aria_", "hx")):
         return "true"
     return html.escape(_TRUE_KEYWORDS.get(key, key), False)
 
@@ -197,7 +200,7 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     """Format an HTML attribute with the given key and value.
 
     None has no text of its own, so it is left out, also inside of lists and
-    dictionaries. False is left out in the list of classes, so that
+    dictionaries. False and empty texts are left out in the list of classes, so that
     ``classes=["btn", active and "active"]`` works.
 
     A dictionary has CSS properties, or the data of ``hx-vals`` and ``hx-headers``,
@@ -341,9 +344,10 @@ def format_attrs(
         >>> format_attrs(attrs)
         >>> {"name": "John", "class": "person"}
 
-    Attributes set to None or False are left out, but ``hx_*`` attributes,
-    ``contenteditable``, ``draggable``, ``spellcheck``, ``aria_checked``,
-    ``aria_expanded``, ``aria_pressed`` and ``aria_selected`` render False as ``false``.
+    Attributes set to None or False are left out, but ``contenteditable``,
+    ``draggable``, ``spellcheck``, ``aria_checked``, ``aria_expanded``,
+    ``aria_pressed``, ``aria_selected``, ``hx_boost``, ``hx_history``, ``hx_push_url``,
+    ``hx_replace_url`` and ``hx_validate`` render False as ``false``.
     Attributes with an empty value are left out too, except for the few where the HTML
     Standard gives the empty value a meaning of its own, such as ``alt`` of ``img``.
 
@@ -406,11 +410,7 @@ def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
                 break
             if type(value) is str:
                 text = escape(value)
-            elif value is None or (
-                value is False
-                and not name.startswith("hx")
-                and name not in _BOOL_KEYWORD_ATTRS
-            ):
+            elif value is None or (value is False and name not in _BOOL_KEYWORD_ATTRS):
                 continue
             else:
                 text = format_attr_value(name, value, is_html=True)

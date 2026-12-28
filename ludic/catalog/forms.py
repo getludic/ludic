@@ -10,6 +10,7 @@ from typing import (
     Any,
     ClassVar,
     Literal,
+    Never,
     NotRequired,
     Unpack,
     get_origin,
@@ -22,15 +23,15 @@ from ludic.attrs import (
     Attrs,
     AttrText,
     FormAttrs,
-    FormAttrsOf,
     InputAttrs,
-    InputAttrsOf,
     OptionAttrs,
-    OptionAttrsOf,
     SelectAttrs,
-    SelectAttrsOf,
     TextAreaAttrs,
-    TextAreaAttrsOf,
+    _FormAttrs,
+    _InputAttrs,
+    _OptionAttrs,
+    _SelectAttrs,
+    _TextAreaAttrs,
 )
 from ludic.base import BaseElement
 from ludic.catalog.typography import Paragraph
@@ -200,19 +201,30 @@ class FieldMeta:
         return self.parse(value)
 
 
-class FieldAttrsOf[T: AttrText](Attrs, total=False):
+class _FieldAttrs[T: AttrText, N: None](Attrs, total=False):
     """Shared attributes between custom form fields."""
 
-    label: T
-    error: T | None
+    label: T | N
+    error: T | N
     """What is wrong with the value, shown under the field."""
+
+
+class FieldAttrsOf[T: AttrText](_FieldAttrs[T, Never], total=False):
+    """Shared attributes between custom form fields."""
 
 
 class FieldAttrs(FieldAttrsOf[str], total=False):
     """Shared attributes between custom form fields."""
 
 
-class InputFieldAttrsOf[T: AttrText](FieldAttrsOf[T], InputAttrsOf[T]):
+class _InputFieldAttrs[T: AttrText, N: None](_FieldAttrs[T, N], _InputAttrs[T, N]):
+    """Attributes of the component ``InputField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
+    """
+
+
+class InputFieldAttrsOf[T: AttrText](_InputFieldAttrs[T, Never]):
     """Attributes of the component ``InputField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
@@ -226,7 +238,14 @@ class InputFieldAttrs(InputFieldAttrsOf[str]):
     """
 
 
-class SelectFieldAttrsOf[T: AttrText](FieldAttrsOf[T], SelectAttrsOf[T]):
+class _SelectFieldAttrs[T: AttrText, N: None](_FieldAttrs[T, N], _SelectAttrs[T, N]):
+    """Attributes of the component ``SelectField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`SelectAttrs`.
+    """
+
+
+class SelectFieldAttrsOf[T: AttrText](_SelectFieldAttrs[T, Never]):
     """Attributes of the component ``SelectField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`SelectAttrs`.
@@ -240,7 +259,16 @@ class SelectFieldAttrs(SelectFieldAttrsOf[str]):
     """
 
 
-class TextAreaFieldAttrsOf[T: AttrText](FieldAttrsOf[T], TextAreaAttrsOf[T]):
+class _TextAreaFieldAttrs[T: AttrText, N: None](
+    _FieldAttrs[T, N], _TextAreaAttrs[T, N]
+):
+    """Attributes of the component ``TextAreaField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`TextAreaAttrs`.
+    """
+
+
+class TextAreaFieldAttrsOf[T: AttrText](_TextAreaFieldAttrs[T, Never]):
     """Attributes of the component ``TextAreaField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`TextAreaAttrs`.
@@ -383,7 +411,7 @@ class InputField(FormField[NoChildren, InputFieldAttrs]):
     """
 
     def __init__(
-        self, *children: NoChildren, **attrs: Unpack[InputFieldAttrsOf[AttrText]]
+        self, *children: NoChildren, **attrs: Unpack[_InputFieldAttrs[AttrText, None]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -404,7 +432,9 @@ class Option(Component[AnyChildren, OptionAttrs]):
     """Represents the HTML ``option`` element."""
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[OptionAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[_OptionAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -440,7 +470,9 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
     """
 
     def __init__(
-        self, *children: Nested[Option], **attrs: Unpack[SelectFieldAttrsOf[AttrText]]
+        self,
+        *children: Nested[Option],
+        **attrs: Unpack[_SelectFieldAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -457,14 +489,21 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
         return div(*elements, *error)
 
 
-class ChoiceFieldAttrsOf[T: AttrText](FieldAttrsOf[T], InputAttrsOf[T]):
+class _ChoiceFieldAttrs[T: AttrText, N: None](_FieldAttrs[T, N], _InputAttrs[T, N]):
     """Attributes of the component ``InputField``.
 
     The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
     """
 
     choices: list[tuple[str, str]]
-    selected: NotRequired[str]
+    selected: NotRequired[str | N]
+
+
+class ChoiceFieldAttrsOf[T: AttrText](_ChoiceFieldAttrs[T, Never]):
+    """Attributes of the component ``InputField``.
+
+    The attributes are subclassed from :class:`FieldAttrs` and :class:`InputAttrs`.
+    """
 
 
 class ChoiceFieldAttrs(ChoiceFieldAttrsOf[str]):
@@ -535,14 +574,16 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
     )
 
     def __init__(
-        self, *children: NoChildren, **attrs: Unpack[ChoiceFieldAttrsOf[AttrText]]
+        self, *children: NoChildren, **attrs: Unpack[_ChoiceFieldAttrs[AttrText, None]]
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> div:
         attrs = self.attrs_for(input)
-        is_radio = attrs.setdefault("type", "radio") == "radio"
+        if attrs.get("type") is None:
+            attrs["type"] = "radio"
+        is_radio = attrs["type"] == "radio"
         role = "radiogroup" if is_radio else "group"
         field_id = attrs.pop("id", None)
         group: dict[str, Any] = {"id": field_id} if field_id else {}
@@ -564,6 +605,9 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
                 # Only a group of radio buttons can be invalid as a whole
                 attrs["aria_invalid"] = group.pop("aria_invalid")
 
+        for key in ("value", "checked"):  # Each choice has its own
+            if attrs.get(key, "") is None:
+                del attrs[key]
         for value, text in self.attrs["choices"]:
             choice_id = (
                 f"{format_attr_value('id', field_id)}-{value}" if field_id else value
@@ -606,7 +650,7 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
     def __init__(
         self,
         *children: Nested[PrimitiveChildren],
-        **attrs: Unpack[TextAreaFieldAttrsOf[AttrText]],
+        **attrs: Unpack[_TextAreaFieldAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -634,16 +678,19 @@ class Form(Component[ComplexChildren, FormAttrs]):
     classes = ["form", "stack"]
 
     def __init__(
-        self, *children: Nested[ComplexChildren], **attrs: Unpack[FormAttrsOf[AttrText]]
+        self,
+        *children: Nested[ComplexChildren],
+        **attrs: Unpack[_FormAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> form:
         attrs: dict[str, Any] = dict(self.attrs)
-        names = {*attrs, *(attrs.get("attrs") or ())}
-        if "enctype" not in names and _has_file_input(self):
-            attrs["enctype"] = "multipart/form-data"
+        is_missing = attrs.get("enctype") is None
+        if is_missing and "enctype" not in (attrs.get("attrs") or ()):
+            if _has_file_input(self):
+                attrs["enctype"] = "multipart/form-data"
         return form(*self.children, **attrs)
 
 

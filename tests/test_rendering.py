@@ -125,7 +125,7 @@ def test_invalid_names_are_rejected(name: str, other: dict[str, Any]) -> None:
 
 def test_empty_values() -> None:
     assert img(src="x", alt="").to_html() == '<img src="x" alt="">'
-    assert div(id="", class_="").to_html() == "<div ></div>"
+    assert div(id="", class_="").to_html() == "<div></div>"
     assert div(hidden=False, hx_boost=False).to_html() == (
         '<div hx-boost="false"></div>'
     )

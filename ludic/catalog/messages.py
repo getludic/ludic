@@ -1,6 +1,6 @@
 from typing import Unpack, override
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Component
 from ludic.html import div, style
 from ludic.types import AnyChildren, Nested
@@ -10,7 +10,9 @@ class Title(Component[AnyChildren, GlobalAttrs]):
     classes = ["title"]
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -53,7 +55,9 @@ class Message(Component[AnyChildren, GlobalAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[AnyChildren], **attrs: Unpack[GlobalAttrsOf[AttrText]]
+        self,
+        *children: Nested[AnyChildren],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 

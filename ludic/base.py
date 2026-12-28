@@ -163,12 +163,12 @@ def _write_base_element(
         out.append("")
         write_children(element, out, context)
 
+    formatted_attrs = ""
     if attrs:
-        tag = f"<{name} {format_html_attrs(attrs, name)}>"
+        formatted_attrs = format_html_attrs(attrs, name)
     elif element.attrs:
-        tag = f"<{name} {element._format_attributes(is_html=True)}>"
-    else:
-        tag = f"<{name}>"
+        formatted_attrs = element._format_attributes(is_html=True)
+    tag = f"<{name} {formatted_attrs}>" if formatted_attrs else f"<{name}>"
 
     if element.void_element:
         out[start:] = [tag]

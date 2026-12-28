@@ -1,7 +1,7 @@
 from string.templatelib import Template
-from typing import Unpack, override
+from typing import Never, Unpack, override
 
-from ludic.attrs import Attrs, AttrText, GlobalAttrsOf
+from ludic.attrs import Attrs, AttrText, _GlobalAttrs
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
 from ludic.html import a, div, h1, h2, h3, h4, style
@@ -10,8 +10,12 @@ from ludic.types import Nested
 from .utils import text_to_kebab
 
 
-class AnchorAttrsOf[T: AttrText](Attrs):
+class _AnchorAttrs[T: AttrText, N: None](Attrs):
     target: T
+
+
+class AnchorAttrsOf[T: AttrText](_AnchorAttrs[T, Never]):
+    pass
 
 
 class AnchorAttrs(AnchorAttrsOf[str]):
@@ -40,7 +44,7 @@ class Anchor(Component[str, AnchorAttrs]):
     )
 
     def __init__(
-        self, *children: Nested[str], **attrs: Unpack[AnchorAttrsOf[AttrText]]
+        self, *children: Nested[str], **attrs: Unpack[_AnchorAttrs[AttrText, None]]
     ) -> None:
         self._init_element(children, attrs)
 
@@ -50,8 +54,12 @@ class Anchor(Component[str, AnchorAttrs]):
         return a(*(self.children or ("#",)), href=f"#{target}")
 
 
-class WithAnchorAttrsOf[T: AttrText](GlobalAttrsOf[T], total=False):
-    anchor: Anchor | bool
+class _WithAnchorAttrs[T: AttrText, N: None](_GlobalAttrs[T, N], total=False):
+    anchor: Anchor | bool | N
+
+
+class WithAnchorAttrsOf[T: AttrText](_WithAnchorAttrs[T, Never], total=False):
+    pass
 
 
 class WithAnchorAttrs(WithAnchorAttrsOf[str], total=False):
@@ -95,7 +103,7 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
     def __init__(
         self,
         *children: *tuple[h1 | h2 | h3 | h4 | str | Template],
-        **attrs: Unpack[WithAnchorAttrsOf[AttrText]],
+        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -107,7 +115,8 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
         else:
             element = h1(*self.children)
 
-        element.attrs.setdefault("id", text_to_kebab(element.text))
+        if element.attrs.get("id") is None:
+            element.attrs["id"] = text_to_kebab(element.text)
         id = element.attrs["id"]
 
         return div(
@@ -126,7 +135,7 @@ class H1(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self,
         *children: *tuple[str | Template],
-        **attrs: Unpack[WithAnchorAttrsOf[AttrText]],
+        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -148,7 +157,7 @@ class H2(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self,
         *children: *tuple[str | Template],
-        **attrs: Unpack[WithAnchorAttrsOf[AttrText]],
+        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -170,7 +179,7 @@ class H3(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self,
         *children: *tuple[str | Template],
-        **attrs: Unpack[WithAnchorAttrsOf[AttrText]],
+        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -192,7 +201,7 @@ class H4(ComponentStrict[str | Template, WithAnchorAttrs]):
     def __init__(
         self,
         *children: *tuple[str | Template],
-        **attrs: Unpack[WithAnchorAttrsOf[AttrText]],
+        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
