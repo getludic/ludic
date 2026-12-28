@@ -2,6 +2,7 @@ import html
 import inspect
 import json
 import re
+from bisect import bisect_right
 from collections import deque
 from collections.abc import Iterable, Mapping
 from functools import lru_cache
@@ -84,7 +85,8 @@ def _load_attrs_names() -> Mapping[str, str]:
 
 def _to_attr_name(key: str) -> str:
     """Convert the name of an attribute which has no alias."""
-    return key.strip("_").replace("_", "-")
+    # A name with nothing else is not empty, "_" is what hyperscript uses.
+    return key.strip("_").replace("_", "-") or key
 
 
 def to_css_property(name: Any) -> Any:
@@ -112,6 +114,15 @@ def escape(text: str) -> str:
     return text
 
 
+def is_escaped(value: Any) -> bool:
+    """Check if the value is a text to escape, so it is not marked as ``Safe``.
+
+    Only the class can say that. A field ``escape`` of an object, such as a row of
+    a database or a dictionary with attributes, is data.
+    """
+    return bool(getattr(type(value), "escape", True))
+
+
 def _format_attr_text(value: Any, is_html: bool) -> str:
     if type(value) is str:  # The most common type, so it goes first
         return escape(value) if is_html else value
@@ -119,7 +130,7 @@ def _format_attr_text(value: Any, is_html: bool) -> str:
         return "".join(
             _format_attr_text(part, is_html) for part in process_template(value)
         )
-    if is_html and getattr(value, "escape", True):
+    if is_html and is_escaped(value):
         return html.escape(str(value), False)
     return str(value)
 
@@ -224,8 +235,10 @@ def check_attr_name(name: str) -> None:
         name (str): The name of the attribute as it appears in the HTML.
 
     Raises:
-        ValueError: If the name contains a character not allowed in a name.
+        ValueError: If the name is empty or contains a character not allowed in a name.
     """
+    if not name:  # Browsers would read the value as names of other attributes
+        raise ValueError("The name of an attribute is empty")
     if match := _INVALID_ATTR_NAME_RE.search(str(name)):
         raise ValueError(
             f"Invalid character {match.group()!r} in attribute name {name!r}"
@@ -447,7 +460,7 @@ def format_element(child: Any) -> str:
         return child.to_html()  # type: ignore[no-any-return]
     elif hasattr(child, "__html__"):
         return str(child.__html__())
-    elif getattr(child, "escape", True):
+    elif is_escaped(child):
         return html.escape(str(child), False)
     else:
         return str(child)
@@ -482,6 +495,54 @@ def format_interpolation(
     return str.__str__(format(convert(value, conversion), format_spec))
 
 
+# A "<" that starts a tag, the end of one or a comment, with the backslashes before it
+_CSS_TAG_RE: Final = re.compile(r"(?<!\\)(\\*)<(?=[a-zA-Z/!?])(!--)?")
+# Strings and addresses without quotes in the first group. The others can have a quote
+# that starts no string. A string which is not closed ends with the line.
+_CSS_STRING_RE: Final = re.compile(
+    r"""
+    ( "(?:[^"\\\n\r\f]|\\(?:\r\n|.))*
+    | '(?:[^'\\\n\r\f]|\\(?:\r\n|.))*
+    | (?<![\w\x80-\U0010ffff-])url\(\s*(?!["'\s])(?:[^)\\]|\\.)* )["']?
+    | /\*.*?(?:\*/|\Z)
+    | \\.
+    """,
+    re.VERBOSE | re.DOTALL | re.IGNORECASE,
+)
+
+
+def escape_css(css: str) -> str:
+    """Escape CSS for the ``style`` element, so that it stays inside of the element.
+
+    Browsers do not decode HTML entities there, so escaping them would break
+    selectors such as ``a > b``. Only ``</`` can end the element, but inside of ``svg``
+    the content is read as HTML, so other tags must not be there either.
+
+    Every ``<`` before a letter, ``/``, ``!`` or ``?`` is changed. Only the way depends
+    on the CSS around it, so that the CSS means the same: strings and addresses get
+    a CSS escape and other places a space, as in ``(400px< width)``.
+    """
+    # Looking for one character is much faster, and most CSS has none.
+    if "<" not in css or not _CSS_TAG_RE.search(css):
+        return css
+    spans = [match.span(1) for match in _CSS_STRING_RE.finditer(css) if match[1]]
+    starts = [start for start, _ in spans]
+
+    def replace(match: re.Match[str]) -> str:
+        slashes, comment = match[1], match[2] or ""
+        position = match.end(1)
+        if len(slashes) % 2:  # The character is escaped already, as in ``.\\<md``
+            return f"{slashes[:-1]}\\3c {comment}"
+        index = bisect_right(starts, position) - 1
+        if index >= 0 and position < spans[index][1]:
+            is_end = css.startswith("/", match.end())
+            return f"{slashes}<\\" if is_end else f"{slashes}\\3c {comment}"
+        # CSS ignores ``<!--`` in the same places as ``-->``, which is no HTML
+        return f"{slashes} -->" if comment else f"{slashes}< "
+
+    return _CSS_TAG_RE.sub(replace, css)
+
+
 def format_css_template(template: Template) -> str:
     """Format a t-string used as CSS inside of the ``style`` element.
 
@@ -493,7 +554,7 @@ def format_css_template(template: Template) -> str:
         template: The Template object from a t-string literal.
     """
     text = "".join(str(part) for part in process_template(template))
-    return text.replace("</", "<\\/")
+    return escape_css(text)
 
 
 def is_expanded(cls: type) -> bool:

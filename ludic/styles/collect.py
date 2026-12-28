@@ -8,7 +8,7 @@ from string.templatelib import Template
 from typing import Any, Literal, NamedTuple, cast, overload
 
 from ludic.base import BaseElement
-from ludic.format import format_css_template, to_css_property
+from ludic.format import escape_css, format_css_template, to_css_property
 
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
@@ -62,7 +62,7 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
         if content:
             result.append(f"{' '.join(parents)} {{ {' '.join(content)} }}")
 
-    return separator.join(result)
+    return escape_css(separator.join(result))
 
 
 class CachedStyles(dict[str | tuple[str, ...], Any]):
