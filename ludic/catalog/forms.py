@@ -50,6 +50,7 @@ from ludic.types import (
 )
 from ludic.utils import get_spec_metadata
 
+from . import looks
 from .utils import attr_to_camel
 
 DEFAULT_FIELD_PARSERS: Mapping[str, Callable[[Any], PrimitiveChildren]] = {
@@ -292,57 +293,30 @@ class FormField(Component[TChildren, TAttrs]):
     classes = ["form-field"]
     styles = style.use(
         lambda theme: {
-            ".form-field label": {
-                "display": "block",
-                "font-weight": "bold",
-                "margin-block-end": theme.sizes.xxs,
-            },
+            ".form-field label": looks.get_label(theme),
             # The text of the inputs is smaller, so their own limit would be narrower
             # than the one of a button in the same form.
             ".form-field": {
                 "max-inline-size": theme.measure,
             },
-            (".form-field input", ".form-field textarea", ".form-field select"): {
-                "inline-size": "100%",
-                "max-inline-size": "none",
-                "padding": f"{theme.sizes.xxxxs} {theme.sizes.xs}",
-                "border": (
-                    f"{theme.borders.thin} solid {theme.colors.light.darken(2)}"
-                ),
-                "border-radius": theme.rounding.normal,
-                "box-sizing": "border-box",
-                "font-size": theme.fonts.size * 0.9,
-                "transition": "all 0.3s ease-in-out",
-                "resize": "vertical",
-                "background-color": theme.colors.white,
-            },
+            (
+                ".form-field input",
+                ".form-field textarea",
+                ".form-field select",
+            ): looks.get_field(theme),
             # The placeholders of browsers are gray, which is not readable on dark.
             **(
-                {
-                    ".form-field ::placeholder": {
-                        "color": (
-                            f"color-mix(in srgb, {theme.colors.dark} 80%, "
-                            f"{theme.colors.white})"
-                        ),
-                        "opacity": "1",
-                    }
-                }
+                {".form-field ::placeholder": looks.get_placeholder(theme)}
                 if theme.color_scheme == "dark"
                 else {}
             ),
-            (".form-field input", ".form-field select"): {
-                "height": theme.sizes.xxxxl,
-            },
-            ".form-field input[type=checkbox]": {
-                "height": theme.sizes.m,
-                "width": theme.sizes.m,
-            },
-            # The own color of danger is not readable on every background
+            (
+                ".form-field input",
+                ".form-field select",
+            ): looks.get_one_line_field(theme),
+            ".form-field input[type=checkbox]": looks.get_checkbox(theme),
             ".form-error": {
-                "color": (
-                    f"color-mix(in srgb, {theme.colors.danger} 60%, "
-                    f"{theme.colors.black})"
-                ),
+                **looks.get_error(theme),
                 "margin-block": f"{theme.sizes.xxs} 0",
             },
             ".box.invert .form-error": {
@@ -352,18 +326,13 @@ class FormField(Component[TChildren, TAttrs]):
                 ".form-field input[aria-invalid=true]",
                 ".form-field textarea[aria-invalid=true]",
                 ".form-field select[aria-invalid=true]",
-            ): {
-                "border-color": theme.colors.danger,
-            },
+            ): looks.get_invalid_field(theme),
             # Checkboxes and radio buttons have no border, so it is not enough
             (
                 ".form-field input:focus-visible",
                 ".form-field textarea:focus-visible",
                 ".form-field select:focus-visible",
-            ): {
-                "outline": f"{theme.borders.thin} solid {theme.colors.dark}",
-                "border-color": theme.colors.dark,
-            },
+            ): looks.get_focused_field(theme),
         }
     )
 

@@ -20,6 +20,7 @@ from ludic.types import (
     Safe,
 )
 
+from . import looks
 from .utils import add_line_numbers, remove_whitespaces
 
 
@@ -120,13 +121,7 @@ class Code(Component[str, GlobalAttrs]):
     classes = ["code"]
     styles = style.use(
         lambda theme: {
-            ".code": {
-                "background-color": theme.colors.light,
-                "color": theme.colors.primary.darken(1),
-                "padding": f"{theme.sizes.xxxxs * 0.3} {theme.sizes.xxxxs}",
-                "border-radius": theme.rounding.less,
-                "font-size": theme.fonts.size * 0.9,
-            }
+            ".code": looks.get_code(theme),
         }
     )
 
@@ -188,22 +183,7 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
     classes = ["code-block"]
     styles = style.use(
         lambda theme: {
-            ".code-block": {
-                "color": theme.code.color,
-                "border": (
-                    f"{theme.borders.thin} solid "
-                    f"{theme.code.background_color.darken(1)}"
-                ),
-                "border-radius": theme.rounding.normal,
-                "background-color": theme.code.background_color,
-                "padding-block": theme.sizes.m,
-                "padding-inline": theme.sizes.l,
-                "font-size": theme.code.font_size,
-                # The page limits text to the theme's measure, given in ch. A ch
-                # of the smaller monospace font is narrower, so a code block
-                # limited by it would be narrower than the paragraphs around it.
-                "max-inline-size": "none",
-            },
+            ".code-block": looks.get_code_block(theme),
             "div.code-block": {
                 "position": "relative",
                 "padding": "0",

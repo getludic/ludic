@@ -6,6 +6,8 @@ from ludic.components import Component
 from ludic.html import a, blockquote, div, footer, p, style
 from ludic.types import AnyChildren, Nested
 
+from . import looks
+
 
 class _QuoteAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     source_url: T | N
@@ -27,14 +29,7 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
     styles = style.use(
         lambda theme: {
             ".quote": {
-                "blockquote": {
-                    "background-color": theme.colors.light,
-                    "border-left": (
-                        f"{theme.borders.thick} solid {theme.colors.light.darken(1)}"
-                    ),
-                    "margin-bottom": theme.sizes.xxs,
-                    "padding": f"{theme.sizes.l} {theme.sizes.m}",
-                },
+                "blockquote": looks.get_quote(theme),
                 "blockquote p": {
                     "font-size": theme.fonts.size,
                 },

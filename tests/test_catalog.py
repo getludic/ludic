@@ -514,8 +514,8 @@ def test_head_with_dark_theme() -> None:
         f'<style media="(prefers-color-scheme: dark)" id="{DARK_STYLES_ID}" '
         'type="text/css">'
     ) in head
-    assert "html { color-scheme: light; }" in head
-    assert "html { color-scheme: dark; }" in head
+    assert "html { color-scheme: light; " in head
+    assert "html { color-scheme: dark; " in head
     assert 'localStorage.getItem("ludic-color-scheme")' in head
     # The script restoring the scheme must run after the dark styles exist.
     assert head.index("localStorage") > head.index(DARK_STYLES_ID)

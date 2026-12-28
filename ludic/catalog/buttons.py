@@ -5,6 +5,7 @@ from ludic.components import ComponentStrict
 from ludic.html import button, style
 from ludic.types import PrimitiveChildren
 
+from . import looks
 from .typography import Link
 
 
@@ -18,37 +19,13 @@ class Button(ComponentStrict[PrimitiveChildren, ButtonAttrs]):
     classes = ["btn"]
     styles = style.use(
         lambda theme: {
-            ".btn": {
-                "display": "inline-block",
-                "text-decoration": "none",
-                "background-color": (
-                    theme.buttons.background_color or theme.colors.light
-                ),
-                "color": theme.buttons.color or theme.colors.black,
-                "padding": f"{theme.sizes.xxxxs * 0.8} {theme.sizes.xs}",
-                "border": "none",
-                "border-radius": theme.rounding.normal,
-                "font-size": theme.fonts.size,
-                "transition": "0.1s filter linear, 0.1s -webkit-filter linear",
-            },
+            ".btn": looks.get_button(theme),
             ".btn:enabled": {
                 "cursor": "pointer",
             },
-            ":not(a).btn": {
-                "background-color": (
-                    theme.buttons.background_color or theme.colors.light.darken(2)
-                ),
-            },
-            (".btn:hover", ".btn:focus"): {
-                # Darken only the background, a filter would also dim the text
-                "background-image": (
-                    "linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%))"
-                ),
-                "text-decoration": "none",
-            },
-            ".btn:disabled": {
-                "filter": "opacity(50%)",
-            },
+            ":not(a).btn": looks.get_button_background(theme),
+            (".btn:hover", ".btn:focus"): looks.get_active_button(),
+            ".btn:disabled": looks.get_disabled_button(),
             ".btn.small": {
                 "font-size": theme.fonts.size * 0.9,
                 "padding": f"{theme.sizes.xxxxs * 0.6} {theme.sizes.xxs}",

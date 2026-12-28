@@ -15,10 +15,12 @@ from ludic.styles.types import Color
 type RGB = tuple[float, ...]
 type Rule = tuple[str, dict[str, str]]
 type Specificity = tuple[int, int, int]
+type Part = tuple[re.Match[str], str]
 
+# The arguments in parentheses are added by _get_parts
 COMPOUND = re.compile(
     r"(?P<tag>\*|[\w-]+)|\.(?P<cls>[\w-]+)|\[(?P<attr>[\w-]+)(?:=(?P<value>[\w-]+))?\]"
-    r"|(?P<element>::[\w-]+)|:(?P<pseudo>[\w-]+)(?:\((?P<args>(?:[^()]|\([^()]*\))*)\))?"
+    r"|(?P<element>::[\w-]+)|:(?P<pseudo>[\w-]+)"
 )
 HEX = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 STATES = {"hover": {"hover"}, "focus": {"focus", "focus-visible"}}
@@ -43,6 +45,9 @@ class Node:
         self.children: list[Node] = []
         self.text = ""
         self.previous = parent.children[-1] if parent and parent.children else None
+        self.next: Node | None = None
+        if self.previous:
+            self.previous.next = self
         if parent:
             parent.children.append(self)
 
@@ -103,36 +108,82 @@ def parse_css(css: str) -> list[Rule]:
     return rules
 
 
+def _split(text: str, separators: str) -> list[str]:
+    """Split a text at separators that are not in parentheses, which stay in it."""
+    result = [""]
+    depth = 0
+    for char in text:
+        depth += (char == "(") - (char == ")")
+        if depth == 0 and char in separators:
+            result += [char, ""]
+        else:
+            result[-1] += char
+    return [item.strip() for item in result if item.strip()]
+
+
 @cache
 def _split_selector(selector: str) -> list[tuple[str, str]]:
     """Get pairs of a combinator and the compound selector after it."""
-    parts = re.findall(r"(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[^\s()])+", selector)
     result: list[tuple[str, str]] = []
     combinator = " "
-    for part in parts:
+    for part in _split(selector, " >+"):
         if part in (">", "+"):
             combinator = part
+            continue
+        base, colons, element = part.rpartition("::")
+        if base and "(" not in element and ")" not in element:
+            # A pseudo-element is a child in the tree
+            result += [(combinator, base), (">", colons + element)]
         else:
             result.append((combinator, part))
-            combinator = " "
+        combinator = " "
     return result
 
 
+@cache
 def _split_list(selectors: str) -> list[str]:
-    # Not the commas in parentheses
-    return [item.strip() for item in re.split(r",(?![^()]*\))", selectors)]
+    return [item for item in _split(selectors, ",") if item != ","]
 
 
-def _match_pseudo(node: Node, name: str, args: str | None, state: str) -> bool:
+@cache
+def _get_parts(compound: str) -> list[Part]:
+    """Get the parts of a compound selector with their arguments."""
+    result: list[Part] = []
+    position = 0
+    while position < len(compound):
+        part = COMPOUND.match(compound, position)
+        assert part, compound
+        start = position = part.end()
+        if part["pseudo"] and compound[start : start + 1] == "(":
+            depth = 0
+            for position in range(start, len(compound)):  # noqa: B007
+                depth += {"(": 1, ")": -1}.get(compound[position], 0)
+                if not depth:
+                    break
+            position += 1
+        result.append((part, compound[start + 1 : position - 1]))
+    return result
+
+
+def _has(node: Node, selector: str, state: str) -> bool:
+    if selector.startswith("+ "):
+        return bool(node.next and match(node.next, selector[2:], state))
+    if selector.startswith("> "):
+        return any(match(child, selector[2:], state) for child in node.children)
+    return any(match(x, selector, state) for x in node.walk() if x is not node)
+
+
+def _match_pseudo(node: Node, name: str, args: str, state: str) -> bool:
     match name:
         case "not":
-            return not any(match(node, item, state) for item in _split_list(args or ""))
+            return not any(match(node, item, state) for item in _split_list(args))
         case "where":
-            return any(match(node, item, state) for item in _split_list(args or ""))
+            return any(match(node, item, state) for item in _split_list(args))
         case "has":
-            assert args and args.startswith("> ")
-            return any(match(child, args[2:], state) for child in node.children)
-        case "checked":
+            return any(_has(node, item, state) for item in _split_list(args))
+        case "empty":
+            return not node.children and not node.text
+        case "checked" | "disabled":
             return name in node.attrs
         case "hover" | "focus" | "focus-visible":
             return name in STATES.get(state, ())
@@ -140,7 +191,7 @@ def _match_pseudo(node: Node, name: str, args: str | None, state: str) -> bool:
 
 
 def _match_compound(node: Node, compound: str, state: str) -> bool:
-    for part in COMPOUND.finditer(compound):
+    for part, args in _get_parts(compound):
         if (tag := part["tag"]) and tag not in ("*", node.tag):
             return False
         if part["cls"] and part["cls"] not in node.attrs.get("class", "").split():
@@ -152,9 +203,7 @@ def _match_compound(node: Node, compound: str, state: str) -> bool:
             return False
         if part["element"] and node.tag != part["element"]:
             return False
-        if part["pseudo"] and not _match_pseudo(
-            node, part["pseudo"], part["args"], state
-        ):
+        if part["pseudo"] and not _match_pseudo(node, part["pseudo"], args, state):
             return False
     return True
 
@@ -188,11 +237,10 @@ def _match_parts(node: Node, parts: list[tuple[str, str]], state: str) -> bool:
 def get_specificity(selector: str) -> Specificity:
     a = b = c = 0
     for _, compound in _split_selector(selector):
-        assert "".join(part[0] for part in COMPOUND.finditer(compound)) == compound
-        for part in COMPOUND.finditer(compound):
+        for part, args in _get_parts(compound):
             if part["pseudo"] in ("not", "has"):
-                args = _split_list(part["args"].removeprefix("> "))
-                x, y, z = max(map(get_specificity, args))
+                items = [item.lstrip(">+ ") for item in _split_list(args)]
+                x, y, z = max(map(get_specificity, items))
                 a, b, c = a + x, b + y, c + z
             elif part["pseudo"] == "where" or part["tag"] == "*":
                 continue

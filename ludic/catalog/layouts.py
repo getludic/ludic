@@ -3,7 +3,10 @@ from typing import Unpack, override
 from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Block, ComponentStrict, Inline
 from ludic.html import div, style
+from ludic.styles.themes import Theme
 from ludic.types import AnyChildren
+
+from . import looks
 
 
 class Stack(Block):
@@ -92,7 +95,10 @@ class Box(Block):
             },
             # Buttons have their own background, so they keep their own color. Errors in
             # forms are readable here too.
-            ".box:not(.transparent) :where(:not(.btn, .form-error))": {
+            (
+                ".box:not(.transparent) "
+                f":where(:not(.btn, .form-error{looks.keep_own_colors(theme)}))"
+            ): {
                 "color": "inherit",
             },
             ".box.invert": {
@@ -111,7 +117,7 @@ class Box(Block):
             (
                 ".box.invert .box:not(.invert, .transparent)",
                 ".box.invert :where(.card, .message, .navbar, .quote blockquote)",
-                ".box.invert :where(thead, input, select, textarea)",
+                f".box.invert :where({looks.keep_dark(theme)})",
             ): {
                 "color": theme.colors.dark,
             },
@@ -120,6 +126,13 @@ class Box(Block):
             },
         }
     )
+
+
+def _get_center_padding(theme: Theme) -> str:
+    # A page with plain elements around has its own space at the edges
+    if theme.style_plain_elements:
+        return f"var(--ludic-center, {theme.sizes.xxl})"
+    return str(theme.sizes.xxl)
 
 
 class Center(Block):
@@ -140,8 +153,8 @@ class Center(Block):
                 "box-sizing": "content-box",
                 "margin-inline": "auto",
                 "max-inline-size": theme.measure,
-                "padding-inline-start": theme.sizes.xxl,
-                "padding-inline-end": theme.sizes.xxl,
+                "padding-inline-start": _get_center_padding(theme),
+                "padding-inline-end": _get_center_padding(theme),
             }
         }
     )
