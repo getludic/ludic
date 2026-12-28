@@ -585,3 +585,88 @@ def test_none_is_not_rendered_on_elements() -> None:
 
 def test_false_still_renders_in_htmx_attributes() -> None:
     assert div("x", hx_boost=False).to_html() == '<div hx-boost="false">x</div>'
+
+
+def test_css_properties_with_underscores() -> None:
+    styles: Any = {"background_color": "red", "--my_gap": "1px", "color": None}
+    expected = '<p style="background-color:red;--my_gap:1px"></p>'
+    assert p(style=styles).to_html() == expected
+    assert p(attrs={"style": styles}).to_html() == expected
+    # Other dictionaries do not have names of CSS properties
+    assert format_attr_value("data-x", {"a_b": 1}) == "a_b:1"
+
+    css_styles: Any = {
+        ".card": {"background_color": "red", "--my_gap": "1px"},
+        "@media print": {"p": {"font_size": 1}},
+    }
+    css = style(css_styles).to_html()
+    assert ".card { background-color: red; --my_gap: 1px; }" in css
+    assert "p { font-size: 1; }" in css
+
+
+def test_htmx_values_are_json() -> None:
+    values: Any = {
+        "id": 5,
+        "name": 'a "b" & <c>',
+        "text": t"{1} <",
+        "no": None,
+        "ok": True,
+    }
+    result = {**values, "text": "1 <"}
+    for key in ("hx-vals", "hx-headers", "hx-vals:inherited"):
+        html = button("x", attrs={key: values}).to_html()
+        assert html.count('"') == 2
+        assert "<c>" not in html
+        assert json.loads(unescape(html.split('"')[1])) == result
+    assert button("x", hx_vals={"a": 1}).to_html() == (
+        '<button hx-vals="{&quot;a&quot;: 1}">x</button>'
+    )
+    assert button("x", hx_headers={"X-A": "ž"}).aliased_attrs == {
+        "hx-headers": '{"X-A": "\\u017e"}'
+    }
+    assert button("x", hx_vals={}, hx_headers={}).to_html() == "<button >x</button>"
+
+
+def test_htmx_values_in_a_text_stay_as_they_are() -> None:
+    for text in ('{"a": 1}', "js:{a: getValue()}"):
+        dom = button("x", hx_vals=text, hx_headers=text)
+        assert dom.aliased_attrs == {"hx-vals": text, "hx-headers": text}
+
+
+@pytest.mark.parametrize(
+    ("value", "error", "reason"),
+    [
+        ({"a": {1}}, TypeError, "set is not a type that JSON knows"),
+        ({(1, 2): 1}, TypeError, "keys must be"),
+        ({"a": float("nan")}, ValueError, "not JSON compliant"),
+    ],
+)
+def test_htmx_values_unknown_to_json(
+    value: Any, error: type[Exception], reason: str
+) -> None:
+    with pytest.raises(error, match=f"'hx-vals' cannot be written as JSON: .*{reason}"):
+        button("x", hx_vals=value).to_html()
+
+
+def test_false_in_classes_is_left_out() -> None:
+    classes: Any = ["btn", False, None, "big"]
+    assert p(classes=classes).to_html() == '<p class="btn big"></p>'
+    assert p(class_="a", classes=classes).to_html() == '<p class="a btn big"></p>'
+    assert Paragraph("x", classes=classes).to_html() == '<p class="btn big">x</p>'
+    assert classes == ["btn", False, None, "big"]
+    # It can be a value elsewhere
+    assert format_attr_value("data-x", [True, False]) == "True False"
+
+
+@pytest.mark.parametrize("name", ["contenteditable", "draggable", "spellcheck"])
+def test_attributes_with_true_and_false_as_keywords(name: str) -> None:
+    for value, text in ((True, "true"), (False, "false")):
+        expected = f'<div {name}="{text}"></div>'
+        attrs: dict[str, Any] = {name: value}
+        custom: dict[str, Any] = {"custom": ""}
+        assert div(**attrs).to_html() == expected
+        assert div(attrs=attrs).to_html() == expected
+        assert div(**attrs, **custom).to_html() == expected
+        assert div(**attrs).aliased_attrs == {name: text}
+    none: dict[str, Any] = {name: None}
+    assert div(**none).to_html() == "<div ></div>"

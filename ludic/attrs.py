@@ -55,9 +55,10 @@ class HtmlAttrsOf[T: AttrText](Attrs, total=False):
     id: T
     accesskey: T
     class_: Annotated[T, Alias("class")]
-    contenteditable: Literal["true", "false", "plaintext-only"]
+    # False is written as "false", unlike in the boolean attributes
+    contenteditable: bool | Literal["true", "false", "plaintext-only"]
     dir: Literal["ltr", "rtl", "auto"]
-    draggable: Literal["true", "false"]
+    draggable: bool | Literal["true", "false"]
     enterkeyhint: Literal["enter", "done", "go", "next", "previous", "search", "send"]
     # Any value hides the element, even "false", so use False to show it
     hidden: bool | Literal["hidden", "until-found", "true"]
@@ -69,7 +70,7 @@ class HtmlAttrsOf[T: AttrText](Attrs, total=False):
     popover: bool | Literal["auto", "manual", "hint"]  # True means "auto"
     role: T
     slot: T
-    spellcheck: Literal["true", "false"]
+    spellcheck: bool | Literal["true", "false"]
     style: CSSProperties
     tabindex: int
     title: T
@@ -186,7 +187,7 @@ class HtmxAttrsOf[T: AttrText](Attrs, total=False):
         Alias("hx-swap"),
     ]
     hx_swap_oob: Annotated[Literal[True] | T, Alias("hx-swap-oob")]
-    hx_vals: Annotated[T, Alias("hx-vals")]
+    hx_vals: Annotated[T | Mapping[str, object], Alias("hx-vals")]  # Written as JSON
     hx_sync: Annotated[T, Alias("hx-sync")]
     # A string is a config in htmx 4, for example "swap:outerSync target:#main"
     hx_boost: Annotated[bool | T, Alias("hx-boost")]
@@ -201,7 +202,7 @@ class HtmxAttrsOf[T: AttrText](Attrs, total=False):
     hx_disabled_elt: Annotated[T, Alias("hx-disabled-elt")]
     hx_disinherit: Annotated[T, Alias("hx-disinherit")]
     hx_encoding: Annotated[T, Alias("hx-encoding")]
-    hx_headers: Annotated[T, Alias("hx-headers")]
+    hx_headers: Annotated[T | Mapping[str, object], Alias("hx-headers")]
     hx_params: Annotated[T, Alias("hx-params")]
     # Applies whenever it is present, even as "false", so only True is allowed
     hx_preserve: Annotated[Literal[True], Alias("hx-preserve")]

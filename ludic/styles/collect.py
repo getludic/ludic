@@ -8,7 +8,7 @@ from string.templatelib import Template
 from typing import Any, Literal, NamedTuple, cast, overload
 
 from ludic.base import BaseElement
-from ludic.format import format_css_template
+from ludic.format import format_css_template, to_css_property
 
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
@@ -46,7 +46,7 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
                 if isinstance(value, Template):
                     value = format_css_template(value)
                 if isinstance(value, str | int | float):
-                    content.append(f"{key}: {value};")
+                    content.append(f"{to_css_property(key)}: {value};")
                 elif isinstance(value, Mapping):
                     keys = (key,) if isinstance(key, str | int | float) else key
                     for key in keys:
