@@ -180,6 +180,18 @@ def test_nested_styles_of_several_selectors() -> None:
         (".a", "[data-x=a&b]", ".a [data-x=a&b]"),
         (".a", r".sm\,x, .\&y", r".a .sm\,x, .a .\&y"),
         (".a", "p /* &, */, b", ".a p /* &, */, .a b"),
+        # The space is the end of an escape, without it ``b`` would be a part of it
+        (r".a\2c , .b", "&b", r".a\2c b, .bb"),
+        (r".a\\2c , .b", "&-b", r".a\\2c-b, .b-b"),
+        ("x,a\\ ", "&b", "xb, a\\ b"),
+        (".a\xa0, .b", "&b", ".a\xa0b, .bb"),
+        # There would be 2 ** 7 combinations
+        (".a, .b", "&" * 7, ":is(.a, .b)" * 7),
+        (
+            ".a, .b",
+            f"{'&' * 7} :not(&), &",
+            f"{':is(.a, .b)' * 7} :not(:is(.a, .b)), .a, .b",
+        ),
     ],
 )
 def test_nested_selectors(parent: str, selector: str, expected: str) -> None:

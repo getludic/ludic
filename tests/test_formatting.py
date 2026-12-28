@@ -305,7 +305,7 @@ def test_attribute_value_cannot_break_out_of_quotes() -> None:
 
     assert div("x", title=payload).to_html() == f'<div title="{escaped}">x</div>'
     assert div("x", classes=[payload]).to_html() == f'<div class="{escaped}">x</div>'
-    assert div("x", style={"color": payload}).to_html() == (
+    assert div("x", style={"color": Safe(payload)}).to_html() == (
         f'<div style="color:{escaped}">x</div>'
     )
     assert div("x", dataset={"key": payload}).to_html() == (
@@ -653,7 +653,7 @@ def test_htmx_values_in_a_text_stay_as_they_are() -> None:
 @pytest.mark.parametrize(
     ("value", "error", "reason"),
     [
-        ({"a": {1}}, TypeError, "set is not a type that JSON knows"),
+        ({"a": {1}}, TypeError, "set cannot be written in JSON.*sorted"),
         ({(1, 2): 1}, TypeError, "keys must be"),
         ({"a": float("nan")}, ValueError, "not JSON compliant"),
     ],

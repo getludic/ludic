@@ -4,7 +4,7 @@ import re
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from itertools import pairwise
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -481,6 +481,42 @@ def test_module_of_values_has_no_components() -> None:
 )
 def test_find_layouts(css: str, found: dict[tuple[str, ...], list[str]]) -> None:
     assert {key: [*value] for key, value in find_layouts(css).items()} == found
+
+
+@pytest.mark.parametrize(
+    "value", ["a,", "a, html", "a\xa0p", "/*", "a{", "'", "\\", ")"]
+)
+def test_value_in_the_selector_of_a_layout(value: str) -> None:
+    flex: Any = {"display": "flex"}
+    for styles in ({t".u-{value}": {"b": flex}}, {t"[title='{value}'] b": flex}):
+        selector = format_styles(cast(Any, styles)).removesuffix(" { display: flex; }")
+        assert find_layouts(format_styles(cast(Any, styles))) == {(): {selector: None}}
+        with component(styles) as own:
+            css = format_styles(from_components(*COMPONENTS, own))
+        assert css.count(f", {selector}) > * {{ margin: 0; }}") == 1
+
+
+@pytest.mark.parametrize(
+    "styles",
+    [
+        {".p": {"background": "url(x}html{display:flex;})"}},
+        {".p": {"--x": "{} b, html { display: flex }"}},
+        {".p": {"--x": "{ html { display: flex } a {} display: flex }"}},
+        {
+            ".p": {"content": "'/*'"},
+            ".q": {"content": "'*/\"} html{display:flex} a{b:\"'"},
+        },
+        {".p": {"content": "'} html {display: flex'"}},
+    ],
+)
+def test_value_is_no_layout(styles: Any) -> None:
+    assert find_layouts(format_styles(styles)) == {}
+
+
+def test_broken_selector_does_not_end_the_rule_of_the_others() -> None:
+    assert find_layouts("a[b { display: flex } .c { display: grid }") == {
+        (): {".c": None}
+    }
 
 
 @pytest.mark.parametrize(

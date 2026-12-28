@@ -11,7 +11,6 @@ elements are checked: components pass their children on to them. A class with it
 import threading
 from collections import deque
 from collections.abc import Iterable, Mapping, Set
-from numbers import Number
 from types import (
     BuiltinFunctionType,
     CoroutineType,
@@ -25,6 +24,7 @@ from .base import WRITERS, BaseElement
 from .checks import ChildWarning, _get_caller
 from .format import ENDLESS, ElementHTML
 from .page_checks import _find_place, warn_at
+from .utils import has_only_repr
 
 _to_str: Final = BaseElement.__str__
 _CALLABLE: Final = (FunctionType, MethodType, BuiltinFunctionType, type)
@@ -86,6 +86,8 @@ def _get_message(name: str, child: Any) -> str | None:
     cls = type(child)
     if cls is str:
         return _get_text_message(name, child)
+    if name == "script" and isinstance(child, Mapping):
+        return 'A dictionary is in the script as its repr(). Write t"{data}" as JSON.'
     if name in _SOURCES:
         return None
     if cls is ElementHTML:
@@ -99,22 +101,10 @@ def _get_message(name: str, child: Any) -> str | None:
         return f"{child.__name__} is not called. Write {child.__name__}(...)."
     if cls is CoroutineType:
         return f"{child.__name__}(...) is not awaited."
-    if cls is bytes or _has_only_repr(child):
+    if has_only_repr(child):
         advice = _get_advice(child)
         return f"{cls.__name__} as a child is in the page as its repr(). {advice}"
     return None
-
-
-def _has_only_repr(child: Any) -> bool:
-    """Check if ``str(child)`` is only the ``repr`` made for programmers."""
-    cls: Any = type(child)
-    return (
-        cls.__str__ is object.__str__
-        and child is not None
-        and not isinstance(child, Number)
-        and not hasattr(child, "to_html")
-        and not hasattr(child, "__html__")
-    )
 
 
 def _get_advice(child: Any) -> str:

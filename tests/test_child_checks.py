@@ -123,6 +123,7 @@ SCRIPT = "The characters <, > and & are escaped, which breaks the script."
         (lambda: mistakes.p("a", {}, {"id": "x"}), f"p: {DICT}"),
         (lambda: mistakes.p(t"Hello { {} }"), f"p: {DICT}"),
         (lambda: any_blank({}), f"Blank: {DICT}"),
+        (lambda: mistakes.script({}), "script: A dictionary is in the script as its"),
         (lambda: this.OwnName({}), f"OwnName: {DICT}"),
         (lambda: mistakes.ul(False), f"ul: {FALSE}"),
         (lambda: mistakes.div(h.p("a"), False), f"div: {FALSE}"),

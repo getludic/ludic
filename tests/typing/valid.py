@@ -417,6 +417,14 @@ modern: CSSProperties = {
     "-webkit-line-clamp": 3,
 }
 extra = div("x", attrs={"@click": "open = true"}, style={"color": "red"})
+alpine_data: dict[str, bool] = {"open": False}
+alpine_elements = div(
+    div(attrs={"x-data": {"open": False, "tags": ["a"], "user": {"id": 1}}}),
+    div(attrs={"x-data": alpine_data, "x-init": "load()", ":key": 1, "x-show": True}),
+    div(attrs={":items": [{"id": 1}, 2.5, None], "x-text": t"{'a'}"}),
+    div(attrs={"x-bind": {"@click": t"save({1})", "title": "a"}}),
+    attrs={"x-data": {}},
+)
 box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
 
 
