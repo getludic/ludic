@@ -9,7 +9,7 @@ from starlette.datastructures import FormData
 from ludic.annotations import Field, get_fields, is_plain
 from ludic.types import TAttrs
 
-from .conversions import convert, is_empty
+from .conversions import can_convert, convert, is_empty
 from .exceptions import BadRequestError
 
 
@@ -114,19 +114,23 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
     ) -> None:
         """Set the result of the function for the value from the form.
 
-        If the function fails because the field is empty, the attribute is ``None`` or
-        left out, if the type allows that.
+        An empty field is not a number or a date. If the function fails with it, the
+        attribute is ``None`` or left out, if the type allows that. For a text, it is a
+        valid value, so the function can reject it.
         """
         field = self._fields[name]
         try:
             attrs[name] = function(value)
         except Exception as err:
-            if not (field.can_be_empty and is_empty(value)):
-                raise ValidationError(error()) from err
-            if field.is_optional:
-                attrs[name] = None
+            if field.can_be_empty and is_empty(value) and can_convert(field.type):
+                if field.is_optional:
+                    attrs[name] = None
+                else:
+                    attrs.pop(name, None)
+            elif isinstance(err, ValidationError):
+                raise  # The function says what is wrong
             else:
-                attrs.pop(name, None)
+                raise ValidationError(error()) from err
 
     def _parse_value(self, attrs: dict[str, Any], name: str, value: Any) -> None:
         parser = self.parsers[name]
@@ -205,8 +209,9 @@ class Parser(BaseParser[TAttrs]):
     text, ``false``, ``0`` and ``off`` are ``False``, everything else is ``True``.
 
     For another conversion or a check, add a function: ``Annotated[int, parse_amount]``.
-    If it fails with an empty text, the value is also ``None`` or left out, if the type
-    allows that.
+    If it raises a ``ValidationError``, its message is the response. If it fails with an
+    empty text, the types above are ``None`` or left out too, but for a ``str`` it is an
+    error.
 
     Args:
         data (FormData): Form data to be parsed and validated.
@@ -281,6 +286,8 @@ class ListParser(BaseParser[TAttrs]):
                     if not id_name.startswith("_")
                     else {},
                 )
+            except ValidationError:
+                raise
             except Exception as e:
                 raise ValidationError(
                     f"Could not parse value {id_value!r} with parser "

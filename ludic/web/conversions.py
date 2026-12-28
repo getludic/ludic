@@ -36,6 +36,11 @@ CONVERTERS: Final[Mapping[Any, Callable[[str], Any]]] = {
 }
 
 
+def can_convert(type_: Any) -> bool:
+    """Check if a text can be converted to the type without a function."""
+    return type_ in CONVERTERS
+
+
 def convert(field: Field, value: Any) -> Any:
     """Convert a text if the type is not a text, and leave other values."""
     converter = CONVERTERS.get(field.type)

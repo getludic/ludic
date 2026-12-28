@@ -186,6 +186,55 @@ def test_function_and_an_empty_field() -> None:
     assert read(Annotated[str, lambda text: text or "-"] | None, "") == "-"
 
 
+def not_empty(text: str) -> str:
+    if not text:
+        raise ValueError
+    return text
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_function_can_reject_an_empty_text(is_list: bool) -> None:
+    for function in (not_empty, FieldMeta(parser=not_empty)):
+        keys = {"value": Annotated[str, function]}
+        optional = create_spec("optional", keys, total=False)
+        for annotation in (
+            Annotated[str, function],
+            Annotated[NotRequired[str], function],  # ty: ignore[invalid-type-form]
+            NotRequired[Annotated[str, function]],
+            Annotated[str, function] | None,
+            Annotated[str | None, function],
+            NotRequired[Annotated[str, function] | None],
+        ):
+            assert read(annotation, "Ann", is_list) == "Ann"
+            with pytest.raises(ValidationError):
+                read(annotation, "", is_list)
+        with pytest.raises(ValidationError):
+            if is_list:
+                any_list_parser[optional](FormData({"value:_index:0": ""})).validate()
+            else:
+                any_parser[optional](FormData({"value": ""})).validate()
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_message_of_the_function(is_list: bool) -> None:
+    def fail(text: str) -> Any:
+        raise ValidationError("Invalid email")
+
+    for function in (fail, FieldMeta(parser=fail), ColumnMeta(parser=fail)):
+        for type_ in (str, int):
+            with pytest.raises(ValidationError) as error:
+                read(Annotated[type_, function], "x", is_list)
+            assert error.value.detail == "Invalid email"
+
+    class RowAttrs(Attrs):
+        id: Annotated[str, fail]
+        name: str
+
+    with pytest.raises(ValidationError) as error:
+        ListParser[RowAttrs](FormData({"name:id:1": "Ann"})).validate()
+    assert error.value.detail == "Invalid email"
+
+
 def test_parse_does_not_convert() -> None:
     class OrderAttrs(Attrs):
         amount: int
