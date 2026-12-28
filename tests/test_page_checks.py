@@ -2,8 +2,10 @@
 
 import sys
 import warnings
+from _thread import start_new_thread
 from collections.abc import Callable, Iterator
 from copy import deepcopy
+from queue import Queue
 from typing import Annotated, Any, override
 
 import pytest
@@ -158,6 +160,26 @@ def test_page_without_lang() -> None:
     assert get_warnings(lambda: HtmlPage(Head(), Body(), lang="cs")) == []
     # An empty one says that the language is not known
     assert get_warnings(lambda: HtmlPage(Head(), Body(), lang="")) == []
+
+
+def test_page_in_a_page_is_checked_once() -> None:
+    assert len(get_warnings(lambda: get_page(get_page(h.input())))) == 1
+    # Only the outer page is a whole page
+    assert get_warnings(lambda: get_page(h.html(h.head(), h.body()))) == []
+
+
+def test_element_without_a_place_is_not_reported() -> None:
+    created: Queue[BaseElement] = Queue()
+
+    class Field(h.input):
+        def __init__(self) -> None:
+            super().__init__(name="x")
+            created.put(self)
+
+    # A new thread calls the class itself, so there is no code of the user to show
+    start_new_thread(Field, ())
+    field = created.get(timeout=10)
+    assert get_warnings(lambda: get_page(field)) == []
 
 
 def test_a_place_is_reported_once() -> None:
