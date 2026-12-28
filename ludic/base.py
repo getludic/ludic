@@ -126,6 +126,8 @@ def write_children(element: BaseElement, out: list[str], context: Context) -> No
             out.append(escape(child))
         elif writer := WRITERS.get(getattr(cls, "to_html", None)):
             writer(child, out, context)
+        elif child is None:  # It stays in the children, so it keeps their positions
+            continue
         elif cls is int:
             out.append(str(child))
         elif isinstance(child, BaseElement):
@@ -322,6 +324,7 @@ class BaseElement(metaclass=ABCMeta):
         return "".join(
             child.text if isinstance(child, BaseElement) else str(child)
             for child in self.children
+            if child is not None
         )
 
     def is_simple(self) -> bool:
@@ -356,7 +359,8 @@ class BaseElement(metaclass=ABCMeta):
         if self.has_attributes():
             element += f" {self._format_attributes()}"
 
-        if self.children:
+        children = [child for child in self.children if child is not None]
+        if children:
             prefix, sep, suffix = "", "", ""
             if pretty and (not self.is_simple() or self.has_attributes()):
                 prefix, sep, suffix = f"\n{indent}  ", f"\n{indent}  ", f"\n{indent}"
@@ -365,7 +369,7 @@ class BaseElement(metaclass=ABCMeta):
                 child.to_string(pretty=pretty, _level=_level + 1)
                 if isinstance(child, BaseElement)
                 else str(child)
-                for child in self.children
+                for child in children
             )
 
             element += f">{prefix}{children_str}{suffix}</{name}>"

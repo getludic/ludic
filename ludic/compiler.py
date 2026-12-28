@@ -187,7 +187,7 @@ class _Writer:
     def __init__(self, tag: _Tag) -> None:
         self.nodes: list[ast.expr] = []
         self.tests: list[str] = []
-        self.probe = ""  # The values that could need escaping
+        self.probe = ""  # The values that could need escaping or leaving out
         self.escapes: list[str] = []
         self.objects: dict[str, Any] = {}
         self.add_tag(tag)
@@ -221,6 +221,7 @@ class _Writer:
                 types = f"type({name}) is str or type({name}) is int"
                 test = f"({types} or type({name}) in simple)"
                 escaped = f"escape({name}) if type({name}) is str else {name}"
+                escaped = f"'' if {name} is None else {escaped}"
                 self.add_value(name, test, escaped)
             else:
                 self.add_html(Blank(child).to_html())
@@ -277,7 +278,7 @@ def fill({args}):
     if {tests}:
         try:
             probe = f"{probe}"
-            if escape(probe) is not probe or '"' in probe:
+            if escape(probe) is not probe or '"' in probe or "None" in probe:
                 {escapes}
             html = HTML
         except ValueError:  # The integer has too many digits, which is raised later

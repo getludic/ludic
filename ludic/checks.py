@@ -268,7 +268,7 @@ def check_attributes(enabled: bool = True) -> None:
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
     reports a form field without a name for screen readers and a page without ``lang``.
     A ``ChildWarning`` reports a child that is in the page as something else than
-    expected, for example ``None`` or a function that is not called.
+    expected, for example a dictionary or a function that is not called.
 
     ``LudicApp(debug=True)`` and the development mode of Python (``python -X dev`` or
     ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the same

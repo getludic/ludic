@@ -15,6 +15,7 @@ from ludic.catalog.layouts import Stack
 from ludic.catalog.typography import Paragraph
 from ludic.checks import check_attributes
 from ludic.child_checks import ChildWarning
+from ludic.elements import Element
 from ludic.types import AnyChildren, JavaScript, Safe
 
 mistakes: Any = h  # The type checkers would report many of the mistakes
@@ -29,6 +30,28 @@ def checks() -> Iterator[None]:
     check_attributes()
     yield
     check_attributes(was_enabled)
+
+
+class OwnHtml(Element[Any, GlobalAttrs]):
+    """It handles its children in its own way, for example it leaves some out."""
+
+    html_name = "div"
+
+    @override
+    def to_html(self) -> str:
+        return "<div>own</div>"
+
+
+class OwnVoid(OwnHtml):
+    html_name = "hr"
+    void_element = True
+
+
+class OwnName(Element[Any, GlobalAttrs]):
+    html_name = "x-own"
+
+
+this: Any = sys.modules[__name__]
 
 
 def catch(function: Callable[[], object]) -> list[warnings.WarningMessage]:
@@ -55,7 +78,7 @@ def not_awaited() -> None:
         coroutine.close()
 
 
-NONE = "The child None is in the page as a word. Write '' for nothing."
+DICT = "A dict as a child is in the page as the source of Python."
 FALSE = "The child False is in the page as a word. Write '' for nothing."
 CONVERTED = (
     "An element was converted to a string, so its tags are in the page as a text."
@@ -66,15 +89,14 @@ SCRIPT = "The characters <, > and & are escaped, which breaks the script."
 @pytest.mark.parametrize(
     ("create", "message"),
     [
-        (lambda: mistakes.p(None), f"p: {NONE}"),
-        (lambda: mistakes.p("a", None, None), f"p: {NONE}"),
-        (lambda: mistakes.p(t"Hello {None}"), f"p: {NONE}"),
-        (lambda: any_blank(None), f"Blank: {NONE}"),
+        (lambda: mistakes.p("a", {}, {"id": "x"}), f"p: {DICT}"),
+        (lambda: mistakes.p(t"Hello { {} }"), f"p: {DICT}"),
+        (lambda: any_blank({}), f"Blank: {DICT}"),
+        (lambda: this.OwnName({}), f"OwnName: {DICT}"),
         (lambda: mistakes.ul(False), f"ul: {FALSE}"),
         (lambda: mistakes.div(h.p("a"), False), f"div: {FALSE}"),
         (lambda: mistakes.main(False), f"main: {FALSE}"),
         (lambda: any_stack(False).to_html(), f"div: {FALSE}"),
-        (lambda: mistakes.p({"id": "x"}), "p: A dict as a child is in the page"),
         (lambda: mistakes.p(b"x"), "p: bytes as a child is in the page"),
         (lambda: mistakes.p({"x"}), "p: set as a child is in the page"),
         (lambda: mistakes.p(load), "p: load is not called. Write load(...)."),
@@ -102,6 +124,9 @@ def test_mistakes(create: Callable[[], object], message: str) -> None:
     "create",
     [
         lambda: h.td(False),
+        lambda: mistakes.ul(None, t"{None}"),
+        lambda: this.OwnHtml({}, False).to_html(),
+        lambda: this.OwnVoid("x").to_html(),
         lambda: h.p(False, True, 0, ""),
         lambda: h.li(False),
         lambda: mistakes.div(True, 0, "", [h.b("x")]),
@@ -131,7 +156,7 @@ def test_place_of_the_mistake() -> None:
 
     # A component of Ludic is reported where it was created, not where it was rendered.
     line = sys._getframe().f_lineno + 1
-    page = any_paragraph(None)
+    page = any_paragraph({})
     assert [item.lineno for item in catch(page.to_html)] == [line]
 
     (item,) = catch(Card(False).to_html)
@@ -142,23 +167,23 @@ def test_the_same_place_is_reported_once() -> None:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("default")
         for _ in range(3):
-            mistakes.p(None)
+            mistakes.p({})
     assert len(caught) == 1
 
 
 def test_silent_if_the_place_is_not_known() -> None:
-    page = any_paragraph(None)
+    page = any_paragraph({})
     del page.__dict__["_place"]
     assert catch(page.to_html) == []
 
 
 def test_off_changes_nothing() -> None:
-    expected = "<p>None</p>"
-    assert catch(lambda: mistakes.p(None))
+    expected = "<p>{}</p>"
+    assert catch(lambda: mistakes.p({}))
     check_attributes(False)
     assert BaseElement.__str__.__module__ == "ludic.base"
-    assert catch(lambda: mistakes.p(None)) == []
-    assert mistakes.p(None).to_html() == expected
+    assert catch(lambda: mistakes.p({})) == []
+    assert mistakes.p({}).to_html() == expected
     assert h.p(f"{h.b('x')}").to_html() == "<p>&lt;b&gt;x&lt;/b&gt;</p>"
 
 
