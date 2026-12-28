@@ -17,6 +17,7 @@ from starlette.responses import (
     JSONResponse,
     PlainTextResponse,
     RedirectResponse,
+    StreamingResponse,
 )
 from starlette.routing import BaseRoute, Match, NoMatchFound
 
@@ -571,6 +572,41 @@ def test_none_for_htmx_keeps_headers_and_tasks() -> None:
         assert response.headers["HX-Trigger"] == "deleted"
         assert response.cookies["a"] == "b"
     assert done == [200, 202]
+
+
+class NotStoredResponse(JSONResponse):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.headers["Cache-Control"] = "no-store"
+
+
+def test_none_for_htmx_keeps_headers_of_the_response_class() -> None:
+    app = FastAPI(default_response_class=NotStoredResponse)
+    app.router.route_class = LudicRoute
+
+    @app.delete("/")
+    def delete(response: Response) -> None:
+        response.set_cookie("a", "1")
+        response.set_cookie("b", "2")
+
+    response = TestClient(app).delete("/", headers={"HX-Request": "true"})
+    assert (response.status_code, response.text) == (200, "")
+    assert response.headers.get_list("cache-control") == ["no-store"]
+    assert len(response.headers.get_list("set-cookie")) == 2
+    assert "content-type" not in response.headers
+
+
+def test_none_for_a_stream_is_the_same_for_htmx() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+    app.get("/", response_class=StreamingResponse)(lambda: None)
+    for headers in ({}, {"HX-Request": "true"}):
+        # Starlette cannot iterate over None, which it finds after it sent the status
+        with pytest.raises(TypeError, match="NoneType"):
+            TestClient(app).get("/", headers=headers)
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.get("/", headers=headers)
+        assert (response.status_code, response.text) == (200, "")
 
 
 def set_in_dependency(response: Response) -> None:
