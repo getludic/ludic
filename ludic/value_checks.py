@@ -15,7 +15,7 @@ from types import FrameType
 from typing import Any, Final
 
 from .base import BaseElement
-from .checks import InputValueWarning, _get_caller
+from .checks import InputValueWarning, SubmittedText, _get_caller
 from .format import format_attr_value
 from .page_checks import _find_place, warn_at
 
@@ -76,7 +76,9 @@ def check_value(
     """Warn about a value that browsers do not accept for the type of the input."""
     type_, value = attrs.get("type"), attrs.get("value")
     type_ = type_.lower() if isinstance(type_, str) else ""
-    if type_ not in _FORMATS or value is None or isinstance(value, bool):
+    if type_ not in _FORMATS or value is None:
+        return
+    if isinstance(value, bool | SubmittedText):
         return
     try:
         text = format_attr_value("value", value)

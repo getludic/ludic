@@ -90,8 +90,9 @@ class Box(Block):
                 "border-radius": theme.rounding.more,
                 "background-color": theme.colors.light,
             },
-            # Buttons have their own background, so they keep their own color
-            ".box:not(.transparent) :where(:not(.btn))": {
+            # Buttons have their own background, so they keep their own color. Errors in
+            # forms are readable here too.
+            ".box:not(.transparent) :where(:not(.btn, .form-error))": {
                 "color": "inherit",
             },
             ".box.invert": {

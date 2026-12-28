@@ -209,18 +209,42 @@ def test_text_input_with_boolean() -> None:
         assert submitted_data(html) == {"flag": str(value)}
 
 
+YES_NO: Any = {"options": [{"value": "yes"}, {"value": "no"}]}
+
+
 class RowAttrs(Attrs, total=False):
     id: Annotated[str, ColumnMeta(identifier=True)]
     name: Annotated[str, ColumnMeta()]
     count: Annotated[int, ColumnMeta(kind=FieldMeta(label=None), parser=int)]
     active: Annotated[bool, ColumnMeta(kind=FieldMeta(kind="checkbox", label=None))]
-    size: Annotated[int, ColumnMeta(kind=SIZES)]
+    size: Annotated[int | None, ColumnMeta(kind=SIZES)]
+    paid: Annotated[
+        bool | None,
+        ColumnMeta(kind=FieldMeta(kind="select", label=None, attrs=YES_NO)),
+    ]
 
 
 def test_unchanged_rows_keep_data() -> None:
     rows: list[RowAttrs] = [
-        {"id": "a", "name": "", "count": 0, "active": False, "size": 0},
-        {"id": "b", "name": "Pen", "count": 3, "active": True, "size": 2},
+        {"id": "a", "name": "", "count": 0, "active": False, "size": 0, "paid": False},
+        {"id": "b", "name": "Pen", "count": 3, "active": True, "size": 2, "paid": True},
+        {
+            "id": "c",
+            "name": "Ink",
+            "count": 1,
+            "active": True,
+            "size": None,
+            "paid": None,
+        },
+        # It is not in the options
+        {
+            "id": "d",
+            "name": "Cap",
+            "count": 1,
+            "active": True,
+            "size": 9,
+            "paid": False,
+        },
     ]
     html = Table(*create_rows(rows, spec=RowAttrs)).to_html()
     parsed = ListParser[RowAttrs](FormData(submitted_data(html))).validate()
@@ -252,7 +276,7 @@ def test_rows_without_id_column() -> None:
     rows: list[RowAttrs] = [{"name": "Pen", "id": "a", "count": 0}]
     head, *body = create_rows(rows, spec=RowAttrs, include_id_column=False)
     (row,) = body
-    assert head.children == ("Name", "Count", "Active", "Size")
+    assert head.children == ("Name", "Count", "Active", "Size", "Paid")
     assert row.children[0] == "Pen"
     # The id is still a part of the field names
     assert submitted_data(row.to_html()) == {"count:id:a": "0"}
