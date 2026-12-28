@@ -277,7 +277,7 @@ async def index(request: Request) -> div:
     )
 ```
 
-Both methods also accept an endpoint class instead of a route name, e.g. `request.url_path_for(Item, id="1")`.
+Both methods also accept the handler instead of a route name, a function or a class, e.g. `request.url_path_for(profile, user_id="42")`. Prefer it: since Ludic 1.6 it always leads to this very handler, also in a mounted app, while a name leads to the first route that has it.
 
 If you genuinely need an absolute URL (outbound email links, OAuth redirect URIs, sitemap entries, OpenGraph tags), **don't derive it from the request at all** — read it from configuration you control. For example, a `BASE_URL` env var validated at startup.
 

@@ -23,6 +23,7 @@ from ludic.styles.linked import (
     remember_startup_styles,
 )
 
+from .addresses import find_address
 from .datastructures import URLPath
 from .endpoints import Endpoint
 from .responses import LudicResponse, run_in_threadpool_safe
@@ -271,17 +272,21 @@ class LudicApp(Starlette):
             include_in_schema=include_in_schema,
         )
 
-    def url_path_for(self, name: str, /, **path_params: Any) -> URLPath:
-        """Get the URL path for an endpoint.
+    def url_path_for(
+        self, endpoint: str | Callable[..., Any], /, **path_params: Any
+    ) -> URLPath:
+        """Get the URL path for an endpoint of this app or of an app mounted in it.
 
         Args:
-            name: The name of the endpoint.
+            endpoint: The registered function, method or class, or the name of a route.
             **path_params: The path parameters.
 
         Returns:
             The URL path.
         """
-        return self.router.url_path_for(name, **path_params)
+        if not isinstance(endpoint, str):
+            return find_address(self.routes, endpoint, path_params)
+        return self.router.url_path_for(endpoint, **path_params)
 
     def add_exception_handler[TCallable: Callable[..., Any]](
         self,
