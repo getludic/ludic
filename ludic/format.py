@@ -1,5 +1,6 @@
 import html
 import inspect
+import json
 import re
 from collections.abc import Mapping
 from functools import lru_cache
@@ -13,6 +14,12 @@ _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'
 # Attributes that take a keyword but have a default state when written without a value.
 # Their own name is not a valid keyword, so True renders the keyword of that state.
 _TRUE_KEYWORDS: Final[Mapping[str, str]] = {"popover": "auto"}
+
+# These take the keywords "true" and "false", and leaving them out means something else.
+_BOOL_KEYWORD_ATTRS: Final = frozenset({"contenteditable", "draggable", "spellcheck"})
+
+# htmx reads the values of these as JSON.
+_JSON_ATTRS: Final = frozenset({"hx-vals", "hx-headers"})
 
 # Empty attributes are not rendered, so that `class_="x" if cond else ""` works. These
 # are the exceptions: the HTML Standard allows them to be empty and an empty value means
@@ -64,6 +71,16 @@ def _to_attr_name(key: str) -> str:
     return key.strip("_").replace("_", "-")
 
 
+def to_css_property(name: Any) -> Any:
+    """Get the name of a CSS property that can be written with underscores.
+
+    No property of CSS has an underscore. Only custom ones can, as in ``--gap_x``.
+    """
+    if isinstance(name, str) and "_" in name and not name.startswith("--"):
+        return name.replace("_", "-")
+    return name
+
+
 def escape(text: str) -> str:
     """Escape text like ``html.escape(text, quote=False)``.
 
@@ -91,11 +108,66 @@ def _format_attr_text(value: Any, is_html: bool) -> str:
     return str(value)
 
 
+def _format_json(key: str, value: Mapping[Any, Any]) -> str:
+    """Format the value of an htmx attribute, in which t-strings are texts."""
+
+    def convert_value(item: Any) -> str:
+        if isinstance(item, Template):
+            return _format_attr_text(item, is_html=False)
+        raise TypeError(f"{type(item).__name__} is not a type that JSON knows")
+
+    try:
+        # NaN and Infinity are not valid in JSON, so the browser could not read them.
+        return json.dumps({**value}, default=convert_value, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        message = f"The value of {key!r} cannot be written as JSON: {error}"
+        raise type(error)(message) from error
+
+
+def _format_dict(key: str, value: dict[Any, Any], is_html: bool) -> str:
+    if key == "style":
+        value = {to_css_property(name): item for name, item in value.items()}
+    return ";".join(
+        f"{dict_key}:{_format_attr_text(dict_value, is_html)}"
+        for dict_key, dict_value in value.items()
+        if dict_value is not None
+    )
+
+
+def _format_list(key: str, value: list[Any], is_html: bool) -> str:
+    if key == "class":
+        value = [item for item in value if item is not False]
+    return " ".join(
+        [
+            (escape(item) if is_html else item)
+            if type(item) is str
+            else _format_attr_text(item, is_html)
+            for item in value
+            if item is not None
+        ]
+    )
+
+
+def _format_bool(key: str, value: bool, is_html: bool) -> str:
+    if not is_html or key.startswith("hx") or key in _BOOL_KEYWORD_ATTRS:
+        return "true" if value else "false"
+    if not value:
+        return ""
+    # ARIA attributes are not boolean, so True is the keyword "true".
+    if key.startswith(("aria-", "aria_")):
+        return "true"
+    return html.escape(_TRUE_KEYWORDS.get(key, key), False)
+
+
 def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     """Format an HTML attribute with the given key and value.
 
     None has no text of its own, so it is left out, also inside of lists and
-    dictionaries.
+    dictionaries. False is left out in the list of classes, so that
+    ``classes=["btn", active and "active"]`` works.
+
+    A dictionary has CSS properties, or the data of ``hx-vals`` and ``hx-headers``,
+    which are written as JSON.
 
     A t-string is formatted to text, also inside of lists and dictionaries. Its parts
     are escaped one by one, so only the ones marked as safe are written as they are.
@@ -110,32 +182,16 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
         formatted_value = escape(value) if is_html else value
     elif value is None:
         formatted_value = ""
+    elif isinstance(value, Mapping) and key.partition(":")[0] in _JSON_ATTRS:
+        formatted_value = _format_json(key, value) if value else ""
+        if is_html:
+            formatted_value = escape(formatted_value)
     elif isinstance(value, dict):
-        formatted_value = ";".join(
-            f"{dict_key}:{_format_attr_text(dict_value, is_html)}"
-            for dict_key, dict_value in value.items()
-            if dict_value is not None
-        )
+        formatted_value = _format_dict(key, value, is_html)
     elif isinstance(value, list):
-        formatted_value = " ".join(
-            [
-                (escape(item) if is_html else item)
-                if type(item) is str
-                else _format_attr_text(item, is_html)
-                for item in value
-                if item is not None
-            ]
-        )
+        formatted_value = _format_list(key, value, is_html)
     elif isinstance(value, bool):
-        if is_html and not key.startswith("hx"):
-            # ARIA attributes are not boolean, so True is the keyword "true".
-            if value and key.startswith(("aria-", "aria_")):
-                formatted_value = "true"
-            else:
-                keyword = _TRUE_KEYWORDS.get(key, key)
-                formatted_value = html.escape(keyword, False) if value else ""
-        else:
-            formatted_value = "true" if value else "false"
+        formatted_value = _format_bool(key, value, is_html)
     else:
         formatted_value = _format_attr_text(value, is_html)
 
@@ -249,10 +305,10 @@ def format_attrs(
         >>> format_attrs(attrs)
         >>> {"name": "John", "class": "person"}
 
-    Attributes set to None or False are left out, but ``hx_*`` attributes render False
-    as ``false``. Attributes with an empty value are left out too, except for
-    the few where the HTML Standard gives the empty value a meaning of its own, such as
-    ``alt`` of ``img``.
+    Attributes set to None or False are left out, but ``hx_*`` attributes,
+    ``contenteditable``, ``draggable`` and ``spellcheck`` render False as ``false``.
+    Attributes with an empty value are left out too, except for the few where the HTML
+    Standard gives the empty value a meaning of its own, such as ``alt`` of ``img``.
 
     Args:
         attrs (Mapping[str, Any]): The attributes to format.
@@ -313,7 +369,11 @@ def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
                 break
             if type(value) is str:
                 text = escape(value)
-            elif value is None or value is False and not name.startswith("hx"):
+            elif value is None or (
+                value is False
+                and not name.startswith("hx")
+                and name not in _BOOL_KEYWORD_ATTRS
+            ):
                 continue
             else:
                 text = format_attr_value(name, value, is_html=True)

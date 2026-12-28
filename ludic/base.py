@@ -12,6 +12,7 @@ from .format import (
     format_html_attrs,
     process_template,
 )
+from .utils import never_has_children
 
 type Context = Mapping[str, Any] | None
 type Writer = Callable[[Any, list[str], Context], None]
@@ -306,6 +307,14 @@ class BaseElement(metaclass=ABCMeta):
     def is_simple(self) -> bool:
         """Check if the element is simple (i.e. contains only one primitive type)."""
         return len(self) == 1 and isinstance(self.children[0], str | int | float | bool)
+
+    def __bool__(self) -> bool:
+        """Check if the element has children, or if it can never have any.
+
+        ``ul(*rows) or p("Nothing here")`` finds out if there are rows. An element such
+        as ``img`` is never empty, so ``icon and span(icon)`` shows the icon.
+        """
+        return never_has_children(type(self)) or bool(self.children)
 
     def has_attributes(self) -> bool:
         """Check if the element has any attributes."""
