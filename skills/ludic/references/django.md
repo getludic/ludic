@@ -1,0 +1,34 @@
+# Ludic in Django, and in templates of Jinja2
+
+`pip install "ludic[django]"`
+
+```python
+from django.http import HttpRequest
+from django.middleware.csrf import get_token
+
+from ludic.catalog.buttons import ButtonPrimary
+from ludic.catalog.forms import Form, InputField
+from ludic.contrib.django import LudicResponse
+from ludic.html import input
+
+
+def index(request: HttpRequest) -> LudicResponse:
+    form = Form(
+        input(type="hidden", name="csrfmiddlewaretoken", value=get_token(request)),
+        InputField(label="Name", name="name"),
+        ButtonPrimary("Save"),
+        method="post",
+    )
+    return LudicResponse(form, status=200)
+```
+
+- `LudicResponse` takes the same arguments as `HttpResponse`. Always use it for elements.
+- A form with the method `post` needs the token, as above. For htmx, set `hx_headers={"X-CSRFToken": get_token(request)}` on a parent of the elements.
+- URLs come from `django.urls.reverse`, which returns only the path.
+- The styles are in every page, see [linked-styles.md](linked-styles.md).
+
+## An element in a template
+
+`{{ element }}` in a template of Django or Jinja2 renders the element. Do that only between tags. Inside of an attribute, write `{{ element|force_escape }}`, in Jinja2 `{{ element|forceescape }}`.
+
+The template also needs the styles of catalog components, with those they inherit from: `{{ styles }}` in the `head`, with `styles = style.from_components(Button, ButtonPrimary)` and `style` from `ludic.html`.

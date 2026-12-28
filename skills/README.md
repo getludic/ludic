@@ -1,6 +1,6 @@
 # Agent Skill
 
-The skill [`ludic`](ludic/SKILL.md) teaches coding agents to write Ludic: what the catalog has, t-strings, components, handlers, htmx and safe URLs. It is one short file. The files in [`ludic/references`](ludic/references) cover special topics, such as themes, FastAPI and Django, or older versions of Ludic, and agents open them only when they need them.
+The skill [`ludic`](ludic/SKILL.md) teaches coding agents to write Ludic: what the catalog has, t-strings, components, handlers, htmx and safe URLs. It is one short file. The files in [`ludic/references`](ludic/references) cover special topics, such as forms, themes, FastAPI, Django, or older versions of Ludic, and agents open them only when they need them.
 
 It describes Ludic 1.6 and newer. What is different in older versions is in [`old-versions.md`](ludic/references/old-versions.md).
 

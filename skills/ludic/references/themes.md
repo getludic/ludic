@@ -116,8 +116,6 @@ class Panel(Component[AnyChildren, GlobalAttrs]):
 ```
 
 - The sizes go from `xxxxs` over `m` to `xxxxl`.
-- The styles of all imported components are in the page. In a `LudicApp`, the page links to them and the application serves them under `/_ludic/styles/`. A middleware that checks the login must let this path through. `LudicApp(link_styles=False)` keeps the styles in the page.
-- `Head(load_styles=False)` leaves out all styles, for a page with its own stylesheet. The catalog has no look then.
 
 ## Links
 

@@ -22,14 +22,12 @@ from ludic.html import input, td
 from ludic.styles.types import CSSProperties
 
 
-def error_attrs(name: str, error: str | None) -> GlobalAttrs:
-    if not error:
-        return {}
-    return {"aria_invalid": "true", "aria_describedby": f"{name}-error"}
+def refresh(url: str) -> GlobalAttrs:
+    return {"hx_get": url, "hx_trigger": "every 10s"}
 
 
-input(name="email", **error_attrs("email", "Required"))
-# → <input name="email" aria-invalid="true" aria-describedby="email-error">
+input(name="email", **refresh("/email"))
+# → <input name="email" hx-get="/email" hx-trigger="every 10s">
 
 
 def TextField(label: str, **attrs: Unpack[InputAttrs]) -> InputField:
@@ -59,7 +57,7 @@ class Panel(Component[AnyChildren, GlobalAttrs]):
         return div(*self.children, **attrs)
 ```
 
-**`None` as a child.** It renders nothing, but it is reported, because it is often a mistake. Write `name or ""`, or `p(error) if error else ""`. `Form` and others that take only elements do not accept the text `""`, so write `[p(error)] if error else []` there.
+**`None` in your own component.** Elements and the catalog accept it, your components only where you declare it: `title: NotRequired[str | None]` for an attribute, `Component[AnyChildren | None, ...]` for children.
 
 **A t-string for an attribute of your own component.** `str` in your `Attrs` means that `render()` can use it as a text. If the component only passes it on, declare it as `AttrText`, and use `GlobalAttrsOf[AttrText]` instead of `GlobalAttrs`:
 

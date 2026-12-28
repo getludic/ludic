@@ -14,6 +14,8 @@ import inspect
 import linecache
 import pkgutil
 import re
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -109,22 +111,48 @@ def test_skill_application_works() -> None:
     client = TestClient(namespace["app"])
     page = client.get("/")
     assert page.status_code == 200
-    assert 'hx-post="/books"' in page.text and "<b>Emma</b> by Jane" in page.text
-    response = client.post("/books", data={"title": "<Ulysses>", "author": "Joyce"})
+    assert 'hx-post="/books"' in page.text and '<a href="/books/1">Emma' in page.text
+    response = client.post("/books", data={"title": " ", "year": "x"})
+    assert response.status_code == 200
+    assert "Fill in this field." in response.text
+    assert "Enter a whole number." in response.text and 'value="x"' in response.text
+    response = client.post("/books", data={"title": "<Ulysses>", "year": "1922"})
     assert response.status_code == 201
-    assert response.text == "<li><b>&lt;Ulysses&gt;</b> by Joyce</li>"
-    assert client.post("/books", data={"title": "Emma"}).status_code == 400
+    assert response.headers["HX-Trigger"] == "book-added"
+    assert "&lt;Ulysses&gt;</a>" in client.get("/books").text
+    assert "<b>&lt;Ulysses&gt;</b> is from 1922." in client.get("/books/2").text
+    assert client.get("/books/3").status_code == 404
+
+
+def write_examples(directory: Path) -> dict[str, str]:
+    names = {}
+    for number, block in enumerate(BLOCKS):
+        name, code = block.values
+        module = directory / f"example_{number}.py"
+        module.write_text(code)
+        names[module.name] = name
+    return names
+
+
+def test_skill_examples_pass_ty(tmp_path: Path) -> None:
+    names = write_examples(tmp_path)
+    command = [sys.executable, "-m", "ty", "check", "--python", sys.prefix]
+    result = subprocess.run(  # noqa: S603
+        [*command, "--output-format", "concise", "."],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    output = result.stdout
+    for module_name, name in names.items():
+        output = output.replace(module_name, name)
+    assert output.startswith("All checks passed!"), output + result.stderr
 
 
 def test_skill_examples_pass_mypy(tmp_path: Path) -> None:
     config = tmp_path / "mypy.ini"
     config.write_text("[mypy]\nstrict = True\nplugins = ludic.mypy_plugin\n")
-    names = {}
-    for number, block in enumerate(BLOCKS):
-        name, code = block.values
-        module = tmp_path / f"example_{number}.py"
-        module.write_text(code)
-        names[module.name] = name
+    names = write_examples(tmp_path)
 
     output, errors, _ = api.run(
         [
@@ -140,7 +168,7 @@ def test_skill_examples_pass_mypy(tmp_path: Path) -> None:
 
 def test_skill_is_short() -> None:
     """Agents read the whole file for every task, so new text belongs elsewhere."""
-    assert len(SKILL.read_bytes()) <= 15_000
+    assert len(SKILL.read_bytes()) <= 13_000
     description = SKILL.read_text().split("---")[1].split("metadata:")[0]
     assert len(description) <= 1024  # The limit of the format
 
@@ -164,12 +192,12 @@ def test_skill_links_exist() -> None:
 
 def test_skill_says_when_to_open_each_file() -> None:
     table = SKILL.read_text().split("## Open only when you need it")[1]
-    names = re.findall(r"^\| \[(.+?)\]", table, re.MULTILINE)
+    names = re.findall(r"^\| `(.+?)`", table, re.MULTILINE)
     assert sorted(names) == [path.name for path in REFERENCES]
 
 
 def test_skill_names_the_whole_catalog() -> None:
-    text = SKILL.read_text().split("## What exists")[1].split("\n## ")[0]
+    text = SKILL.read_text().split("## The catalog")[1].split("\n## ")[0]
     named = set()
     for line in text.splitlines():
         for part in re.split(r"(?=`[a-z]+`: )", line.removeprefix("- ")):

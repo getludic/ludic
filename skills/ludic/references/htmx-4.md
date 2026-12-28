@@ -3,7 +3,7 @@
 `Body(..., htmx_version="4.0.2")` loads htmx 4. Without a version, `Body(htmx_enabled=True)` loads htmx 2. The HTML of a page stays the same, but some attributes behave differently, so check these before you move a page:
 
 - **Attributes are not inherited.** `hx_confirm` on a `tbody` no longer protects the delete buttons in its rows, which then delete **without asking**. The same goes for `hx_target`, `hx_swap`, `hx_headers`, `hx_boost` and the others. Set them on each element, or add `:inherited` to the name on the parent.
-- **`hx_disable` does not protect from untrusted HTML any more.** It now says which elements are disabled during a request. The old meaning has `hx_ignore=True`. Never write `hx_ignore=False`, because htmx ignores the element with any value.
+- **`hx_disable` does not protect from untrusted HTML any more.** It now says which elements are disabled during a request. The old meaning has `hx_ignore=True`.
 - **`hx_disabled_elt` does nothing.** Its new name is `hx_disable`, for example `hx_disable="this"`.
 - **Responses with 4xx and 5xx are swapped** into the page.
 - **`hx_boost` follows the default swap**, which `Head` sets to `outerHTML`. htmx 2 always used `innerHTML` for boosted links. Add `hx_swap="innerHTML"` to them.

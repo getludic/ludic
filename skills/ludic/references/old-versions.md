@@ -9,6 +9,7 @@ If the project allows it, update Ludic. Otherwise write what works in its versio
 ```python
 from typing import Any
 
+from ludic import Blank
 from ludic.html import a, li, p, ul
 
 names: list[str] = ["Ann", "Bob"]
@@ -31,18 +32,28 @@ active: Any = False
 a("Home", classes=["link", *(["active"] if active else [])])
 # → <a class="link">Home</a>
 
-# draggable, spellcheck and contenteditable need a text, False leaves them out:
+# aria_expanded, aria_pressed, aria_checked, aria_selected, draggable, spellcheck
+# and contenteditable need a text, False leaves them out:
 a("Logo", draggable="false")
 # → <a draggable="false">Logo</a>
+
+# Handlers return one element. Put more of them, t-strings and Safe into Blank:
+Blank(*(li(name) for name in names))
+# → <li>Ann</li><li>Bob</li>
 ```
 
-- **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]` or `color: Annotated[Color, Color]`. For more values with one name, use `form.getlist("color")` of `form: FormData`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored. The message of a `ValidationError` in a function is not shown, so check texts in the handler.
-- **Files** in a parameter of the type `FormData` are closed. Read them in `async with request.form() as form:`.
+- **`None`** for an attribute is left out, but mypy and ty report it. In `TableRow`, it shows the word `None`.
+- **Handlers:** for `None`, also from `DELETE`, htmx changes nothing. To remove the target, return `Blank()`. Handlers of exceptions cannot return a status.
+- **Addresses** are found by the name of the handler, so two handlers with the same name get the same one. The parameters are not quoted, so use `urllib.parse.quote(value, safe="")` for texts from users.
+- **Phones:** `Head` has no viewport. Add `meta(name="viewport", content="width=device-width, initial-scale=1")` to its children.
+- **Errors of a form:** `Parser` stops at the first one and has no `error.errors`. `create_fields` has no `errors` and `all_fields`, and makes no fields without data, so pass empty texts: `dict.fromkeys(Book.__annotations__, "")`. The fields ignore `error=`. Take the values as `str`, check them in the handler, and put the message into a `p` after the field.
+- **Forms:** `Parser` converts only with a function, `amount: Annotated[int, int]` or `color: Annotated[Color, Color]`. For more values with one name, use `form.getlist("color")` of `form: FormData`. For a checkbox, write `gift: Annotated[NotRequired[bool], bool]` and `.get("gift", False)`. In `NotRequired[Annotated[...]]`, the function is ignored. The message of a `ValidationError` in a function is not shown.
+- **Files:** `Form` needs `enctype="multipart/form-data"`. Those in a parameter of the type `FormData` are closed. Read them in `async with request.form() as form:`.
 - **`create_fields`** has no field for `NotRequired[Annotated[...]]`, write `Annotated[NotRequired[str], FieldMeta()]`. Type checkers know only the types `text`, `email`, `password` and `hidden` in `FieldMeta`, so write `InputField(type="number")` for others.
 - **`List(li("One"))`** puts the `li` into another one. Use `Item` from `ludic.catalog.lists`.
 - `style={"background_color": "red"}` does nothing, write `"background-color"`.
 - `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.
-- **FastAPI:** a handler that returns `(element, status)` sends JSON. Return `LudicResponse(element, status)` from `ludic.contrib.fastapi`.
+- **FastAPI:** a handler that returns `(element, status)` or a list sends JSON. Return `LudicResponse(element, status)` from `ludic.contrib.fastapi`.
 - **Navigation:** `NavItem(active=True)` changes only the look, not `aria-current`.
 - **Django:** in 1.5.0 and older, a template needs `{{ element|safe }}`.
 - **Lists of classes:** in 1.5.0 and older, rendering adds classes to the list in `classes=SMALL`. Pass a copy, `classes=[*SMALL]`.
