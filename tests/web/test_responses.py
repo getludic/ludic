@@ -387,6 +387,8 @@ def test_content_of_ludic_response() -> None:
     assert LudicResponse("<b>").body == b"&lt;b&gt;"
     assert LudicResponse(Safe("<b>")).body == b"<b>"
     assert LudicResponse(5).body == b"5"
+    assert LudicResponse(b"<b>").body == b"<b>"
+    assert LudicResponse(memoryview(b"<b>")).body == b"<b>"
     assert LudicResponse([li("a"), None, li("b")]).body == b"<li>a</li><li>b</li>"
     assert LudicResponse(None).body == LudicResponse("").body == b""
 

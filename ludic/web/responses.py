@@ -292,10 +292,13 @@ async def extract_from_request(  # noqa
 class LudicResponse(HTMLResponse):
     """Response with an element, a t-string, a text or a list of them.
 
-    A text is escaped, like among the children of an element.
+    A text is escaped, like among the children of an element. Bytes are sent as they
+    are, because they are already encoded.
     """
 
-    def render(self, content: Nested[AnyChildren | None]) -> bytes:
+    def render(self, content: Nested[AnyChildren | None] | bytes | memoryview) -> bytes:
+        if isinstance(content, bytes | memoryview):
+            return bytes(content)
         element: Any = content if hasattr(content, "to_html") else Blank(content)
         with rendering_response():
             return render_element(element).encode("utf-8")
