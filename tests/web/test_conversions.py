@@ -138,13 +138,29 @@ def test_checkbox_in_optional_attributes() -> None:
 def test_types_that_are_not_converted() -> None:
     assert read(str, "5") == "5"
     assert read(str, "") == ""
-    assert read(str | None, "") == ""
+    assert read(NotRequired[str], "") == ""
     assert read(int | str, "5") == "5"
     assert read(Any, "5") == "5"
     assert read(Number, "5") == 5
     for annotation in (list, dict[str, str], int | float, bytes):
         with pytest.raises(ValidationError):
             read(annotation, "5")
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_empty_optional_text_is_none(is_list: bool) -> None:
+    for annotation in (
+        str | None,
+        NotRequired[str | None],
+        Annotated[str, FieldMeta()] | None,
+        Annotated[str | None, FieldMeta(kind="textarea")],
+        Annotated[str | None, str.strip],
+    ):
+        assert read(annotation, "", is_list) is None
+        assert read(annotation, "x", is_list) == "x"
+    assert read(Annotated[str | None, str.strip], " ", is_list) is None
+    assert read(str | None, " ", is_list) == " "
+    assert read(str, "", is_list) == ""
 
 
 def double(text: str) -> int:

@@ -310,7 +310,8 @@ class Parser(BaseParser[TAttrs]):
     The texts from the form are converted by the declared types: ``int``, ``float``,
     ``Decimal``, ``bool``, ``date``, ``datetime``, ``time``, ``UUID``, ``Literal`` and
     ``Enum``, by the value of the member or by the text that Ludic writes for it. With
-    ``| None``, an empty text is ``None``, and ``NotRequired`` leaves the key out.
+    ``| None``, an empty text is ``None``, also for ``str | None``, and ``NotRequired``
+    leaves the key out, except for a ``str``.
 
     A ``bool`` is a checkbox. Browsers send nothing for one that is not ticked, so it is
     ``False`` when it is missing, and ``NotRequired[bool]`` leaves it out. An empty

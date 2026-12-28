@@ -127,8 +127,9 @@ def test_optional_field_in_a_form(type_: Any, kind: Any, text: str, value: Any) 
             form = submitted_data(field.to_html())
             assert form == {"x": ""}
             parsed = any_parser(FormData({"id": "1"} | form)).validate()
-            # An empty text is a valid value for a text
-            assert parsed.get("x") == ("" if type_ is str else None)
+            # An empty text is a valid value for a text which cannot be `None`
+            keeps_empty = type_ is str and "| None" not in repr(annotation)
+            assert parsed.get("x") == ("" if keeps_empty else None)
 
 
 def test_required_field_is_found_in_every_order() -> None:

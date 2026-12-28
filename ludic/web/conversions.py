@@ -66,11 +66,14 @@ def can_convert(type_: Any) -> bool:
 
 def convert(field: Field, value: Any) -> Any:
     """Convert a text if the type is not a text, and leave other values."""
-    if not isinstance(value, str) or not (converter := _get_converter(field.type)):
+    if not isinstance(value, str):
         return value
-    if field.is_optional and field.type is bool and is_empty(value):
+    if field.is_optional and (
+        (field.type is str and not value) or (field.type is bool and is_empty(value))
+    ):
         return None  # The other types do not accept an empty text
-    return converter(value)
+    converter = _get_converter(field.type)
+    return converter(value) if converter else value
 
 
 def is_empty(value: Any) -> bool:
