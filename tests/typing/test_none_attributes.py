@@ -156,6 +156,12 @@ def test_none_in_compiled_functions(tmp_path: Path) -> None:
             assert value(x).to_html() == scope["value"](x).to_html()
 
 
+def test_wrong_classes_are_still_an_error() -> None:
+    wrong: Any = 0
+    with pytest.raises(TypeError, match="not int"):
+        typography.Code("x", classes=wrong).to_html()
+
+
 def test_example_from_the_readme() -> None:
     def link(active: bool) -> str:
         return a("Home", href="/", aria_current="page" if active else None).to_html()

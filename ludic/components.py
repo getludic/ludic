@@ -89,7 +89,9 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
 
 def _get_list(classes: str | Sequence[str] | None) -> Sequence[str]:
     """Get the classes, which can also be written as one string."""
-    return (classes,) if isinstance(classes, str) else classes or ()
+    if classes is None:
+        return ()
+    return (classes,) if isinstance(classes, str) else classes
 
 
 def _get_render_error(component: str, result: Any) -> Exception | None:
