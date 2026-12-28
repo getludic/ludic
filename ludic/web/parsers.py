@@ -314,7 +314,8 @@ class Parser(BaseParser[TAttrs]):
 
     A ``bool`` is a checkbox. Browsers send nothing for one that is not ticked, so it is
     ``False`` when it is missing, and ``NotRequired[bool]`` leaves it out. An empty
-    text, ``false``, ``0`` and ``off`` are ``False``, everything else is ``True``.
+    text, ``false``, ``0``, ``off``, ``no``, ``n`` and ``f`` are ``False`` in any letter
+    case, everything else is ``True``.
 
     ``list[str]`` has all values with the same name, and ``UploadFile`` from
     ``starlette.datastructures`` is a file. Browsers send nothing for a list where

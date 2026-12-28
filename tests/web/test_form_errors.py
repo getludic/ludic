@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
-from enum import Enum
+from enum import Enum, IntEnum
 from html.parser import HTMLParser
 from io import BytesIO
 from typing import Annotated, Any, Literal, NotRequired
@@ -27,7 +27,7 @@ from ludic.catalog.forms import (
     TextAreaField,
     create_fields,
 )
-from ludic.catalog.tables import ColumnMeta
+from ludic.catalog.tables import ColumnMeta, Table, create_rows
 from ludic.checks import (
     FormEncodingWarning,
     InputValueWarning,
@@ -358,6 +358,7 @@ def test_checkbox_from_a_form() -> None:
         ("on", True),
         ("yes", True),
         ("false", False),
+        ("No", False),
         ("", False),
     ):
         html = render(create_fields(FormData({"a": value}), spec=Spec))
@@ -661,6 +662,91 @@ def test_value_that_is_not_offered() -> None:
     ]
     # Options can have the value of an enum
     assert get_options(Color.BLUE) == [red, ("blue", True, "Blue")]
+
+
+def get_options_of(type_: Any, value: Any, *values: Any, in_table: bool) -> Any:
+    """Get the selected options, the number of all, and what Parser reads back."""
+    options: Any = {"options": [{"value": item} for item in values]}
+    meta = FieldMeta(kind="select", label=None, attrs=options)
+
+    class Spec(Attrs):
+        x: Annotated[type_, ColumnMeta(kind=meta) if in_table else meta]
+
+    spec: Any = Spec
+    if in_table:
+        rows: Any = [{"x": value}]
+        html = Table(*create_rows(rows, spec=spec)).to_html()
+    else:
+        html = render(create_fields({"x": value}, spec=spec, all_fields=True))
+    selected = re.findall('<option value="([^"]*)"[^>]* selected=', html)
+    parser: Any = Parser[spec]
+    data = FormData([("x", text) for text in selected])
+    return selected, html.count("<option"), parser(data).validate()["x"]
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_select_for_yes_and_no(in_table: bool) -> None:
+    for yes, no in (
+        ("true", "false"),
+        ("True", "FALSE"),
+        ("1", "0"),
+        ("on", "off"),
+        ("Yes", "No"),
+        (True, False),
+        (1, 0),
+    ):
+        for value, text in ((True, yes), (False, no)):
+            result = get_options_of(bool, value, yes, no, in_table=in_table)
+            assert result == ([str(text)], 2, value)
+        result = get_options_of(bool | None, None, yes, no, in_table=in_table)
+        assert result == ([""], 3, None)
+    # An empty text means that nothing is chosen
+    assert get_options_of(bool, False, "", "yes", in_table=in_table) == (
+        ["False"],
+        3,
+        False,
+    )
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_options_with_other_values_than_texts(in_table: bool) -> None:
+    class Size(IntEnum):
+        S = 1
+        M = 2
+
+    ids = UUID(int=1), UUID(int=2)
+    for type_, value, other in (
+        (int, 2, 1),
+        (Decimal, Decimal("1.5"), Decimal(2)),
+        (UUID, *ids),
+        (Color, Color.RED, Color.BLUE),
+        (Size, Size.M, Size.S),
+        (date, date(2026, 1, 2), date(2026, 1, 3)),
+    ):
+        result = get_options_of(type_, value, other, value, in_table=in_table)
+        assert result == ([str(value)], 2, value)
+    result = get_options_of(Color, Color.RED, "blue", "red", in_table=in_table)
+    assert result == (["red"], 2, Color.RED)
+
+
+def test_labels_of_options_with_other_values() -> None:
+    options: Any = {
+        "options": [
+            {"value": 1, "label": "Czechia"},
+            {"value": 2},
+            {"value": Color.RED},
+            {"value": True},
+        ]
+    }
+    meta = FieldMeta(kind="select", attrs=options)
+    html = meta.format("x", 1).to_html()
+    assert re.findall('<option value="(.*?)".*?>(.*?)<', html) == [
+        ("1", "Czechia"),
+        ("2", "2"),
+        ("Color.RED", "Red"),
+        ("True", "True"),
+    ]
+    assert options["options"][1] == {"value": 2}
 
 
 def test_other_metadata_with_the_same_names() -> None:

@@ -6,6 +6,7 @@ from types import MappingProxyType, NoneType, UnionType
 from typing import (
     Annotated,
     Any,
+    Final,
     NamedTuple,
     NotRequired,
     ReadOnly,
@@ -15,6 +16,14 @@ from typing import (
     get_origin,
     get_type_hints,
 )
+
+TRUE_TEXTS: Final = ("true", "1", "on", "yes", "y", "t")
+FALSE_TEXTS: Final = ("false", "0", "off", "no", "n", "f")
+
+
+def is_true(text: str) -> bool:
+    """Read a text from a form as a ``bool``. An empty one is ``False``."""
+    return text.strip().lower() not in ("", *FALSE_TEXTS)
 
 
 class Field(NamedTuple):

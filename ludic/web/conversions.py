@@ -16,10 +16,9 @@ from ludic.annotations import (
     get_form_meta,
     get_options,
     is_plain,
+    is_true,
     read_field,
 )
-
-_FALSE: Final = ("", "false", "0", "off")
 
 
 def _finite[T: (float, Decimal)](parse: Callable[[str], T]) -> Callable[[str], T]:
@@ -35,7 +34,7 @@ def _finite[T: (float, Decimal)](parse: Callable[[str], T]) -> Callable[[str], T
 
 
 CONVERTERS: Final[Mapping[Any, Callable[[str], Any]]] = {
-    bool: lambda text: text.strip().lower() not in _FALSE,
+    bool: is_true,
     int: int,
     float: _finite(float),
     Decimal: _finite(Decimal),

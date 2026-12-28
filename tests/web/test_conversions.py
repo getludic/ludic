@@ -105,7 +105,7 @@ def test_checkbox(is_list: bool) -> None:
     for text in ("on", "true", "1", "yes", "anything"):
         assert read(bool, text, is_list) is True
         assert read(bool | None, text, is_list) is True
-    for text in ("false", "False", "0", "off", "OFF"):
+    for text in ("false", "False", "0", "off", "OFF", "no", "No", "n", "f"):
         assert read(bool, text, is_list) is False
         assert read(bool | None, text, is_list) is False
     assert read(bool, "", is_list) is False

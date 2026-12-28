@@ -1,10 +1,11 @@
 """An experimental module for creating HTML forms."""
 
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time
 from decimal import Decimal
 from enum import Enum
+from string.templatelib import Template
 from typing import (
     Any,
     ClassVar,
@@ -16,7 +17,7 @@ from typing import (
     override,
 )
 
-from ludic.annotations import get_fields
+from ludic.annotations import FALSE_TEXTS, TRUE_TEXTS, get_fields, is_true
 from ludic.attrs import (
     Attrs,
     AttrText,
@@ -96,6 +97,10 @@ class FieldMeta:
     An empty ``range`` or ``color`` still sends a value. A ``range`` is from 0 to 100,
     set ``min`` and ``max`` in ``attrs``. A ``number`` accepts only whole steps from its
     value. A ``float`` or a ``Decimal`` has the step ``any``.
+
+    The ``value`` of an option in ``attrs`` can also be a number, a ``UUID``, a member
+    of an enum or a ``bool``. A ``bool`` finds options such as ``"yes"`` and ``"no"``
+    too.
 
     ``error_message`` is the text for the person if the value is missing or wrong, for
     example in another language. The message of a ``ValidationError`` from ``parser``
@@ -656,11 +661,12 @@ def _has_file_input(element: BaseElement) -> bool:
     return False
 
 
-def _get_texts(value: Any) -> dict[str, str]:
-    """Get the texts of one value or of a list, to compare them with options.
+def _get_texts(value: Any, offered: Iterable[str]) -> dict[str, str]:
+    """Get the texts of one value or of a list, to compare them with offered options.
 
-    An option can have the value of an enum or the text that Ludic writes for it, so
-    each of them has the value. For other types, both are the same.
+    An option can have the value of an enum or the text that Ludic writes for it, and
+    any text that ``Parser`` reads as the ``bool``, so each of them has the value. For
+    other types, there is only one text.
     """
     values = value if isinstance(value, list | tuple | set | frozenset) else [value]
     texts: dict[str, str] = {}
@@ -668,6 +674,9 @@ def _get_texts(value: Any) -> dict[str, str]:
         if item is not None:
             text = str(item.value if isinstance(item, Enum) else item)
             texts |= {text: text, str(item): text}
+        if isinstance(item, bool):
+            same = TRUE_TEXTS if item else FALSE_TEXTS
+            texts |= {x: str(item) for x in offered if x.strip().lower() in same}
     return texts
 
 
@@ -675,16 +684,21 @@ def _create_options(options: list[OptionAttrs], value: Any) -> list[Option]:
     """Create options and select the ones with the current value, if there are any."""
     # The metadata are used for more fields, so the options must not be changed.
     result: list[dict[str, Any]] = [dict(option) for option in options]
-    current = _get_texts(value)
+    for item in result:
+        own = item.get("value")
+        if "label" not in item:
+            text = own.value if isinstance(own, Enum) else own
+            item["label"] = attr_to_camel(str(text))
+        # Values from a database can be numbers, and True would be a boolean attribute
+        if own is not None and not isinstance(own, str | Template):
+            item["value"] = str(own)
+    current = _get_texts(value, [str(option.get("value")) for option in result])
 
     if any(str(option.get("value")) in current for option in result):
         for option in result:
             option["selected"] = str(option.get("value")) in current
 
-    return [
-        Option(option.pop("label", attr_to_camel(option["value"])), **option)
-        for option in result
-    ]
+    return [Option(option.pop("label"), **option) for option in result]
 
 
 def _get_value(attrs: Any, name: str) -> Any:
@@ -717,8 +731,7 @@ def _get_submitted(form: Any, name: str, field: FieldMeta, type_: Any) -> Any:
     if field.kind == "checkbox":
         # Browsers send nothing for a checkbox that is not ticked
         ticked = str(attrs.get("value", "on"))
-        no = ("", "false", "0", "off")
-        return bool(values) and (values[-1] == ticked or values[-1].lower() not in no)
+        return bool(values) and (values[-1] == ticked or is_true(values[-1]))
     if field.kind == "select" and (get_origin(type_) is list or attrs.get("multiple")):
         return values
     return SubmittedText(values[-1]) if values else None
@@ -737,8 +750,8 @@ def select_current(
     options = [child for child in field.children if isinstance(child, Option)]
     if is_new and any(item.attrs.get("selected") for item in options):
         return
-    current = _get_texts(value)
     offered = {str(item.attrs.get("value")) for item in options}
+    current = _get_texts(value, offered)
     found = {current[text] for text in offered if text in current}
     if not is_form and (others := {*current.values()} - found - {""}):
         for item in options:
