@@ -553,6 +553,10 @@ compiled_in_a_component = Table[TableHead, tr](TableHead("Name"), PersonRow(1, "
 rows = [li("a"), li("b")]
 ul(rows, li("c"), *rows)
 ul(li(name) for name in ("a", "b"))
+ul(map(li, ["a", "b"]))
+ul(reversed(rows))
+ul(iter(rows))
+Stack(map(li, ["a"]), reversed(rows))
 p(("a", 1, b("x")), [b("y")], t"{rows}")
 Card([b("x"), "y"], heading="x")
 TypedCard("x", heading="x")

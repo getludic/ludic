@@ -124,6 +124,8 @@ script(t"let name = '{'x'}'")  # type: ignore[arg-type]  # ty: ignore[invalid-ar
 ul("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul(["x"])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 ul(name for name in "ab")  # type: ignore[misc]  # ty: ignore[invalid-argument-type]
+title(map(b, ["x"]))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+ul(reversed(["x"]))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 title([b("x")])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 br([])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 p({"x"})  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]

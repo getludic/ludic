@@ -1,4 +1,4 @@
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from string.templatelib import Template
 from typing import Never, TypeAlias, TypedDict, TypeVar, TypeVarTuple
 
@@ -80,8 +80,8 @@ The element splits it into its parts when it is created, so ``children``
 never contains the ``Template`` itself.
 """
 
-type Nested[T] = T | Sequence[T] | Generator[T]
-"""One child, or a list, a tuple or a generator of them.
+type Nested[T] = T | Sequence[T] | Iterator[T]
+"""One child, or a list, a tuple, a generator or another iterator of them.
 
 The element replaces a list with its items when it is created. This is not ``Iterable``,
 because every element is iterable, so ``title(b())`` would be accepted too.

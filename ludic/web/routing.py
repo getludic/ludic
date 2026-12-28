@@ -8,9 +8,11 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Host
 from starlette.types import Receive, Scope, Send
 
+from ludic import checks
 from ludic.attrs import Attrs
+from ludic.base import BaseElement
 
-from .endpoints import Endpoint
+from .endpoints import Endpoint, HTTPEndpoint
 from .requests import Request
 from .responses import prepare_response
 
@@ -107,6 +109,27 @@ class Route(routing.Route):
         if getattr(endpoint, "route", None) is None:
             endpoint.route = self  # type: ignore
         super().__init__(path, wrapped_route, name=name, **kwargs)
+
+        # They are on only during development, see ``ludic.checks``.
+        if (
+            self.param_convertors
+            and BaseElement._init_element is not checks._init_element
+        ):
+            self._check_handlers(endpoint)
+
+    def _check_handlers(self, endpoint: Any) -> None:
+        from .handler_checks import check_path
+
+        handlers: list[Any] = [endpoint]
+        if inspect.isclass(endpoint):
+            if not issubclass(endpoint, Endpoint | HTTPEndpoint):
+                return
+            methods = ("get", "head", "post", "put", "patch", "delete", "options")
+            handlers = [
+                getattr(endpoint, name) for name in methods if hasattr(endpoint, name)
+            ]
+        for handler in handlers:
+            check_path(handler, self.path, self.param_convertors)
 
 
 class Router(routing.Router):

@@ -30,7 +30,7 @@ from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.quotes import Quote
 from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow, create_rows
 from ludic.catalog.typography import Code, Link, Paragraph
-from ludic.html import b, span
+from ludic.html import b, li, span, style
 from ludic.styles import themes
 from ludic.types import Safe
 from ludic.utils import get_element_attrs_annotations
@@ -427,6 +427,11 @@ def test_accepted_attributes_are_rendered(
 
 
 def test_items() -> None:
+    for cls, tag in ((List, "ul"), (NumberedList, "ol")):
+        items = cls("A", li("B", id="b"), Item("C"), [li("D")], map(li, "E"))
+        assert items.to_html() == (
+            f'<{tag}><li>A</li><li id="b">B</li><li>C</li><li>D</li><li>E</li></{tag}>'
+        )
     assert List("A", "B", "C").to_html() == "<ul><li>A</li><li>B</li><li>C</li></ul>"
     assert List(t"Test {b("yes")}", "D").to_html() == (
         "<ul>"
@@ -823,3 +828,11 @@ def test_nav_item_with_active_subsection_does_not_change_the_list_of_classes() -
             '<a href="/" class="btn">Home</a></li>'
         )
     assert classes == ["item"]
+
+
+def test_form_fields_are_as_wide_as_buttons() -> None:
+    """The limit of an input would be narrower, because its text is smaller."""
+    css = style.from_components(InputField, theme=themes.LightTheme()).to_html()
+    assert ".form-field { max-inline-size: 70ch; }" in css
+    (rule,) = re.findall(r"\.form-field select \{(.*?)\}", css)[:1]
+    assert "max-inline-size: none;" in rule

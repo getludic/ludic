@@ -33,7 +33,7 @@ class List(Component[AnyChildren, GlobalAttrs]):
     Example usage:
 
         List("Item 1", "Item 2")
-        List(Item("Item 1"), Item("Item 2"))
+        List(Item("Item 1"), li("Item 2"))
     """
 
     template_wrap_in = Item
@@ -46,7 +46,8 @@ class List(Component[AnyChildren, GlobalAttrs]):
     @override
     def render(self) -> ul:
         children = (
-            child if isinstance(child, Item) else Item(child) for child in self.children
+            child if isinstance(child, Item | li) else Item(child)
+            for child in self.children
         )
         return ul(*children, **self.attrs_for(ul))
 
@@ -60,7 +61,7 @@ class NumberedList(Component[AnyChildren, OlAttrs]):
     Example usage:
 
         NumberedList("Item 1", "Item 2")
-        NumberedList(Item("Item 1"), Item("Item 2"))
+        NumberedList(Item("Item 1"), li("Item 2"))
     """
 
     template_wrap_in = Item
@@ -73,6 +74,7 @@ class NumberedList(Component[AnyChildren, OlAttrs]):
     @override
     def render(self) -> ol:
         children = (
-            child if isinstance(child, Item) else Item(child) for child in self.children
+            child if isinstance(child, Item | li) else Item(child)
+            for child in self.children
         )
         return ol(*children, **self.attrs_for(ol))
