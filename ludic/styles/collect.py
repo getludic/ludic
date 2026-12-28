@@ -5,6 +5,7 @@ from inspect import ismemberdescriptor
 from typing import Any, NamedTuple, cast
 
 from ludic.base import BaseElement
+from ludic.format import escape_css
 
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
@@ -53,7 +54,7 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
         if content:
             result.append(f"{" ".join(parents)} {{ {" ".join(content)} }}")
 
-    return separator.join(result)
+    return escape_css(separator.join(result))
 
 
 class _Snapshot(NamedTuple):
