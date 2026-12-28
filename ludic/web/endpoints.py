@@ -42,9 +42,11 @@ class HTTPEndpoint(BaseEndpoint):
         handler: Callable[..., Any] = (
             getattr(self, handler_name, None) or self.method_not_allowed
         )
-        response = await prepare_response(handler, request)
-
-        await response(self.scope, self.receive, self.send)
+        try:
+            response = await prepare_response(handler, request)
+            await response(self.scope, self.receive, self.send)
+        finally:
+            await request.close()  # The uploaded files
 
 
 class Endpoint(Component[NoChildren, TAttrs]):

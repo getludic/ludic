@@ -6,8 +6,8 @@ from typing import Any, Generic, get_args, get_type_hints, override
 from starlette.datastructures import FormData
 
 from ludic.types import TAttrs
-from ludic.utils import get_annotations_metadata_of_type
 
+from .conversions import Field, is_plain, read_field
 from .exceptions import BadRequestError
 
 
@@ -57,6 +57,7 @@ class ValidationError(BadRequestError):
 class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
     _form_data: FormData
     _parsers: Parsers
+    _fields: dict[str, Field]
     _spec: type[TAttrs]
 
     @property
@@ -95,13 +96,37 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
             )
 
         hints = get_type_hints(self._spec, include_extras=True)
+        self._fields = {name: read_field(hint) for name, hint in hints.items()}
         # A key without a parser in its Annotated metadata is read as a string.
-        self._parsers = dict.fromkeys(hints, str) | get_annotations_metadata_of_type(
-            hints,
-            Callable,  # type: ignore[arg-type]
-        )
+        self._parsers = {
+            name: field.function or str for name, field in self._fields.items()
+        }
+
+    def _convert(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Convert the texts by the declared types and add checkboxes not ticked."""
+        _ = self.parsers  # Loads the fields
+        result = dict(attrs)
+        for name, field in self._fields.items():
+            if name in result:
+                try:
+                    result[name] = field.convert(result[name])
+                except Exception as err:
+                    raise ValidationError(
+                        f"Could not convert {result[name]!r} in {name!r} to "
+                        f"{field.type.__name__}."
+                    ) from err
+            elif (
+                # Browsers send nothing for it
+                field.type is bool
+                and is_plain(field.function)
+                and not field.is_not_required
+                and name not in getattr(self._spec, "__optional_keys__", ())
+            ):
+                result[name] = None if field.is_optional else False
+        return result
 
     def _validate(self, attrs: dict[str, Any]) -> TAttrs:
+        attrs = self._convert(attrs)
         try:
             return check_type(attrs, self.spec)
         except _get_type_check_error() as err:
@@ -121,10 +146,25 @@ class Parser(BaseParser[TAttrs]):
 
     Usage:
 
-        @api.post("/entities")
-        def create_entity(data: Validator[EntityAttrs]) -> form:
-            attrs = data.validate()
-            return form(...)
+        class OrderAttrs(Attrs):
+            amount: int
+            deliver_on: date | None
+            is_gift: bool
+
+        @app.post("/orders")
+        async def create_order(data: Parser[OrderAttrs]) -> p:
+            order = data.validate()
+            return p(t"Ordered {order['amount']}")
+
+    The texts from the form are converted by the declared types: ``int``, ``float``,
+    ``Decimal``, ``bool``, ``date``, ``datetime``, ``time`` and ``UUID``. With
+    ``| None``, an empty text is ``None``.
+
+    A ``bool`` is a checkbox. Browsers send nothing for one that is not ticked, so it is
+    ``False`` when it is missing, and ``NotRequired[bool]`` leaves it out. An empty
+    text, ``false``, ``0`` and ``off`` are ``False``, everything else is ``True``.
+
+    For another conversion or a check, add a function: ``Annotated[int, parse_amount]``.
 
     Args:
         data (FormData): Form data to be parsed and validated.
@@ -138,7 +178,9 @@ class Parser(BaseParser[TAttrs]):
 
     @override
     def parse(self) -> dict[str, Any]:
-        """Parse the attributes and return them.
+        """Parse the attributes and return them without checking their types.
+
+        Values without a function are texts here, only :meth:`validate` converts them.
 
         The parsers used are defined in the ``Validator._parsers`` dictionary.
         Key is name of the attribute and value is the parser.
@@ -175,7 +217,9 @@ class Parser(BaseParser[TAttrs]):
 class ListParser(BaseParser[TAttrs]):
     @override
     def parse(self) -> list[dict[str, Any]]:
-        """Parse a list of attributes and return them.
+        """Parse a list of attributes and return them without checking their types.
+
+        Values without a function are texts here, only :meth:`validate` converts them.
 
         The parsers used are defined in the ``Validator._parsers`` dictionary.
         Key is name of the attribute and value is the parser.
@@ -194,12 +238,18 @@ class ListParser(BaseParser[TAttrs]):
             if key not in self.parsers:
                 continue
 
-            result.setdefault(
-                id_value,
-                {id_name: self.parsers.get(id_name, str)(id_value)}
-                if not id_name.startswith("_")
-                else {},
-            )
+            try:
+                result.setdefault(
+                    id_value,
+                    {id_name: self.parsers.get(id_name, str)(id_value)}
+                    if not id_name.startswith("_")
+                    else {},
+                )
+            except Exception as e:
+                raise ValidationError(
+                    f"Could not parse value {id_value!r} with parser "
+                    f"{self.parsers.get(id_name, str)!r}."
+                ) from e
             try:
                 result[id_value][key] = self.parsers[key](value)
             except Exception as e:
