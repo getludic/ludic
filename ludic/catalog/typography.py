@@ -1,4 +1,4 @@
-from typing import NotRequired, Unpack, override
+from typing import Literal, NotRequired, Unpack, override
 
 try:
     from pygments import highlight
@@ -26,6 +26,9 @@ class LinkAttrsOf[T: AttrText](Attrs):
     to: T
     external: NotRequired[bool]
     classes: NotRequired[list[str]]
+    aria_current: NotRequired[
+        Literal["page", "step", "location", "date", "time", "true", "false"]
+    ]
 
 
 class LinkAttrs(LinkAttrsOf[str]):
@@ -46,6 +49,8 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
     Example usage:
 
         Link("Hello, World!", to="https://example.com")
+
+    Mark the link to the current page with ``aria_current="page"``.
     """
 
     def __init__(
@@ -60,6 +65,8 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
         attrs: HyperlinkAttrs = {"href": self.attrs.get("to", "#")}
         if "classes" in self.attrs:
             attrs["classes"] = self.attrs["classes"]
+        if "aria_current" in self.attrs:
+            attrs["aria_current"] = self.attrs["aria_current"]
 
         match self.attrs.get("external", "auto"):
             case True:

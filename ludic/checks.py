@@ -1,5 +1,7 @@
 """Warnings about unknown attributes during development, see ``check_attributes``.
 
+It also turns on the checks of whole pages in ``ludic.page_checks``.
+
 It replaces the method that every element calls when it is created, so it costs nothing
 when it is off.
 """
@@ -37,6 +39,10 @@ _pending: Final[list[tuple[list[str], str, int, dict[str, Any]]]] = []
 
 class UnknownAttributeWarning(UserWarning):
     """An element or a component got an attribute that it does not have."""
+
+
+class AccessibilityWarning(UserWarning):
+    """A page does not work for people who use a screen reader."""
 
 
 def _get_specs(cls: Any, args: tuple[Any, ...] = ()) -> Iterator[Any]:
@@ -177,17 +183,26 @@ def check_call(
 def _init_checked(
     self: BaseElement, children: tuple[Any, ...], attrs: Mapping[str, Any]
 ) -> None:
+    from .page_checks import remember_place
+
     known = _get_known(type(self))
     if known is not None and not attrs.keys() <= known:
         _check(self, attrs, sys._getframe(1))
+    remember_place(self, sys._getframe(1))
     _init_element(self, children, attrs)
 
 
-def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> None:
+def _get_caller(self: BaseElement, frame: FrameType | None) -> FrameType | None:
+    """Get the frame that creates the element, behind all its ``__init__``."""
     while frame and frame.f_code.co_name == "__init__":
         if frame.f_locals.get(frame.f_code.co_varnames[0]) is not self:
             break
         frame = frame.f_back
+    return frame
+
+
+def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> None:
+    frame = _get_caller(self, frame)
     # Ludic only passes on attributes, which were checked when it got them.
     if not frame or frame.f_globals.get("__name__", "").startswith("ludic."):
         return
@@ -205,11 +220,18 @@ def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> 
 def check_attributes(enabled: bool = True) -> None:
     """Warn about unknown attributes of elements and components during development.
 
+    Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
+    reports a form field without a name for screen readers and a page without ``lang``.
+
     ``LudicApp(debug=True)`` and the development mode of Python (``python -X dev`` or
     ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the same
     elsewhere, for example in the settings of Django if ``DEBUG`` is on.
     """
     method = _init_checked if enabled else _init_element
     BaseElement._init_element = method  # type: ignore[method-assign]
+    if enabled or "ludic.page_checks" in sys.modules:
+        from .page_checks import check_pages
+
+        check_pages(enabled)
     while enabled and _pending:
         _warn(*_pending.pop(0))

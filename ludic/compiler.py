@@ -396,7 +396,9 @@ class _Compiler(ast.NodeTransformer):
         """Get the reason why the call has to stay as it is."""
         if getattr(elements, cls.__name__, None) != cls:
             return "it is not an element of ludic.html"
-        if WRITERS.get(cls.to_html) is not _write_base_element:
+        writer = WRITERS.get(cls.to_html)
+        # The checks during development wrap the writers of some elements.
+        if getattr(writer, "__wrapped__", writer) is not _write_base_element:
             return "it has its own to_html()"
         if scope in self.locals:
             return f"{scope} is also a local name"
