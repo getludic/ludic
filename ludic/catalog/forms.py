@@ -23,7 +23,7 @@ from ludic.attrs import (
 )
 from ludic.base import BaseElement
 from ludic.catalog.typography import Paragraph
-from ludic.checks import SubmittedText, check_missing_fields
+from ludic.checks import MissingFieldWarning, SubmittedText, warn_caller
 from ludic.components import Component
 from ludic.format import format_attr_value
 from ludic.html import div, form, input, label, option, p, select, style, textarea
@@ -79,12 +79,17 @@ class FieldMeta:
       zone of the user and remove it with ``replace(tzinfo=None)``.
     - ``month`` and ``week`` need a text such as ``2026-01`` and ``2026-W01``.
 
-    A form with ``type="file"`` needs ``enctype="multipart/form-data"``, otherwise
-    browsers send only the name of the file. Such a field never shows a value.
+    A field with ``type="file"`` never shows a value. :class:`Form` sets the
+    ``enctype`` that it needs. Set ``enctype="multipart/form-data"`` in other forms,
+    otherwise browsers send only the name of the file.
 
     An empty ``range`` or ``color`` still sends a value. A ``range`` is from 0 to 100,
     set ``min`` and ``max`` in ``attrs``. A ``number`` accepts only whole steps from its
     value. A ``float`` or a ``Decimal`` has the step ``any``.
+
+    ``error_message`` is the text for the person if the value is missing or wrong, for
+    example in another language. The message of a ``ValidationError`` from ``parser``
+    wins over it.
     """
 
     label: str | Literal["auto"] | None = "auto"
@@ -109,6 +114,7 @@ class FieldMeta:
     ] = "text"
     attrs: InputAttrs | TextAreaAttrs | SelectMetaAttrs | None = None
     parser: Callable[[Any], PrimitiveChildren] | None = None
+    error_message: str | None = None
 
     def format(self, key: str, value: Any) -> BaseElement:
         attrs: dict[str, Any] = {} if self.attrs is None else dict(self.attrs)
@@ -601,7 +607,12 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
 
 
 class Form(Component[ComplexChildren, FormAttrs]):
-    """A component helper for creating HTML forms."""
+    """A component helper for creating HTML forms.
+
+    If there is a file input among the children, the form gets the attribute
+    ``enctype="multipart/form-data"``, because browsers send no files without it. Set
+    ``enctype`` yourself if the input is created only in ``render`` of a component.
+    """
 
     classes = ["form", "stack"]
 
@@ -612,7 +623,25 @@ class Form(Component[ComplexChildren, FormAttrs]):
 
     @override
     def render(self) -> form:
-        return form(*self.children, **self.attrs)
+        attrs: dict[str, Any] = dict(self.attrs)
+        names = {*attrs, *(attrs.get("attrs") or ())}
+        if "enctype" not in names and _has_file_input(self):
+            attrs["enctype"] = "multipart/form-data"
+        return form(*self.children, **attrs)
+
+
+def _has_file_input(element: BaseElement) -> bool:
+    """Check if there is a file input in the children, without rendering them."""
+    for child in element.children:
+        if not isinstance(child, BaseElement):
+            continue
+        if isinstance(child, input | InputField):
+            attrs = {**child.attrs, **(child.attrs.get("attrs") or {})}
+            if format_attr_value("type", attrs.get("type")).lower() == "file":
+                return True
+        elif _has_file_input(child):
+            return True
+    return False
 
 
 def _get_texts(value: Any) -> set[str]:
@@ -674,12 +703,15 @@ def _get_submitted(form: Any, name: str, field: FieldMeta, type_: Any) -> Any:
     return SubmittedText(values[-1]) if values else None
 
 
-def _select_current(field: SelectField, value: Any) -> None:
+def select_current(field: SelectField, value: Any, is_new: bool = False) -> None:
     """Select an empty option if no other one has the value.
 
     Without it, browsers show and send the first option, although nobody chose it.
+    An option selected in the metadata is the default of new forms, not this value.
     """
     options = [child for child in field.children if isinstance(child, Option)]
+    if is_new and any(item.attrs.get("selected") for item in options):
+        return
     current = _get_texts(value)
     if any(str(item.attrs.get("value")) in current for item in options):
         return
@@ -741,10 +773,11 @@ def create_fields(
         form = Form(*fields)
 
     Args:
-        attrs (Any): Without it, all fields are empty. For a mapping or an object, a
-            missing value or None has no field, see ``all_fields``. ``FormData`` shows
-            all fields as the person filled them in, except passwords and files.
-            A select without the value starts with an empty option.
+        attrs (Any): Without it, all fields are empty, but options selected in the
+            metadata stay. For a mapping or an object, a missing value or None has no
+            field, see ``all_fields``. ``FormData`` shows all fields as the person
+            filled them in, except passwords and files. A select without the value
+            starts with an empty option.
         spec (type[TAttrs]): The specification of the attributes.
         errors (Mapping[str, str]): Messages by the names of the fields, for example
             ``ValidationError.errors``. Their fields are always there. Messages with
@@ -777,7 +810,7 @@ def create_fields(
 
         field = metadata.format(name, value)
         if isinstance(field, SelectField):
-            _select_current(field, value)
+            select_current(field, value, is_new=attrs is None)
         elif type_ in (float, Decimal) and (value is None or is_form):
             if isinstance(field, InputField) and metadata.type in ("number", "range"):
                 field.attrs.setdefault("step", "any")
@@ -786,6 +819,11 @@ def create_fields(
                 field.attrs["error"] = error
         fields.append(field)
 
-    if all_fields is None:
-        check_missing_fields(missing, spec)
+    if missing and all_fields is None:
+        warn_caller(
+            f"create_fields() made no field for {', '.join(map(repr, missing))} of "
+            f"{spec.__name__}, because the value is missing or None. Use "
+            "all_fields=True to show it empty, or all_fields=False to leave it out.",
+            MissingFieldWarning,
+        )
     return (*_create_messages(messages, keys), *fields)

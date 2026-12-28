@@ -11,7 +11,13 @@ from uuid import UUID
 
 from starlette.datastructures import UploadFile
 
-from ludic.annotations import Field, is_plain, read_field
+from ludic.annotations import (
+    Field,
+    get_form_meta,
+    get_options,
+    is_plain,
+    read_field,
+)
 
 _FALSE: Final = ("", "false", "0", "off")
 
@@ -86,6 +92,10 @@ _MESSAGES: Final[Mapping[Any, str]] = {
 
 def get_message(field: Field, value: Any = None) -> str:
     """Get what a person should do with a field that is wrong or missing."""
+    if (meta := get_form_meta(field)) and meta.error_message:
+        return str(meta.error_message)
+    if get_options(field):
+        return "Choose one of the options."
     if get_origin(field.type) is list:
         field = get_item(field)
     if get_origin(field.type) is Literal or (
@@ -102,6 +112,14 @@ def get_message(field: Field, value: Any = None) -> str:
     # It has the right type, but a function did not accept it
     is_file = field.type is UploadFile
     return _MESSAGES[UploadFile] if is_file else "Enter a valid value."
+
+
+def is_not_chosen(field: Field, value: Any) -> bool:
+    """Check if a select sent an empty text which none of its options has."""
+    if not is_empty(value) or has_more_than_text(field):
+        return False
+    options = get_options(field)
+    return bool(options) and "" not in options
 
 
 def has_more_than_text(field: Field) -> bool:

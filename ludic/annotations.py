@@ -66,6 +66,27 @@ def read_field(annotation: Any) -> Field:
     return Field(annotation, metadata, False, is_not_required)
 
 
+def get_form_meta(field: Field) -> Any:
+    """Get the ``FieldMeta`` of a field, also from its ``ColumnMeta``, or ``None``.
+
+    The catalog is optional, so it is found by its attributes.
+    """
+    for item in field.metadata:
+        kind = getattr(item, "kind", None)
+        if meta := next((x for x in (item, kind) if hasattr(x, "error_message")), None):
+            return meta
+    return None
+
+
+def get_options(field: Field) -> list[str]:
+    """Get the values of the options if the field is a select."""
+    meta = get_form_meta(field)
+    if meta is None or meta.kind != "select":
+        return []
+    options = dict(meta.attrs or {}).get("options") or []
+    return [str(option.get("value")) for option in options]
+
+
 @lru_cache
 def get_fields(spec: Any) -> Mapping[str, Field]:
     """Read all annotations of a class, also those of ``total=False``."""

@@ -27,10 +27,16 @@ from ludic.catalog.forms import (
     TextAreaField,
     create_fields,
 )
-from ludic.checks import InputValueWarning, MissingFieldWarning, check_attributes
-from ludic.html import p
+from ludic.catalog.tables import ColumnMeta
+from ludic.checks import (
+    FormEncodingWarning,
+    InputValueWarning,
+    MissingFieldWarning,
+    check_attributes,
+)
+from ludic.html import div, input, p
 from ludic.web import LudicApp
-from ludic.web.parsers import Parser, ValidationError
+from ludic.web.parsers import ListParser, Parser, ValidationError
 
 from ..forms import submitted_data
 
@@ -471,6 +477,152 @@ def test_select_does_not_choose_for_people() -> None:
     html = render_select(None, options=own)
     assert '<option value="" selected="selected">None</option>' in html
     assert html.count("<option") == 2
+
+
+def test_selected_option_is_the_default_of_an_empty_form() -> None:
+    options: Any = {"options": [{"value": "cz"}, {"value": "sk", "selected": True}]}
+
+    class Spec(Attrs):
+        x: Annotated[str, FieldMeta(kind="select", attrs=options)]
+
+    for fields in (create_fields(spec=Spec), create_fields(None, spec=Spec)):
+        assert submitted_data(render(fields)) == {"x": "sk"}
+        assert render(fields).count("<option") == 2
+    empty: Any = {}
+    for data in (empty, FormData()):
+        fields = create_fields(data, spec=Spec, all_fields=True)
+        assert submitted_data(render(fields)) == {"x": ""}
+
+
+def get_select(*values: str, **attrs: Any) -> FieldMeta:
+    options: Any = {"options": [{"value": value, "label": "X"} for value in values]}
+    return FieldMeta(kind="select", attrs=options, **attrs)
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_nothing_chosen_in_a_select(in_table: bool) -> None:
+    def validate(annotation: Any, meta: FieldMeta, text: str = "") -> Any:
+        class Spec(Attrs):
+            id: str
+            x: Annotated[annotation, ColumnMeta(kind=meta) if in_table else meta]
+
+        class OptionalSpec(Attrs):
+            id: str
+            x: NotRequired[
+                Annotated[annotation, ColumnMeta(kind=meta) if in_table else meta]
+            ]
+
+        results: list[Any] = []
+        for spec in (Spec, OptionalSpec):
+            parser: Any = (ListParser if in_table else Parser)[spec]
+            key = "x:id:1" if in_table else "x"
+            data = {key: text} if in_table else {"id": "1", key: text}
+            try:
+                result = parser(FormData(data)).validate()
+                results.append((result[0] if in_table else result).get("x", "missing"))
+            except ValidationError as error:
+                # Only Parser has the message of a function at the field
+                results.append(error.errors.get("x", error.detail))
+        return results
+
+    def reject(value: str) -> str:
+        raise ValidationError("Own")
+
+    message = "Choose one of the options."
+    select = get_select("cz", "1")
+    assert validate(str, select) == [message, "missing"]
+    assert validate(str | None, select) == [None, None]
+    assert validate(int, select) == [message, "missing"]
+    assert validate(int, get_select("1", parser=int)) == [message, "missing"]
+    assert validate(int | None, get_select("1", parser=int)) == [None, None]
+    assert validate(str, get_select("a", parser=reject)) == ["Own", "missing"]
+    assert validate(str, get_select("a", parser=str.upper)) == [message, "missing"]
+    assert validate(str, select, "cz") == ["cz", "cz"]
+    # The text of a function is not what the select sent
+    empty = get_select("none", parser=lambda text: "")
+    assert validate(str, empty, "none") == ["", ""]
+    # An empty option is a choice, and somebody can fill in the options later
+    assert validate(str, get_select("", "cz")) == ["", ""]
+    assert validate(str, FieldMeta(kind="select")) == ["", ""]
+    assert validate(str, FieldMeta()) == ["", ""]
+
+
+def test_empty_text_in_a_list_is_not_a_choice_of_a_select() -> None:
+    class Spec(Attrs):
+        x: Annotated[list[str], get_select("a")]
+
+    assert Parser[Spec](FormData({"x": ""})).validate() == {"x": [""]}
+
+
+# Own messages
+
+
+def test_error_message() -> None:
+    class Spec(Attrs):
+        count: Annotated[int, FieldMeta(type="number", error_message="Zadejte číslo.")]
+        color: Annotated[Color, get_select("red", error_message="Vyberte barvu.")]
+        file: Annotated[UploadFile, FieldMeta(type="file", error_message="Soubor.")]
+        email: Annotated[str, FieldMeta(parser=parse_email, error_message="E-mail.")]
+        size: Annotated[
+            int, ColumnMeta(kind=FieldMeta(parser=int, error_message="Velikost."))
+        ]
+
+    messages = {
+        "count": "Zadejte číslo.",
+        "color": "Vyberte barvu.",
+        "file": "Soubor.",
+        "email": "E-mail.",
+        "size": "Velikost.",
+    }
+    assert get_error(Spec).errors == messages
+    data = [("count", "x"), ("color", ""), ("email", "ann"), ("size", "x")]
+    error = get_error(Spec, *data)
+    assert error.errors == messages | {"email": "Enter an email address."}
+    assert "Could not convert 'x' in 'count'" in get_error(Spec, data[0]).detail
+
+
+# Files
+
+
+def test_form_with_a_file_has_the_right_encoding() -> None:
+    enctype = 'enctype="multipart/form-data"'
+    file = InputField(type="file", name="x")
+    upper: Any = {"type": "FILE"}
+    template: Any = t"Photo: {file}"
+    forms = [
+        Form(file),
+        Form(InputField(name="y"), div(div(input(**upper)))),
+        Form([p("Text"), file]),
+        Form(template),
+        Form(input(attrs={"type": "file"})),
+        Form(*create_fields(spec=OrderAttrs)),
+    ]
+    for form in forms:
+        assert form.to_html().count(enctype) == 1
+        assert form.to_html() == form.to_html()
+
+    assert "enctype" not in Form(InputField(name="file"), p("file")).to_html()
+    for form in (
+        Form(file, enctype="text/plain"),
+        Form(file, attrs={"enctype": "text/plain"}),
+    ):
+        assert form.to_html().count("enctype") == 1
+        assert 'enctype="text/plain"' in form.to_html()
+
+
+def test_warning_about_a_text_instead_of_a_file(checks: None) -> None:
+    class Spec(Attrs):
+        photo: UploadFile
+
+    with pytest.warns(FormEncodingWarning, match="enctype=") as caught:
+        error = get_error(Spec, ("photo", "x.jpg"))
+    assert caught[0].filename == __file__
+    assert str(caught[0].message) == error.detail
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        get_error(Spec)  # Only missing
+        check_attributes(False)
+        get_error(Spec, ("photo", "x.jpg"))
 
 
 # Errors without a visible field

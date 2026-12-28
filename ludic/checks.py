@@ -69,25 +69,27 @@ class MissingFieldWarning(LudicWarning):
     """A form created from data has no field for a value that is missing."""
 
 
+class FormEncodingWarning(LudicWarning):
+    """A form sends only the name of a file, because it has no ``enctype``."""
+
+
 class SubmittedText(str):
     """A text from a form. A wrong one is a mistake of a person, not of the code."""
 
     __slots__ = ()
 
 
-def check_missing_fields(names: list[str], spec: type) -> None:
-    """Warn that ``create_fields`` left out these fields and nobody can fill them in."""
-    if not names or BaseElement._init_element is _init_element:
+def warn_caller(message: str, category: type[LudicWarning]) -> None:
+    """Warn at the line outside of Ludic that runs now, if the checks are on."""
+    if BaseElement._init_element is _init_element:
         return
     frame: FrameType | None = sys._getframe(1)
     while frame and frame.f_globals.get("__name__", "").startswith("ludic."):
         frame = frame.f_back
     if frame:
         warnings.warn_explicit(
-            f"create_fields() made no field for {', '.join(map(repr, names))} of "
-            f"{spec.__name__}, because the value is missing or None. Use "
-            "all_fields=True to show it empty, or all_fields=False to leave it out.",
-            MissingFieldWarning,
+            message,
+            category,
             frame.f_code.co_filename,
             frame.f_lineno,
             frame.f_globals.get("__name__"),
@@ -315,7 +317,8 @@ def check_attributes(enabled: bool = True) -> None:
     expected, for example a dictionary or a function that is not called. An
     ``InputValueWarning`` reports a value that browsers do not show, for example a
     ``datetime`` with a time zone in ``input(type="datetime-local")``. A
-    ``MissingFieldWarning`` reports that ``create_fields`` left out a field.
+    ``MissingFieldWarning`` reports that ``create_fields`` left out a field, and a
+    ``FormEncodingWarning`` that a form sent only the name of a file.
 
     ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
     dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the
