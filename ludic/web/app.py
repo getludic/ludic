@@ -15,7 +15,6 @@ from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from ludic.attrs import Attrs
-from ludic.base import BaseElement
 from ludic.checks import check_attributes
 from ludic.styles.linked import (
     app_serves_styles,
@@ -26,7 +25,7 @@ from ludic.styles.linked import (
 from .addresses import find_address, quote_address
 from .datastructures import URLPath
 from .endpoints import Endpoint
-from .responses import LudicResponse, run_in_threadpool_safe
+from .responses import LudicResponse, call_handler, get_element
 from .routing import Router
 
 
@@ -256,13 +255,13 @@ class LudicApp(Starlette):
     ) -> None:
         """Add a Ludic endpoint to the application.
 
-        The endpoint will be wrapped in a :class:`LudicResponse`
-        if a Ludic component is returned. This means that it is possible to return
-        a Ludic component instance from the handler directly instead of wrapping it
-        in the :class:`LudicResponse`.
+        The handler can return:
 
-        It is still possible to return a regular response from the handler
-        (e.g. ``JSONResponse({"hello": "world"})``).
+        - an element, or a t-string with elements in it, whose text is escaped,
+        - a list or a generator of elements, for example rows of a table,
+        - a text, which is not HTML, or ``None`` for an empty response,
+        - one of these with a status, headers or both: ``return p("Gone"), 410``,
+        - a response, for example ``JSONResponse({"hello": "world"})``.
         """
         super().add_route(
             path,
@@ -322,7 +321,6 @@ class LudicApp(Starlette):
         ) -> Response:
             parameters = inspect.signature(handler).parameters
             handler_kw: dict[str, Any] = {}
-            is_async = is_async_callable(handler)
 
             for name, param in parameters.items():
                 if issubclass(param.annotation, Exception):
@@ -330,13 +328,9 @@ class LudicApp(Starlette):
                 elif issubclass(param.annotation, Request):
                     handler_kw[name] = request
 
-            if is_async:
-                response = await handler(**handler_kw)
-            else:
-                response = await run_in_threadpool_safe(handler, **handler_kw)
-
-            if isinstance(response, BaseElement):
-                return LudicResponse(response, getattr(exc, "status_code", 500))
+            response = await call_handler(handler, **handler_kw)
+            if (element := get_element(response)) is not None:
+                return LudicResponse(element, getattr(exc, "status_code", 500))
             return cast(Response, response)
 
         self.exception_handlers[exc_class_or_status_code] = wrapped_handler

@@ -1,12 +1,15 @@
 import functools
 from collections.abc import Callable
-from typing import Any
+from string.templatelib import Template
+from typing import Annotated, Any
 
 import pytest
 from fastapi import APIRouter, FastAPI, Response, WebSocket
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from starlette.datastructures import URLPath
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import BaseRoute, Match, NoMatchFound
 
 from ludic.attrs import GlobalAttrs
@@ -402,3 +405,73 @@ def test_parameters_of_paths_are_quoted() -> None:
         urls = client.get("/links", params={"x": value}).text[5:-6].split()
         paths = ("/in/items/", "/in/items/", "/files/", "/static/")
         assert urls == [f"{path}{quoted}" for path in paths]
+
+
+class Item(BaseModel):
+    name: str
+
+
+type Page = div | p
+REDIRECT = RedirectResponse("/a", 303)
+
+
+@pytest.mark.parametrize(
+    ("annotation", "result", "status", "text"),
+    [
+        (div | p, p("x"), 200, "<p>x</p>"),
+        (Page, p("x"), 200, "<p>x</p>"),
+        (Annotated[div | p, "Page"], p("x"), 200, "<p>x</p>"),
+        (div | RedirectResponse, REDIRECT, 303, ""),
+        (div | RedirectResponse, div("x"), 200, "<div>x</div>"),
+        (div | None, None, 204, ""),
+        (tuple[div | p, int], (p("x"), 422), 422, "<p>x</p>"),
+        (tuple[div | None, dict[str, str]], (None, {"X-A": "b"}), 204, ""),
+        (tuple[div, int] | p, (div("x"), 201), 201, "<div>x</div>"),
+        (list[div], [div("x"), div("y")], 200, "<div>x</div><div>y</div>"),
+        (list[div | p], [p("x")], 200, "<p>x</p>"),
+        (list[div], [], 200, ""),
+        (tuple[list[div], int], ([], 201), 201, ""),
+        (Template, t"{p('x')} {'<'}", 200, "<p>x</p> &lt;"),
+        (Any, t"{p('x')}", 200, "<p>x</p>"),
+        (Any, [div("x"), p("y")], 200, "<div>x</div><p>y</p>"),
+        (Any, ([div("x")], 201), 201, "<div>x</div>"),
+        (Any, (t"{p('x')}", 201), 201, "<p>x</p>"),
+        # These stay JSON
+        (div | dict[str, int], {"a": 1}, 200, '{"a":1}'),
+        (div | Item, Item(name="x"), 200, '{"name":"x"}'),
+        (Item | JSONResponse, Item(name="x"), 200, '{"name":"x"}'),
+        (div | list[int], [], 200, "[]"),
+        (list[Item], [Item(name="x")], 200, '[{"name":"x"}]'),
+        (list[int], [], 200, "[]"),
+        (Any, [], 200, "[]"),
+        (Any, [1, "a"], 200, '[1,"a"]'),
+        (Any, ([], 201), 200, "[[],201]"),
+        (None, None, 200, "null"),
+    ],
+)
+def test_return_types(annotation: Any, result: Any, status: int, text: str) -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    def handler() -> Any:
+        return result
+
+    handler.__annotations__["return"] = annotation
+    app.get("/")(handler)
+    response = TestClient(app, follow_redirects=False).get("/")
+    assert (response.status_code, response.text) == (status, text)
+    if text:
+        is_html = text.startswith("<")
+        media_type = "text/html; charset=utf-8" if is_html else "application/json"
+        assert response.headers["content-type"] == media_type
+    assert app.openapi()
+
+
+def test_returned_generators() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+    app.get("/html")(lambda: (p(i) for i in range(2)))
+    app.get("/json")(lambda: ({"a": i} for i in range(2)))
+    client = TestClient(app)
+    assert client.get("/html").text == "<p>0</p><p>1</p>"
+    assert client.get("/json").json() == [{"a": 0}, {"a": 1}]

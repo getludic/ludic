@@ -1,14 +1,15 @@
 import functools
 import inspect
-from collections.abc import Callable, Coroutine
-from typing import Any, get_args, get_origin
+from collections.abc import Callable, Coroutine, Iterable, Iterator
+from string.templatelib import Template
+from types import UnionType
+from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 
 from fastapi import Request
 from fastapi._compat import lenient_issubclass
 from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import get_typed_return_annotation
 from fastapi.routing import APIRoute
-from starlette._utils import is_async_callable
 from starlette.responses import Response
 from starlette.routing import get_name
 
@@ -16,18 +17,43 @@ from ludic.base import BaseElement
 from ludic.web.requests import Request as LudicRequest
 from ludic.web.responses import (
     LudicResponse,
+    call_handler,
     extract_response_status_headers,
-    run_in_threadpool_safe,
+    get_element,
+    has_element,
 )
 
 
-def is_base_element(type_: type[Any]) -> bool:
-    """Check if type is ludic's BaseElement or a tuple that begins with it"""
-    if get_origin(type_) is tuple and (args := get_args(type_)):
-        return is_base_element(args[0])
-    if get_args(type_) and lenient_issubclass(get_origin(type_), BaseElement):
-        return True
-    return lenient_issubclass(type_, BaseElement)
+def _get_types(annotation: Any) -> Iterator[Any]:
+    """Get the types of a union, and of the content if it is in a tuple."""
+    if isinstance(annotation, TypeAliasType):
+        yield from _get_types(annotation.__value__)
+    elif (origin := get_origin(annotation)) is Annotated:
+        yield from _get_types(annotation.__origin__)
+    elif origin is UnionType:
+        for type_ in get_args(annotation):
+            yield from _get_types(type_)
+    elif origin is tuple and (args := get_args(annotation)):
+        yield from _get_types(args[0])  # The others are a status and headers
+    else:
+        yield annotation
+
+
+def _is_list_of_elements(type_: Any) -> bool:
+    is_list = lenient_issubclass(get_origin(type_), Iterable)
+    return is_list and any(map(is_base_element, get_args(type_)[:1]))
+
+
+def is_base_element(type_: Any) -> bool:
+    """Check if a handler with this return type can return HTML.
+
+    That is an element, a t-string or a list of them, also in a union or in a tuple.
+    """
+    return any(
+        lenient_issubclass(get_origin(item) or item, (BaseElement, Template))
+        or _is_list_of_elements(item)
+        for item in _get_types(type_)
+    )
 
 
 def function_wrapper[**P](
@@ -36,9 +62,12 @@ def function_wrapper[**P](
     """Wraps endpoints to ensure responses are formatted as LudicResponse objects.
 
     This function determines whether the handler is asynchronous or synchronous and
-    executes it accordingly. If the handler returns a BaseElement instance, it wraps
-    the response in a LudicResponse object. The element can also be in a tuple with
-    a status code, headers or both, like in a LudicApp.
+    executes it accordingly. If the handler returns an element, a t-string or a list
+    of elements, it wraps the response in a LudicResponse object. They can also be in a
+    tuple with a status code, headers or both, like in a LudicApp.
+
+    An empty list is JSON and ``None`` is ``null``, as usual in FastAPI, unless the
+    return type of the handler says that it returns HTML.
 
     Args:
         handler (Callable[..., Any]): The FastAPI endpoint handler function.
@@ -48,21 +77,25 @@ def function_wrapper[**P](
     Returns:
         Callable[P, Any]: A wrapped function that ensures proper response handling.
     """
+    annotation = get_typed_return_annotation(handler)
+    returns_html = is_base_element(annotation)
+    returns_list = any(map(_is_list_of_elements, _get_types(annotation)))
 
     @functools.wraps(handler)
     async def wrapped_endpoint(*args: P.args, **kwargs: P.kwargs) -> Any:
-        if is_async_callable(handler):
-            raw_response = await handler(*args, **kwargs)
-        else:
-            raw_response = await run_in_threadpool_safe(handler, *args, **kwargs)
-
-        if isinstance(raw_response, tuple) and any(
-            isinstance(item, BaseElement) for item in raw_response
+        content = raw_response = await call_handler(handler, *args, **kwargs)
+        status = headers = None
+        if isinstance(raw_response, tuple) and (
+            has_element(raw_response)
+            or (returns_html and raw_response[:1] in ((None,), ([],)))
         ):
-            element, status, headers = extract_response_status_headers(raw_response)
+            content, status, headers = extract_response_status_headers(raw_response)
+
+        element = get_element(content, accepts_empty=returns_list)
+        if element is not None:
             return LudicResponse(element, status or status_code, headers)
-        if isinstance(raw_response, BaseElement):
-            return LudicResponse(raw_response, status_code=status_code)
+        if content is None and returns_html:
+            return Response(status_code=204, headers=headers)
         return raw_response
 
     # ``__wrapped__`` can also come from a decorator of the user.
@@ -73,9 +106,10 @@ def function_wrapper[**P](
 class LudicRoute(APIRoute):
     """Custom Route class for FastAPI that integrates Ludic framework response handling.
 
-    This class ensures that endpoints returning `BaseElement` instances are properly
-    wrapped in `LudicResponse`. If a response model is not explicitly provided, it
-    infers the return type annotation from the endpoint function.
+    This class ensures that endpoints returning elements, t-strings and lists of
+    elements are properly wrapped in `LudicResponse`. The return type can be a
+    union, such as ``Form | RedirectResponse``. If a response model is not explicitly
+    provided, it infers the return type annotation from the endpoint function.
 
     Args:
         path (str): The API route path.
@@ -99,8 +133,9 @@ class LudicRoute(APIRoute):
     ) -> None:
         if isinstance(response_model, DefaultPlaceholder):
             return_annotation = get_typed_return_annotation(endpoint)
-            if is_base_element(return_annotation) or lenient_issubclass(
-                return_annotation, Response
+            if is_base_element(return_annotation) or any(
+                lenient_issubclass(type_, Response)
+                for type_ in _get_types(return_annotation)
             ):
                 response_model = None
             else:

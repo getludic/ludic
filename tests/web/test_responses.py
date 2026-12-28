@@ -1,8 +1,9 @@
 import asyncio
 import inspect
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from http import HTTPStatus
-from typing import Any
+from itertools import count
+from typing import Any, override
 
 import pytest
 from starlette._utils import AwaitableOrContextManager, AwaitableOrContextManagerWrapper
@@ -14,7 +15,12 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocket
 
+from ludic.attrs import NoAttrs
 from ludic.base import BaseElement
+from ludic.components import Component
+from ludic.html import b, li
+from ludic.types import NoChildren, Safe
+from ludic.web import Endpoint, LudicApp
 from ludic.web.parsers import BaseParser
 from ludic.web.responses import (
     LudicResponse,
@@ -289,3 +295,94 @@ def test_right_tuples() -> None:
         assert body == "a"  # type: ignore[comparison-overlap]
         assert code == status
         assert bool(result) == has_headers
+
+
+class RequestMethod(Component[NoChildren, NoAttrs]):
+    @override
+    def render(self) -> li:
+        return li(self.context["request"].method)
+
+
+def numbers() -> Iterator[li]:
+    yield li(1)
+    yield li(2)
+
+
+class Rows(Endpoint[NoAttrs]):
+    @classmethod
+    def get(cls) -> list[li]:
+        return [li("a"), li("b")]
+
+    @override
+    def render(self) -> li:
+        return li()
+
+
+@pytest.mark.parametrize(
+    ("result", "status", "text"),
+    [
+        (lambda: t"{b('x')} {'<'}", 200, "<b>x</b> &lt;"),
+        (lambda: (t"{b('x')}", 422), 422, "<b>x</b>"),
+        (lambda: [li("a"), "<", None, t"{b('x')}"], 200, "<li>a</li>&lt;<b>x</b>"),
+        (
+            lambda: [[li("a")], (li(i) for i in "bc")],
+            200,
+            "<li>a</li><li>b</li><li>c</li>",
+        ),
+        (lambda: ([li("a")], 201), 201, "<li>a</li>"),
+        (lambda: (numbers(), 201, {"X-A": "b"}), 201, "<li>1</li><li>2</li>"),
+        (lambda: (li(i) for i in "ab"), 200, "<li>a</li><li>b</li>"),
+        (lambda: [RequestMethod()], 200, "<li>GET</li>"),
+        (list, 200, ""),
+        (lambda: iter(()), 200, ""),
+        (lambda: [None], 200, ""),
+        (numbers, 200, "<li>1</li><li>2</li>"),
+        (Rows, 200, "<li>a</li><li>b</li>"),
+    ],
+)
+def test_lists_and_tstrings(result: Any, status: int, text: str) -> None:
+    app = LudicApp()
+    if result is Rows:
+        app.add_route("/", Rows)
+    else:
+
+        def sync_handler() -> Any:
+            return result()
+
+        async def async_handler() -> Any:
+            return result()
+
+        app.get("/")(sync_handler)
+        app.get("/async")(async_handler)
+        assert TestClient(app).get("/async").text == text
+    response = TestClient(app).get("/")
+    assert (response.status_code, response.text) == (status, text)
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+
+
+@pytest.mark.parametrize("result", [{"a": 1}, b"x", ["a"], [{"a": 1}], count()])
+def test_other_types_say_what_to_return(result: Any) -> None:
+    app = LudicApp()
+    app.get("/")(lambda: result)
+    with pytest.raises(ValueError, match=r"Return an element.* JSONResponse"):
+        TestClient(app).get("/")
+
+
+def test_exception_handler_with_a_list() -> None:
+    app = LudicApp()
+
+    @app.exception_handler(404)
+    def not_found() -> list[li]:
+        return [li("a"), li("b")]
+
+    response = TestClient(app).get("/")
+    assert (response.status_code, response.text) == (404, "<li>a</li><li>b</li>")
+
+
+def test_content_of_ludic_response() -> None:
+    assert LudicResponse(t"{b('x')} {'<'}").body == b"<b>x</b> &lt;"
+    assert LudicResponse("<b>").body == b"&lt;b&gt;"
+    assert LudicResponse(Safe("<b>")).body == b"<b>"
+    assert LudicResponse(5).body == b"5"
+    assert LudicResponse([li("a"), None, li("b")]).body == b"<li>a</li><li>b</li>"
+    assert LudicResponse(None).body == LudicResponse("").body == b""
