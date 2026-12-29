@@ -12,6 +12,7 @@ from typing import override
 
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import ChoiceField, InputField, SelectField, TextAreaField
+from ludic.catalog.items import Pairs
 from ludic.catalog.layouts import Stack
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead
@@ -232,6 +233,10 @@ div(data_id=1, clas="x")  # type: ignore[call-arg]
 div(data_id=1, hx_gett="/")  # type: ignore[call-arg]
 div(data_id=1, id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div(datas_id=1)  # type: ignore[call-arg]
+div(hx_on_click=1)  # type: ignore[arg-type]
+div(hx_onclick="x")  # type: ignore[call-arg]
+ButtonPrimary("x", hx_on__after_request=1)  # type: ignore[arg-type]
+Pairs(items=[("a", object())])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 Link("x", to="/", data_id=1, href="/")  # type: ignore[call-arg]
 Body("x", hx_boost="true", clas="y")  # type: ignore[call-arg]
 

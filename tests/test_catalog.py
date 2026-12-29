@@ -104,6 +104,14 @@ def test_pairs() -> None:
     )  # fmt: skip
 
 
+def test_pairs_without_a_value() -> None:
+    items = {"first_name": "John", "age": None, "email": ""}.items()
+    assert Pairs(items=items).to_html() == (
+        "<dl><dt>First Name</dt><dd>John</dd><dt>Age</dt><dd></dd>"
+        "<dt>Email</dt><dd></dd></dl>"
+    )
+
+
 def test_tables() -> None:
     table = Table(
         TableHead("Name", "Age"),

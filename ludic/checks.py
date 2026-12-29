@@ -9,6 +9,7 @@ when it is off.
 """
 
 import os
+import re
 import sys
 import warnings
 from annotationlib import Format, get_annotations
@@ -207,8 +208,21 @@ def _get_aria_message(cls: type[BaseElement], key: str, name: str) -> str | None
     return f"{cls.__name__} got an unknown attribute {key!r}.{hint}"
 
 
+def _get_event_name(key: str) -> str | None:
+    """Get the right name if htmx never runs the code in this attribute ``hx-on``."""
+    if key[5:6] not in "_-:":
+        return f"{key[:5]}{':' if '-' in key[:5] else '_'}{key[5:].lower()}"
+    # HTML has no upper case in names, but htmx sends its events also in kebab case.
+    if key != key.lower() and re.match("([_:-]|htmx[_:-])", key[6:]):
+        separator = "-" if "-" in key[:5] else "_"
+        return re.sub("([a-z0-9])([A-Z])", rf"\1{separator}\2", key).lower()
+    return None
+
+
 def _get_advice(cls: type[BaseElement], key: str, known: frozenset[str]) -> str | None:
     """Get what to write instead of a name that works in other libraries."""
+    if key.startswith(("hx_on", "hx-on")) and (event := _get_event_name(key)):
+        return f"Did you mean {event!r}?"
     if key in ("html_for", "htmlFor") and "for_" in known:
         return "Did you mean 'for_'?"
     if key in ("text", "children") and not cls.void_element:
@@ -236,12 +250,12 @@ def _get_message(cls: type[BaseElement], key: str) -> str | None:
         return f"{cls.__name__} got an unknown attribute {key!r}. Write classes=[...]."
     if not name.strip("_") or name in {*names, *_VALID_NAMES}:  # hyperscript has "_"
         return None
-    if name.startswith(_FREE_PREFIXES):
-        return None
     if name.startswith("aria-"):
         return _get_aria_message(cls, key, name)
     if advice := _get_advice(cls, key, known):
         return f"{cls.__name__} got an unknown attribute {key!r}. {advice}"
+    if name.startswith(_FREE_PREFIXES):
+        return None
 
     similar = [item for item in sorted(known) if _is_typo(key, item)]
     similar += [names[item] for item in sorted(names) if _is_typo(name, item)]
@@ -298,7 +312,7 @@ def _init_checked(
     from .page_checks import remember_place
 
     known = _get_known(type(self))
-    if known is not None and not attrs.keys() <= known:
+    if known is not None and ("attrs" in attrs or not attrs.keys() <= known):
         _check(self, attrs, sys._getframe(1))
     remember_place(self, sys._getframe(1))
     _init_element(self, children, attrs)
@@ -328,7 +342,9 @@ def _get_caller(self: BaseElement, frame: FrameType | None) -> FrameType | None:
     return frame
 
 
-def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> None:
+def _check(
+    self: BaseElement, attrs: Mapping[str, Any], frame: FrameType | None
+) -> None:
     frame = _get_caller(self, frame)
     # Ludic only passes on attributes, which were checked when it got them.
     if not frame or frame.f_globals.get("__name__", "").startswith("ludic."):
@@ -339,7 +355,11 @@ def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> 
     # Data unpacked with ** can have more keys than needed, so only the names written
     # in the function count. Python keeps the names of keywords in a tuple.
     written = {*code.co_consts}.union(*(c for c in code.co_consts if type(c) is tuple))
-    keys = [key for key in attrs if key in written and key not in passed_on]
+    # Any name can be right in ``attrs={...}``, except for events of htmx.
+    raw = attrs.get("attrs")
+    names = raw if isinstance(raw, Mapping) else ()
+    events = [key for key in names if str(key).startswith("hx-on")]
+    keys = [key for key in (*attrs, *events) if key in written and key not in passed_on]
     if messages := _get_messages(type(self), keys):
         _warn(messages, code.co_filename, frame.f_lineno, frame.f_globals)
 
