@@ -1,8 +1,9 @@
 """Warnings about styles that do something else, turned on by ``check_attributes``.
 
-They find selectors that are for other elements, and values that browsers skip without a
-word. A false alarm is worse than a missing one, so only properties that always need a
-unit are checked for one, and unknown properties are not reported.
+They find selectors that are for other elements, and declarations and values that
+browsers skip without a word. A false alarm is worse than a missing one, so only
+properties that always need a unit are checked for one, and unknown properties are not
+reported.
 
 The styles of a component are checked when they are collected for a page, and those of
 a ``style`` element when it is created. A function that needs the theme is called only
@@ -46,6 +47,8 @@ _NEEDS_UNIT: Final = re.compile(
 _NUMBER: Final = re.compile(r"\s*[+-]?(?:\d+\.?\d*|\.\d+)\s*")
 _CAMEL_CASE: Final = re.compile(r"[A-Za-z]*[a-z][A-Z][A-Za-z]*")
 _SELECTOR: Final = re.compile(r"[.#:&>+~\[\s]")
+# At-rules that have rules inside, and declarations only if they are in a selector.
+_CONDITIONS: Final = ("@media", "@supports", "@container", "@layer")
 _DECLARATION: Final = re.compile(r"\s*[a-z-]+\s*:\s*\S")
 
 
@@ -53,20 +56,49 @@ class StyleWarning(LudicWarning):
     """Styles do something else than expected, or browsers skip a part of them."""
 
 
-def _find_mistakes(styles: Mapping[Any, Any], parent: str = "") -> Iterator[str]:
+def _find_mistakes(
+    styles: Mapping[Any, Any],
+    parent: str = "",
+    class_name: str = "name",
+    needs_selector: bool = True,
+) -> Iterator[str]:
+    if needs_selector:
+        yield from _check_top_level(styles, class_name)
     for key, value in styles.items():
         if not isinstance(value, Mapping):
-            yield from _check_declaration(key, value)
+            if not needs_selector:
+                yield from _check_declaration(key, value)
             continue
         names = [key] if isinstance(key, str) else [*key]
         selectors = [name for name in names if not name.startswith("@")]
         if parent:
             for name in selectors:
                 yield from _check_selector(name, parent)
-        if len(selectors) < len(names):
-            yield from _find_mistakes(value, parent)
+        if at_rules := tuple(name for name in names if name.startswith("@")):
+            is_missing = needs_selector and at_rules[0].startswith(_CONDITIONS)
+            yield from _find_mistakes(value, parent, class_name, is_missing)
         if selectors:
-            yield from _find_mistakes(value, ", ".join(selectors))
+            yield from _find_mistakes(value, ", ".join(selectors), class_name, False)
+
+
+def _check_top_level(styles: Mapping[Any, Any], class_name: str) -> Iterator[str]:
+    """Check declarations where only rules belong, with one message for all of them."""
+    loose: dict[str, Any] = {}
+    for key, value in styles.items():
+        if isinstance(value, Mapping) or value is None or str(key).startswith("@"):
+            continue
+        if message := _get_text_message(key, value):
+            yield message
+        else:
+            loose[key] = value
+    if loose:
+        key, value = next(iter(loose.items()))
+        has, it = ("has", "it has") if len(loose) == 1 else ("have", "they have")
+        more = ", ..." if len(loose) > 1 else ""
+        yield (
+            f"{' and '.join(map(repr, loose))} {has} no selector, so {it} no effect. "
+            f"Write {{'.{class_name}': {{{key!r}: {value!r:.80}{more}}}}}."
+        )
 
 
 def _check_selector(selector: str, parent: str) -> Iterator[str]:
@@ -91,17 +123,27 @@ def _check_declaration(
         yield f"{key!r} is not a property of CSS, browsers skip it. Write {right!r}."
 
 
-def _get_value_message(
-    key: str, name: str, value: Any, is_attribute: bool
-) -> str | None:
-    if isinstance(value, bool | Template):
+def _get_text_message(key: Any, value: Any) -> str | None:
+    """Get the message about a selector with a text instead of its declarations."""
+    if not isinstance(key, str) or key.startswith(("--", "@")):
         return None
+    name = to_css_property(key.strip())
     if isinstance(value, str) and name not in CSSProperties.__annotations__:
         if _SELECTOR.search(name) or _DECLARATION.match(value):
             return (
                 f"{key!r} got the text {value!r:.80}, so browsers skip it. "
                 "Write a dictionary, such as {'color': 'red'}."
             )
+    return None
+
+
+def _get_value_message(
+    key: str, name: str, value: Any, is_attribute: bool
+) -> str | None:
+    if isinstance(value, bool | Template):
+        return None
+    if message := _get_text_message(key, value):
+        return message
     if isinstance(value, list | tuple):
         text = ", ".join(map(str, value))
         kind = type(value).__name__
@@ -114,8 +156,8 @@ def _get_value_message(
             )
     # The attribute is made from the text of any object.
     if not is_attribute and not isinstance(value, str | int | float):
-        what = "number" if isinstance(value, Number) else "text"
-        return f"{key}={value!r} is left out. Write it as a {what}."
+        what = "a number" if isinstance(value, Number) else "text"
+        return f"{key}={value!r} is left out. Write it as {what}."
     return None
 
 
@@ -129,7 +171,10 @@ def check_component(cls: type[BaseElement], styles: Mapping[Any, Any]) -> None:
         module=owner.__module__,
         cls=owner,
     )
-    for message in _find_mistakes(styles):
+    classes = owner.classes
+    names = classes if isinstance(classes, str) else " ".join(classes)
+    class_name = next(iter(names.split()), "name")
+    for message in _find_mistakes(styles, class_name=class_name):
         warn_at(place, f"{owner.__name__}.styles: {message}", StyleWarning)
 
 
@@ -148,11 +193,15 @@ def check_attribute(
     element: BaseElement, styles: Mapping[Any, Any], frame: FrameType | None
 ) -> None:
     """Warn about the styles in the attribute ``style`` of an element."""
-    messages = [
-        message
-        for key, value in styles.items()
-        for message in _check_declaration(key, value, is_attribute=True)
-    ]
+    messages: list[str] = []
+    for key, value in styles.items():
+        if isinstance(value, Mapping):
+            messages.append(
+                f"{key!r} got a dictionary, but an attribute cannot have rules. "
+                "Write them in the styles of a component or in a style element."
+            )
+        else:
+            messages += _check_declaration(key, value, is_attribute=True)
     if messages and (place := _find_place(element, _get_caller(element, frame))):
         for message in messages:
             warn_at(place, f"style: {message}", StyleWarning)

@@ -854,6 +854,12 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
             styles = format_css_template(styles)
         super().__init__(styles, **attrs)
 
+        if isinstance(theme, Mapping):
+            from .checks import warn_caller
+            from .style_checks import StyleWarning
+
+            message = "style got two dictionaries and uses only the first. Join them."
+            warn_caller(message, StyleWarning)
         if theme:
             self.context["theme"] = theme
 

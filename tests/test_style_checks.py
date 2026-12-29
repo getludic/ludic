@@ -83,6 +83,56 @@ def test_right_selectors() -> None:
     assert not get_messages({":hover": {"top": 0}, "@media print": {":focus": {}}})
 
 
+def test_declarations_without_a_selector() -> None:
+    one = (
+        "'color' has no selector, so it has no effect. "
+        "Write {'.name': {'color': 'red'}}."
+    )
+    several = (
+        "'color' and 'padding' have no selector, so they have no effect. "
+        "Write {'.name': {'color': 'red', ...}}."
+    )
+    assert get_messages({"color": "red"}) == [one]
+    # Only one warning, also if the values are wrong
+    assert get_messages({"color": "red", "a": {"top": 0}, "padding": 10}) == [several]
+    for name in ("@media print", "@supports (top: 0)", "@container x", "@layer x"):
+        assert get_messages({name: {"color": "red"}}) == [one]
+        assert get_messages({("a", name): {"color": "red"}}) == [one]
+        assert get_messages({"@media print": {name: {"color": "red"}}}) == [one]
+        assert not get_messages({"a": {name: {"color": "red"}}})
+        assert not get_messages({"@scope (.a)": {name: {"color": "red"}}})
+    for name in ("@font-face", "@page", "@scope (.a)", "@property --x"):
+        assert not get_messages({name: {"color": "red"}})
+    assert not get_messages({"color": None, "@layer a, b": ""})
+
+
+@pytest.mark.parametrize("classes", ["card", "card wide", ["card", "wide"]])
+def test_declarations_without_the_class_of_the_component(classes: Any) -> None:
+    card = create_card({"color": "red"})
+    card.classes = classes
+    (item,) = get_warnings(lambda: from_components(card))
+    assert str(item.message) == (
+        "Card.styles: 'color' has no selector, so it has no effect. "
+        "Write {'.card': {'color': 'red'}}."
+    )
+
+
+@pytest.mark.parametrize("key", [":hover", "&:hover", "@media print", "p"])
+def test_rules_in_an_attribute(key: str) -> None:
+    assert get_attribute_messages({"color": "red", key: {"color": "blue"}}) == [
+        f"style: {key!r} got a dictionary, but an attribute cannot have rules. "
+        "Write them in the styles of a component or in a style element."
+    ]
+
+
+def test_two_dictionaries() -> None:
+    wrong: Any = {"b": {"top": 0}}
+    (item,) = get_warnings(lambda: style({"a": {"color": "red"}}, wrong))
+    assert str(item.message) == (
+        "style got two dictionaries and uses only the first. Join them."
+    )
+
+
 @pytest.mark.parametrize(
     ("key", "value", "message"),
     [
@@ -113,7 +163,7 @@ def test_values_without_effect(key: str, value: Any, message: str) -> None:
 def test_values_that_only_styles_leave_out() -> None:
     assert get_messages({"a": {"opacity": Decimal("0.5"), "color": object}}) == [
         "opacity=Decimal('0.5') is left out. Write it as a number.",
-        "color=<class 'object'> is left out. Write it as a text.",
+        "color=<class 'object'> is left out. Write it as text.",
     ]
     assert not get_attribute_messages({"opacity": Decimal("0.5"), "color": object})
 
