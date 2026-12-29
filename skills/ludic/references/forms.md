@@ -10,9 +10,9 @@ from enum import StrEnum
 from typing import Annotated, Any
 
 from ludic.attrs import Attrs
-from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import FieldMeta, Form, create_fields
+from ludic.catalog.forms import FieldMeta, create_fields
 from ludic.catalog.messages import MessageSuccess
+from ludic.html import button, form
 from ludic.web import LudicApp, Request
 from ludic.web.parsers import Parser, ValidationError
 from starlette.testclient import TestClient
@@ -51,23 +51,23 @@ ORDERS = {1: Order("ann@example.com", Size.SMALL)}
 
 def order_form(
     request: Request, id: int, data: Any, errors: Mapping[str, str] | None = None
-) -> Form:
-    return Form(
+) -> form:
+    return form(
         *create_fields(data, spec=OrderForm, errors=errors, all_fields=True),
-        ButtonPrimary("Save"),
+        button("Save"),
         hx_post=request.url_path_for(save_order, id=id),
     )
 
 
 @app.get("/orders/{id:int}")
-def edit_order(request: Request, id: int) -> Form:
+def edit_order(request: Request, id: int) -> form:
     return order_form(request, id, ORDERS[id])
 
 
 @app.post("/orders/{id:int}")
 def save_order(
     request: Request, id: int, data: Parser[OrderForm]
-) -> Form | MessageSuccess:
+) -> form | MessageSuccess:
     try:
         values = data.validate()
         if values["gift"] and not values["until"]:
@@ -80,13 +80,13 @@ def save_order(
 
 def test_errors() -> None:
     client = TestClient(app)
-    form = {"email": "bob@example.com", "size": "x", "until": "soon"}
-    text = client.post("/orders/1", data=form).text
+    sent = {"email": "bob@example.com", "size": "x", "until": "soon"}
+    text = client.post("/orders/1", data=sent).text
     assert "Choose one of the options." in text and "Enter a date." in text
     assert 'value="bob@example.com"' in text
-    form = {"email": "bob@example.com", "size": "l", "until": "", "gift": "on"}
-    assert "A gift needs a date." in client.post("/orders/1", data=form).text
-    client.post("/orders/1", data=form | {"until": "2027-01-31"})
+    sent = {"email": "bob@example.com", "size": "l", "until": "", "gift": "on"}
+    assert "A gift needs a date." in client.post("/orders/1", data=sent).text
+    client.post("/orders/1", data=sent | {"until": "2027-01-31"})
     assert ORDERS[1].until == date(2027, 1, 31)
 ```
 
@@ -94,6 +94,35 @@ def test_errors() -> None:
 - **`errors`** has a message for each wrong field by its name. A message with another key, such as `errors={"form": "Wrong password."}`, is above the first field.
 - Passwords and files are always empty in the form that is shown again.
 - If nobody catches the `ValidationError`, the response is a plain text with the status 400.
+
+## Fields written by hand
+
+Plain elements give you all of the `id`, `label` and `aria-*`, and look the same in an `HtmlPage`. The `Parser` reads them too:
+
+```python
+from collections.abc import Mapping
+
+from ludic.html import button, form, input, label, p
+
+
+def email_form(value: str = "", errors: Mapping[str, str] | None = None) -> form:
+    error = errors.get("email") if errors else None
+    return form(
+        label("E-mail", for_="email"),
+        input(
+            id="email",
+            name="email",
+            value=value,
+            aria_invalid="true" if error else None,
+            aria_describedby="email-error" if error else None,
+        ),
+        p(error, id="email-error") if error else None,
+        button("Save"),
+        method="post",
+    )
+```
+
+`label(input(type="checkbox", name="gift"), "It is a gift")` is a line with a checkbox. Put a group of choices into `fieldset(legend("Color"), ...)`.
 
 ## The types
 
@@ -150,7 +179,7 @@ def test_photo() -> None:
     assert response.text == "<p>2 tags, 3 bytes</p>"
 ```
 
-`Form` with a file input sends files by itself, a `form` from `ludic.html` needs `enctype="multipart/form-data"`. Check the size, the type and the name of a file yourself.
+A `form` with a file needs `enctype="multipart/form-data"`, `Form` of the catalog adds it by itself. Check the size, the type and the name of a file yourself.
 
 ## Without JavaScript
 

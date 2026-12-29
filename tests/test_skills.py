@@ -196,7 +196,8 @@ def test_skill_says_when_to_open_each_file() -> None:
     assert sorted(names) == [path.name for path in REFERENCES]
 
 
-def test_skill_names_the_whole_catalog() -> None:
+def test_skill_names_the_catalog() -> None:
+    """Modules that only repeat plain elements need no list of their components."""
     text = SKILL.read_text().split("## The catalog")[1].split("\n## ")[0]
     named = set()
     for line in text.splitlines():
@@ -210,7 +211,10 @@ def test_skill_names_the_whole_catalog() -> None:
                 if name not in ("TypedDict", "None", "True"):
                     assert hasattr(module, name), f"{name} is not in {module.__name__}"
     modules = {module.name for module in pkgutil.iter_modules(ludic.catalog.__path__)}
-    assert named == modules - {"utils"}
+    repeats = re.search(r"^(`tables`.*?) only write", text, re.MULTILINE)
+    assert repeats
+    named |= set(re.findall(r"`(\w+)`", repeats[1]))
+    assert named == modules - {"utils", "looks"}
 
 
 def test_skill_names_all_utility_classes() -> None:

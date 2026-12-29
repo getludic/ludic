@@ -12,10 +12,9 @@ from fastapi.responses import RedirectResponse
 from fastapi.testclient import TestClient
 
 from ludic.attrs import Attrs
-from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import FieldMeta, Form, create_fields
+from ludic.catalog.forms import FieldMeta, create_fields
 from ludic.contrib.fastapi import LudicRoute
-from ludic.html import p
+from ludic.html import button, form, p
 from ludic.web import Request
 from ludic.web.parsers import Parser, ValidationError
 
@@ -34,14 +33,14 @@ def show_book(id: int) -> p | tuple[p, int]:
 
 
 @app.post("/books")
-async def add_book(request: Request) -> Form | RedirectResponse:
+async def add_book(request: Request) -> form | RedirectResponse:
     data = Parser[Book](await request.form())
     try:
         data.validate()
     except ValidationError as error:
         fields = create_fields(data.form_data, spec=Book, errors=error.errors)
         url = request.url_path_for(add_book)
-        return Form(*fields, ButtonPrimary("Add"), hx_post=url)
+        return form(*fields, button("Add"), hx_post=url)
     return RedirectResponse(request.url_path_for(show_book, id=1), 303)
 
 

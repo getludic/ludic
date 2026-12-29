@@ -1,13 +1,13 @@
 # Classes for spacing, alignment and variants
 
-Pass them in `classes=[...]` to a component of `ludic.catalog` or to an element. They need the styles of `HtmlPage` and `Head`, so they do nothing with `Head(load_styles=False)`.
+Plain elements have a space between them without any class. These classes are for the layouts of the catalog and for exceptions. Pass them in `classes=[...]` to a component of `ludic.catalog` or to an element. They need the styles of `HtmlPage` and `Head`, so they do nothing with `Head(load_styles=False)`.
 
 ```python
 from ludic.catalog.layouts import Box, Cluster, Stack
-from ludic.catalog.typography import Paragraph
+from ludic.html import p
 
 Box(
-    Stack(Paragraph("One"), Paragraph("Two"), classes=["small"]),
+    Stack(p("One"), p("Two"), classes=["small"]),
     Cluster("Left", "Right", classes=["justify-space-between"]),
     classes=["invert", "no-border"],
 )
@@ -35,6 +35,9 @@ They have `!important`, so they win over the styles of the component. These are 
 | `no-margin`, `no-inline-margin`, `no-block-margin` | no `margin`, in the same way |
 | `no-border` | no `border` and no rounded corners |
 | `no-border-radius` | no rounded corners |
+
+- An element with a class of your own has no space between its children, except for paragraphs, and a plain `form` in it has none either. Put the children into `Stack`, and fields into `Form` with `InputField`.
+- `main` with only plain elements has the space around the page. Do not add `padding` to `body`.
 
 For anything else, write a component with its own `classes` and `styles`:
 

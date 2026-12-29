@@ -8,8 +8,8 @@ from typing import NotRequired, Self, override
 from starlette.testclient import TestClient
 
 from ludic.attrs import Attrs
-from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import Form, InputField
+from ludic.catalog.forms import InputField
+from ludic.html import button, form
 from ludic.web import Endpoint, LudicApp
 from ludic.web.datastructures import FormData
 from ludic.web.exceptions import NotFoundError
@@ -35,19 +35,19 @@ class Room(Endpoint[RoomAttrs]):
         return cls(**ROOMS[id])
 
     @classmethod
-    async def put(cls, id: str, form: FormData) -> Self:
-        name = str(form.get("name", "")).strip()
+    async def put(cls, id: str, data: FormData) -> Self:
+        name = str(data.get("name", "")).strip()
         if not name:
             return cls(id=id, name=name, error="Enter a name.")
         ROOMS[id] = {"id": id, "name": name}
         return cls(**ROOMS[id])
 
     @override
-    def render(self) -> Form:
+    def render(self) -> form:
         name, error = self.attrs["name"], self.attrs.get("error")
-        return Form(
+        return form(
             InputField(label="Name", name="name", value=name, error=error),
-            ButtonPrimary("Save"),
+            button("Save"),
             hx_put=self.url_for(Room).path,
         )
 

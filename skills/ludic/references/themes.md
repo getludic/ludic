@@ -1,6 +1,6 @@
 # Themes: colors, fonts, sizes and dark mode
 
-The components of `ludic.catalog` take their look from a theme. Change the theme instead of writing CSS for them.
+Plain elements in an `HtmlPage` and the components of `ludic.catalog` take their look from a theme. Change the theme instead of writing CSS for them.
 
 ## Your own theme
 
@@ -40,7 +40,8 @@ class BrandTheme(themes.LightTheme):
 themes.set_default_theme(BrandTheme())
 ```
 
-- Call `set_default_theme` when the module of the application is imported. `Head(theme=...)` alone changes only the collected CSS. What a component computes in `render()`, such as the highlighting of `CodeBlock`, comes from the default theme.
+- Call `set_default_theme` when the module of the application is imported. For one page, use `Head(theme=...)` or `theme.use(page)`, and for a part of it `theme.use(part)`, which changes only what components read from `self.theme`.
+- `style_plain_elements=False` in a theme or in `Head` turns the look of plain elements off, for a project with its own CSS for them.
 - Give every theme its own `name`.
 - Write `themes.CodeBlock`, `themes.Sidebar` and so on, because the catalog has components with the same names.
 - Create a theme once and not in every request, which is slower.
@@ -49,15 +50,15 @@ themes.set_default_theme(BrandTheme())
 
 | Field | Changes |
 |---|---|
-| `colors.primary` | links and `ButtonPrimary` |
+| `colors.primary` | links, `code` and `ButtonPrimary` |
 | `colors.secondary`, `success`, `info`, `warning`, `danger` | the buttons and messages with these names |
 | `colors.white`, `colors.dark` | the background of the page and the text, in a dark theme too |
-| `colors.light` | the background of boxes, default buttons, table headers and inline code |
+| `colors.light` | the background of boxes, buttons, `thead`, `blockquote` and `code`, and the borders |
 | `fonts` | `primary` for text, `secondary` for headings, `monospace` for code, `size` |
 | `headers` | `h1` to `h6`, each `Header(size=..., anchor=...)`. `anchor=True` adds links to the headings `H1` to `H4` |
 | `layouts` | `sidebar.side_width`, `switcher.threshold`, `grid.cell_size`, `cover.min_height`, `frame.numerator` and others |
-| `code` | colors, line numbers and the Pygments `style` of `CodeBlock` |
-| `buttons` | `color` and `background_color` of `Button` and `ButtonLink` |
+| `code` | colors, line numbers and the Pygments `style` of `CodeBlock`, the colors also of `pre` |
+| `buttons` | `color` and `background_color` of `button`, `Button` and `ButtonLink` |
 | `measure` | the widest a text gets, 70 characters by default |
 | `line_height`, `sizes`, `borders`, `rounding` | spacing, borders and corners everywhere |
 
@@ -69,14 +70,14 @@ Give `Head` a second theme. The page follows the setting of the system, and `Col
 
 ```python
 from ludic.catalog.pages import Body, ColorSchemeToggle, Head, HtmlPage
-from ludic.catalog.typography import Paragraph
+from ludic.html import p
 from ludic.styles.themes import DarkTheme, LightTheme
 
 LIGHT, DARK = LightTheme(), DarkTheme()
 
 HtmlPage(
     Head(title="My App", theme=LIGHT, dark_theme=DARK),
-    Body(ColorSchemeToggle(), Paragraph("Hello!")),
+    Body(ColorSchemeToggle(), p("Hello!")),
     lang="en",
 )
 ```

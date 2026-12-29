@@ -42,6 +42,10 @@ Blank(*(li(name) for name in names))
 # → <li>Ann</li><li>Bob</li>
 ```
 
+- **Plain elements** have hardly any look and no space between them. Use the components of `ludic.catalog` instead: `H1`, `Paragraph`, `Link`, `List`, `Table`, `Form` with `InputField`, `ButtonPrimary`, all in `Center(Stack(...))`.
+- **`data_id=1`** is lost in many components of the catalog, and mypy reports it. Write `dataset={"id": 1}`.
+- **Themes:** `theme.use(HtmlPage(...))` does not change the styles of the page, and `Head(theme=...)` does not change `self.theme` of components, so also call `set_default_theme`. `style(lambda theme: ...)` in a page fails with `KeyError: 'theme'`, it works only in `styles`.
+- **Nested styles** know no `&` and no list with commas. Write whole selectors: `".note:hover": {...}`.
 - **`None`** for an attribute is left out, but mypy and ty report it. In `TableRow`, it shows the word `None`.
 - **Handlers:** for `None`, also from `DELETE`, htmx changes nothing. To remove the target, return `Blank()`. Handlers of exceptions cannot return a status. A handler has to take all parameters of the path, otherwise it gets none of them.
 - **Addresses** are found by the name of the handler, so two handlers with the same name get the same one. The parameters are not quoted, so use `urllib.parse.quote(value, safe="")` for texts from users.
@@ -59,7 +63,7 @@ Blank(*(li(name) for name in names))
 - **Django:** in 1.5.0 and older, a template needs `{{ element|safe }}`.
 - **Lists of classes:** in 1.5.0 and older, rendering adds classes to the list in `classes=SMALL`. Pass a copy, `classes=[*SMALL]`.
 - **Colors:** `ColorRange` has no `text=`, and the links of `LightTheme` are hard to read, so set a darker `primary`.
-- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings, fields without a label, a text in `id: int`, or a value that browsers do not accept.
+- **Warnings during development** report only unknown attributes, and only with `LudicApp(debug=True)` or `python -X dev`, not in pytest. Nothing reports the word `None`, elements in f-strings, fields without a label, a text in `id: int`, or a value that browsers do not accept, also in styles.
 
 ## 1.4
 

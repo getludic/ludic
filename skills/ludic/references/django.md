@@ -6,20 +6,19 @@
 from django.http import HttpRequest
 from django.middleware.csrf import get_token
 
-from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import Form, InputField
+from ludic.catalog.forms import InputField
 from ludic.contrib.django import LudicResponse
-from ludic.html import input
+from ludic.html import button, form, input
 
 
 def index(request: HttpRequest) -> LudicResponse:
-    form = Form(
+    content = form(
         input(type="hidden", name="csrfmiddlewaretoken", value=get_token(request)),
         InputField(label="Name", name="name"),
-        ButtonPrimary("Save"),
+        button("Save"),
         method="post",
     )
-    return LudicResponse(form, status=200)
+    return LudicResponse(content, status=200)
 ```
 
 - `LudicResponse` takes the same arguments as `HttpResponse`. Always use it for elements.
