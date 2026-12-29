@@ -1,5 +1,5 @@
 <p align="center">
-    <img width="600px" src="https://raw.githubusercontent.com/getludic/ludic/main/docs/assets/ludic.png" alt="Ludic Logo">
+    <img width="300" src="https://raw.githubusercontent.com/getludic/ludic/main/docs/assets/ludic.png" alt="Ludic Logo">
 </p>
 
 [![PyPI](https://img.shields.io/pypi/v/ludic)](https://pypi.org/project/ludic/) [![Python 3.14+](https://img.shields.io/badge/Python-3.14+-blue)](https://www.python.org/downloads/) [![test](https://github.com/getludic/ludic/actions/workflows/test.yaml/badge.svg)](https://github.com/getludic/ludic/actions) [![codecov](https://codecov.io/gh/getludic/ludic/graph/badge.svg?token=BBDNJWHMGX)](https://codecov.io/gh/getludic/ludic) [![Discord Server](https://img.shields.io/badge/discord-ludic-black)](https://discord.gg/7nK4zAXAYC)
@@ -228,7 +228,7 @@ Some mistakes are not type errors, but the page is wrong. During development, Lu
 app.py:12: UnknownAttributeWarning: button got an unknown attribute 'hx_pst'. Did you mean 'hx_post'?
 ```
 
-`LudicApp(debug=True)` turns the checks on, and in pytest they are always on. In FastAPI, Django and other apps, start Python with `python -X dev`. In production they are off and take no time. See [all the warnings](https://getludic.dev/docs/checks).
+`LudicApp(debug=True)` turns the checks on, and in pytest they are on by default. In FastAPI, Django and other apps, start Python with `python -X dev`. In production they are off and take no time. See [all the warnings](https://getludic.dev/docs/checks).
 
 ## Use It With Your Framework
 
