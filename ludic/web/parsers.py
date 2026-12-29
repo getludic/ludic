@@ -2,9 +2,10 @@ import warnings
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable, Mapping
 from functools import partial
-from typing import Any, Generic, get_args, override
+from types import get_original_bases
+from typing import Any, Generic, TypeVar, cast, get_args, get_origin, override
 
-from starlette.datastructures import FormData, UploadFile
+from starlette.datastructures import FormData
 
 from ludic.annotations import Field, get_fields, is_plain
 from ludic.checks import FormEncodingWarning, warn_caller
@@ -13,10 +14,12 @@ from ludic.types import TAttrs
 from .conversions import (
     can_convert,
     convert,
+    get_checked,
     get_item,
     get_message,
     has_more_than_text,
     is_empty,
+    is_file,
     is_not_chosen,
     read_values,
 )
@@ -110,7 +113,7 @@ def _has_right_type(attrs: Mapping[str, Any], name: str, field: Field) -> bool:
     if attrs[name] is None and field.is_optional:
         return True
     try:
-        check_type(attrs[name], field.type)
+        check_type(get_checked(field, attrs[name]), field.type)
     except _get_type_check_error():
         return False
     return True
@@ -143,19 +146,25 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
         if spec is not None:
             self._spec = spec
 
+    def _find_spec(self) -> type[TAttrs]:
+        """Get ``Book`` from ``Parser[Book]``, also if it is the parent of the class."""
+        classes = [
+            base for cls in type(self).__mro__ for base in get_original_bases(cls)
+        ]
+        for item in (getattr(self, "__orig_class__", None), *classes):
+            origin, args = get_origin(item), get_args(item)
+            if not (isinstance(origin, type) and issubclass(origin, BaseParser)):
+                continue
+            if args and not isinstance(args[0], TypeVar):
+                spec: type[TAttrs] = args[0]
+                return spec
+        raise TypeError(f"Could not collect type information from {self.__class__!r}")
+
     def _load_meta(self) -> None:
         # This method cannot be part of __init__ as the __orig_class__
         # is not present at that time.
-        if (
-            not hasattr(self, "_spec")
-            and (orig_class := getattr(self, "__orig_class__", None))
-            and (bases := get_args(orig_class))
-        ):
-            self._spec = bases[0]
-        else:
-            raise TypeError(
-                f"Could not collect type information from {self.__class__!r}"
-            )
+        if not hasattr(self, "_spec"):
+            self._spec = self._find_spec()
 
         spec: Any = self._spec  # Type checkers do not know that it is hashable
         self._fields = get_fields(spec)
@@ -259,10 +268,17 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
 
     def _check(self, attrs: dict[str, Any]) -> TAttrs:
         """Check that all keys are there and that the values have the right types."""
+        checked = {
+            name: get_checked(self._fields[name], value)
+            if name in self._fields
+            else value
+            for name, value in attrs.items()
+        }
         try:
-            return check_type(attrs, self.spec)
+            check_type(checked, self.spec)
         except _get_type_check_error() as err:
             raise ValidationError(f"Invalid attributes for {self.spec!r}: {err}.")
+        return cast(TAttrs, attrs)
 
     @abstractmethod
     def parse(self) -> Any:
@@ -319,8 +335,8 @@ class Parser(BaseParser[TAttrs]):
     case, everything else is ``True``.
 
     ``list[str]`` has all values with the same name, and ``UploadFile`` from
-    ``starlette.datastructures`` is a file. Browsers send nothing for a list where
-    nothing is chosen, so it is ``[]`` when it is missing.
+    ``starlette.datastructures`` or ``fastapi`` is a file. Browsers send nothing for a
+    list where nothing is chosen, so it is ``[]`` when it is missing.
 
     An empty text from a select with ``FieldMeta(kind="select")`` means that nothing is
     chosen, unless one of the options is empty. It is ``None``, left out or an error.
@@ -430,9 +446,9 @@ class Parser(BaseParser[TAttrs]):
 
     def _read_values(self, attrs: dict[str, Any], name: str, field: Field) -> None:
         values = self.form_data.getlist(name)
-        if not values and field.type is UploadFile:
+        if not values and is_file(field.type):
             return
-        if get_item(field).type is UploadFile and any(
+        if is_file(get_item(field).type) and any(
             isinstance(value, str) for value in values
         ):
             detail = (

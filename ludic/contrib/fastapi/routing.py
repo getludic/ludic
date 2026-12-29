@@ -1,6 +1,13 @@
 import functools
 import inspect
-from collections.abc import Callable, Coroutine, Iterable, Iterator, Mapping
+from collections.abc import (
+    AsyncIterator,
+    Callable,
+    Coroutine,
+    Iterable,
+    Iterator,
+    Mapping,
+)
 from contextlib import suppress
 from contextvars import ContextVar
 from string.templatelib import Template
@@ -10,7 +17,10 @@ from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 from fastapi import Depends, Request
 from fastapi._compat import lenient_issubclass
 from fastapi.datastructures import Default, DefaultPlaceholder
-from fastapi.dependencies.utils import get_typed_return_annotation
+from fastapi.dependencies.utils import (
+    get_typed_return_annotation,
+    get_typed_signature,
+)
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
 from starlette.datastructures import Headers
@@ -19,6 +29,7 @@ from starlette.routing import get_name
 
 from ludic.base import BaseElement
 from ludic.types import Safe
+from ludic.web.parsers import BaseParser
 from ludic.web.requests import Request as LudicRequest
 from ludic.web.responses import (
     LudicResponse,
@@ -138,6 +149,38 @@ def is_base_element(type_: Any) -> bool:
     )
 
 
+def _read_form(parser: Any) -> Any:
+    """Create a dependency that makes the parser from the form of the request."""
+
+    async def read(request: Request) -> AsyncIterator[Any]:
+        async with request.form() as form:  # Closes the files after the response
+            yield parser(form)
+
+    return Depends(read)
+
+
+def _fill_parsers(handler: Callable[..., Any]) -> inspect.Signature | None:
+    """Get the signature in which FastAPI fills parsers from the form.
+
+    It is None if there is nothing to fill. A parser with a dependency of the user, in
+    ``Annotated`` or as the default, stays as it is.
+    """
+    signature = get_typed_signature(handler)
+    parameters = [
+        parameter.replace(annotation=Annotated[Any, _read_form(annotation)])
+        if parameter.default is parameter.empty
+        and lenient_issubclass(get_origin(annotation) or annotation, BaseParser)
+        else parameter
+        for parameter in signature.parameters.values()
+        for annotation in [parameter.annotation]
+    ]
+    if parameters == [*signature.parameters.values()]:
+        return None
+    return signature.replace(
+        parameters=parameters, return_annotation=get_typed_return_annotation(handler)
+    )
+
+
 def function_wrapper[**P](
     handler: Callable[..., Any], status_code: int | None = None
 ) -> Callable[P, Any]:
@@ -201,6 +244,8 @@ def function_wrapper[**P](
 
     # ``__wrapped__`` can also come from a decorator of the user.
     wrapped_endpoint.__dict__["ludic_handler"] = handler
+    if signature := _fill_parsers(handler):
+        wrapped_endpoint.__dict__["__signature__"] = signature
     return wrapped_endpoint
 
 
@@ -229,6 +274,9 @@ class LudicRoute(APIRoute):
     what was deleted, and 204 otherwise, unless the route has its own status. The same
     goes for ``None`` in a tuple with a status or headers. With a return type such as
     ``tuple[None, int]``, it is an empty response for all requests.
+
+    A parameter such as ``data: Parser[OrderAttrs]`` or ``data: ListParser[OrderAttrs]``
+    gets the form of the request, like in a ``LudicApp``.
 
     Headers, cookies and a status that the handler or a dependency sets in a parameter
     ``response: Response`` are in the response, as for data. What the handler returns in
