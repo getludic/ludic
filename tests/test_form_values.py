@@ -77,6 +77,27 @@ def test_keys_do_not_clash_with_attributes_of_dict() -> None:
     assert submitted_data(field.to_html()) == {"items": ""}
 
 
+def test_password_from_a_form_is_not_written_back() -> None:
+    class Login(Attrs):
+        name: Annotated[str, FieldMeta()]
+        password: Annotated[str, FieldMeta(type="password")]
+
+    @dataclass
+    class User:
+        name: str = "Joe"
+        password: str = "hunter2"  # noqa: S105
+
+    data = {"name": "Joe", "password": "hunter2"}
+    name, password = create_fields(FormData(data), spec=Login)
+    assert 'value="Joe"' in name.to_html()
+    assert 'type="password"' in password.to_html()
+    assert "hunter2" not in password.to_html()
+    assert "None" not in password.to_html()
+    for attrs in (data, User()):
+        _, password = create_fields(attrs, spec=Login)
+        assert 'value="hunter2"' in password.to_html()
+
+
 def test_object_with_only_get() -> None:
     class Store:
         def get(self, name: str) -> str | None:

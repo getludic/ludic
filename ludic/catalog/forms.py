@@ -380,7 +380,8 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
 
     Args:
         attrs (Any): The mapping or object to create form fields from. Values which
-            are missing or None have no field, all others do, even when empty.
+            are missing or None have no field, all others do, even when empty. The
+            field for a password is empty if they are the data of a form.
         spec (type[TAttrs]): The specification of the attributes.
 
     Returns:
@@ -389,10 +390,13 @@ def create_fields(attrs: Any, spec: type[TAttrs]) -> tuple[ComplexChildren, ...]
     annotations = get_type_hints(spec, include_extras=True)
     metadata_list = get_annotations_metadata_of_type(annotations, FieldMeta)
     fields: list[ComplexChildren] = []
+    is_form = hasattr(attrs, "getlist")
 
     for name, metadata in metadata_list.items():
         value = _get_value(attrs, name)
         if value is not None:
+            if is_form and (metadata.kind, metadata.type) == ("input", "password"):
+                value = ""  # The person writes it again
             fields.append(metadata.format(name, value))
 
     return tuple(fields)
