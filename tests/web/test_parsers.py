@@ -1,6 +1,15 @@
 import builtins
 import sys
-from typing import Annotated, Any, Literal, TypedDict, override
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    NotRequired,
+    Optional,
+    Required,
+    TypedDict,
+    override,
+)
 
 import pytest
 from starlette.datastructures import FormData
@@ -206,6 +215,92 @@ def test_only_the_first_function_runs(is_list: bool) -> None:
     for meta in (ShortMeta(), ColumnMeta(kind=ShortMeta())):
         with pytest.raises(ValidationError):
             validate(Annotated[str, meta, str.upper], "abcd", is_list)
+
+
+SHORT = Annotated[str, short]
+AMOUNT = Annotated[int, at_most_100]
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        NotRequired[SHORT],
+        SHORT | None,
+        None | SHORT,
+        Optional[SHORT],  # noqa: UP007
+        NotRequired[SHORT | None],
+        Required[SHORT | None],
+        NotRequired[Annotated[str | None, short]],
+        Annotated[NotRequired[SHORT], FieldMeta()],
+        Annotated[SHORT | None, FieldMeta()],
+        NotRequired[Annotated[str, FieldMeta(), short]],
+        NotRequired[Annotated[str, FieldMeta(parser=short)]],
+    ],
+)
+def test_function_in_an_optional_key(annotation: Any, is_list: bool) -> None:
+    assert validate(annotation, "abc", is_list) == "abc"
+    assert validate(annotation, "", is_list) == ""
+    with pytest.raises(ValidationError):
+        validate(annotation, "abcd", is_list)
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_number_in_an_optional_key(is_list: bool) -> None:
+    for annotation in (NotRequired[AMOUNT], AMOUNT | None, Required[AMOUNT]):
+        assert validate(annotation, "5", is_list) == 5
+        for text in ("5000", "x", ""):  # An empty text is not a number
+            with pytest.raises(ValidationError):
+                validate(annotation, text, is_list)
+
+
+def not_empty(text: str) -> str:
+    if not text:
+        raise ValidationError("Fill it in")
+    return text
+
+
+def int_or_none(text: str) -> int | None:
+    return int(text) if text else None
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_function_and_an_empty_text(is_list: bool) -> None:
+    annotation: Any
+    required = Annotated[str, not_empty]
+    for annotation in (NotRequired[required], required | None):
+        assert validate(annotation, "", is_list) == ""
+        assert validate(annotation, "a", is_list) == "a"
+    # These keys cannot be left out, or the function is for the whole type
+    for annotation in (required, Required[required], Annotated[str | None, not_empty]):
+        with pytest.raises(ValidationError):
+            validate(annotation, "", is_list)
+    assert validate(Annotated[int | None, int_or_none], "", is_list) is None
+    assert validate(Annotated[int | None, int_or_none], "5", is_list) == 5
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_annotations_without_one_function(is_list: bool) -> None:
+    several = Annotated[int, int] | Annotated[str, short]
+    for annotation in (
+        *(several, several | None, NotRequired[several]),
+        *(str | None, NotRequired[str], NotRequired[Annotated[str, FieldMeta()]]),
+    ):
+        for text in ("5", "abcd", ""):
+            assert validate(annotation, text, is_list) == text
+
+
+def test_optional_identifier_in_a_list() -> None:
+    class Row(TypedDict):
+        id: NotRequired[AMOUNT]
+        name: SHORT | None
+
+    assert ListParser[Row](FormData({"name:id:7": "a"})).validate() == [
+        {"id": 7, "name": "a"}
+    ]
+    for key in ("name:id:x", "name:id:5000", "name:id:"):
+        with pytest.raises(ValidationError):
+            ListParser[Row](FormData({key: "a"})).validate()
 
 
 def test_module_can_be_imported_without_typeguard(

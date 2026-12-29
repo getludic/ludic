@@ -1,7 +1,22 @@
 import warnings
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
-from typing import Any, Generic, Protocol, TypeVar, get_args, get_type_hints, override
+from functools import partial
+from types import NoneType, UnionType
+from typing import (
+    Annotated,
+    Any,
+    Generic,
+    NotRequired,
+    Protocol,
+    Required,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+    override,
+)
 
 from starlette.datastructures import FormData
 
@@ -61,6 +76,47 @@ def _only_describes(function: Any) -> bool:
     )
 
 
+def _parse_unless_empty(function: Callable[[Any], Any], value: Any) -> Any:
+    """Run the function of an optional field, for which browsers send an empty text."""
+    if value == "":
+        return value
+    try:
+        return function(value)
+    except ValidationError:
+        raise
+    except Exception as e:
+        raise ValidationError(
+            f"Could not parse value {value!r} with parser {function!r}."
+        ) from e
+
+
+def _get_parser(hint: Any) -> Callable[[Any], Any]:
+    """Get the function of a field, also from inside of ``NotRequired`` and ``| None``.
+
+    A function around them, as in ``Annotated[str | None, function]``, gets every text.
+    """
+    annotation, is_optional = hint, False
+    while True:
+        origin, args = get_origin(annotation), get_args(annotation)
+        if origin is Annotated:
+            annotation, *metadata = args
+            for function in filter(callable, metadata):
+                if not _only_describes(function):
+                    if is_optional:
+                        return partial(_parse_unless_empty, function)
+                    return function
+        elif origin in (NotRequired, Required):
+            is_optional |= origin is NotRequired
+            (annotation,) = args
+        elif origin in (Union, UnionType) and len(args) == 2 and NoneType in args:
+            is_optional = True
+            annotation = args[0] if args[1] is NoneType else args[1]
+        else:
+            break
+    # A key without a parser in its Annotated metadata is read as a string.
+    return next(filter(callable, getattr(hint, "__metadata__", ())), str)
+
+
 class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
     _form_data: FormData
     _parsers: Parsers
@@ -102,13 +158,7 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
             )
 
         hints = get_type_hints(self._spec, include_extras=True)
-        # A key without a parser in its Annotated metadata is read as a string.
-        self._parsers = {}
-        for name, hint in hints.items():
-            functions = [f for f in getattr(hint, "__metadata__", ()) if callable(f)]
-            self._parsers[name] = next(
-                (f for f in functions if not _only_describes(f)), [*functions, str][0]
-            )
+        self._parsers = {name: _get_parser(hint) for name, hint in hints.items()}
 
     def _validate(self, attrs: dict[str, Any]) -> TAttrs:
         try:
