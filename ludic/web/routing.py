@@ -63,7 +63,7 @@ class _EndpointHandler:
         request = Request(scope, receive)
         handler_name = (
             "get"
-            if request.method == "HEAD" and not hasattr(self, "head")
+            if request.method == "HEAD" and not hasattr(self.ludic_handler, "head")
             else request.method.lower()
         )
         handler: Callable[..., Any] = getattr(
