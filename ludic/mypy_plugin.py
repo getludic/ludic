@@ -163,6 +163,30 @@ def _without_none(signature: CallableType, call: CallExpr) -> CallableType:
     return signature.copy_modified(arg_types=arg_types)
 
 
+def _with_data_attributes(signature: CallableType, call: CallExpr) -> CallableType:
+    """Accept ``data_id=1`` wherever ``dataset={"id": 1}`` is accepted.
+
+    A TypedDict cannot say that all names with a prefix are allowed, so the names used
+    in the call are added to it.
+    """
+    attrs = get_proper_type(signature.arg_types[-1])
+    assert isinstance(attrs, TypedDictType)
+    names = [name for name in call.arg_names if name and name.startswith("data_")]
+    if not names or "classes" not in attrs.items or "dataset" not in attrs.items:
+        return signature
+    value_type = _get_mapping_value_type(remove_optional(attrs.items["dataset"]))
+    if value_type is None:
+        return signature
+    expected = UnionType.make_union([value_type, NoneTyp()])
+    items: dict[str, Type] = {**attrs.items}
+    for name in names:
+        items.setdefault(name, expected)
+    changed = TypedDictType(
+        items, attrs.required_keys, attrs.readonly_keys, attrs.fallback
+    )
+    return signature.copy_modified(arg_types=[*signature.arg_types[:-1], changed])
+
+
 class LudicPlugin(Plugin):
     def get_base_class_hook(self, fullname: str) -> CB[ClassDefContext]:
         sym = self.lookup_fully_qualified(fullname)
@@ -189,7 +213,7 @@ class LudicPlugin(Plugin):
         return None
 
     def check_dicts(self, ctx: FunctionSigContext) -> FunctionLike:
-        """Improve the messages about dictionaries in a call of an element."""
+        """Accept ``data_*`` and improve the messages about dictionaries in a call."""
         signature, call = ctx.default_signature, ctx.context
         if (
             not signature.unpack_kwargs
@@ -198,7 +222,7 @@ class LudicPlugin(Plugin):
             or not signature.type_object().has_base(BASE_ELEMENT)
         ):
             return signature
-        signature = _without_none(signature, call)
+        signature = _with_data_attributes(_without_none(signature, call), call)
         if ARG_STAR2 in call.arg_kinds:
             return self._check_unpacked_mappings(ctx, signature, call)
         return signature

@@ -226,6 +226,15 @@ def heading_level(card: Card) -> str:
     return card.attrs["level"]  # type: ignore[return-value]  # ty: ignore[invalid-explicit-return]
 
 
+# Names with data_ have the values of dataset and the other names are still checked
+div(data_id=[1])  # type: ignore[arg-type]
+div(data_id=1, clas="x")  # type: ignore[call-arg]
+div(data_id=1, hx_gett="/")  # type: ignore[call-arg]
+div(data_id=1, id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div(datas_id=1)  # type: ignore[call-arg]
+Link("x", to="/", data_id=1)  # type: ignore[call-arg]
+
+
 # Fields without a value
 ChoiceField(choices=[("r", "Red")], value="r")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 SelectField(name="color", value="r")  # type: ignore[call-arg]
