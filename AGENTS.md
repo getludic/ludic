@@ -17,22 +17,20 @@ The project maintains two parallel streams on GitHub:
 - **1.x** — Python 3.14+, uses t-strings. Lives on the `main` branch.
 - **0.5.x** — Python 3.12+ (3.12/3.13), uses f-strings + `FormatContext`. Lives on the `v0.5` branch.
 
-When opening a PR against `main`, you usually also need to **backport the change to the `v0.5` branch**. The backport must translate any `t"..."` templates back to the f-string style used in 0.5.x. Bug fixes and non–t-string-specific features should land in both streams; features that depend on Python 3.14 (t-strings, newer typing) are 1.x-only.
+Contributors send changes only to `main` (see `CONTRIBUTING.md`), and the maintainers **backport them to the `v0.5` branch**. The backport must translate any `t"..."` templates back to the f-string style used in 0.5.x. Bug fixes and non–t-string-specific features should land in both streams; features that depend on Python 3.14 (t-strings, newer typing) are 1.x-only.
 
 ## Common commands
 
-Prefer `uv` for running commands in this repo. It pins Python 3.14 and resolves the optional extras without needing a hand-managed venv:
+Prefer `uv` for running commands in this repo. Set the environment up once, with Python 3.14 and all extras. The project is editable in it:
 
 ```bash
-uv run --python 3.14 --with ".[full,test]" pytest
-uv run --python 3.14 --with ".[full,test]" pytest tests/test_components.py::test_name
-uv run --python 3.14 --with ".[full,test]" mypy ludic
+uv sync --python 3.14 --extra test
 ```
 
-Install for development (editable, with all extras):
+Then run the commands below with `uv run`, such as `uv run pytest`. Without `uv`, install it with Python 3.14:
 
 ```bash
-python -m pip install -e ".[full,test]"
+python -m pip install -e ".[test]"
 ```
 
 Or use the Hatch env (uses Python 3.14, installs `dev`, `full`, `django`, `test`):
@@ -58,17 +56,14 @@ mypy ludic   # uses the in-tree plugin at ludic/mypy_plugin.py
 ty check     # the whole project, configured in pyproject.toml
 ```
 
-Docs (MkDocs Material):
+Pre-commit hooks are expected before submitting. They also have `ruff`, which is not in the extras:
 
 ```bash
-mkdocs serve
+uv pip install pre-commit
+uv run pre-commit install
 ```
 
-Pre-commit hooks are expected before submitting:
-
-```bash
-pre-commit install --install-hooks
-```
+The documentation is in [getludic/web](https://github.com/getludic/web). `docs/`, `overrides/` and `mkdocs.yaml` only lead the old addresses there, so do not add pages to them.
 
 ## Architecture
 
