@@ -80,10 +80,10 @@ class FieldMeta:
                 FieldMeta(label="Email", parser=parse_email),
             ]
 
-    With ``label=None``, the field has no visible label, for example in a table. Screen
-    readers then get its name from ``aria_label``, which is made from the name of the
-    attribute. Set another one in ``attrs``, or hide a field that is only decorative
-    with ``attrs={"aria_hidden": "true"}``.
+    With ``label=None``, the field has no visible label, like the fields in the rows
+    of ``create_rows``. Screen readers then get its name from ``aria_label``, which is
+    made from the name of the attribute. Set another one in ``attrs``, or hide a field
+    that is only decorative with ``attrs={"aria_hidden": "true"}``.
 
     Browsers show an empty field for a value that does not fit to the ``type``, and
     saving the form then deletes the value:
@@ -442,6 +442,8 @@ class SelectField(FormField[Option, SelectFieldAttrs]):
     the ``name`` if you do not set another one.
     """
 
+    _field_name = "select"
+
     def __init__(
         self,
         *children: Nested[Option | None],
@@ -472,6 +474,9 @@ class _ChoiceFieldAttrs[T: AttrText, N: Literal[None]](
 
     choices: list[tuple[str, str]]
     selected: NotRequired[str | N]
+    # Each choice has its own. ``selected`` says which one is chosen.
+    value: NotRequired[Never | N]  # type: ignore[misc]  # ty: ignore[invalid-typed-dict-field]
+    checked: NotRequired[Never | N]  # type: ignore[misc]  # ty: ignore[invalid-typed-dict-field]
 
 
 class ChoiceFieldAttrsOf[T: AttrText](_ChoiceFieldAttrs[T, Never]):
@@ -584,8 +589,12 @@ class ChoiceField(FormField[NoChildren, ChoiceFieldAttrs]):
                 attrs["aria_invalid"] = group.pop("aria_invalid")
 
         for key in ("value", "checked"):  # Each choice has its own
-            if attrs.get(key, "") is None:
-                del attrs[key]
+            if (own := attrs.pop(key, None)) is not None:
+                choice = repr(own) if key == "value" else "'...'"
+                raise TypeError(
+                    f"{type(self).__name__} got {key}={own!r}, but each choice has its "
+                    f"own. Use selected={choice} for the one that is chosen."
+                )
         for value, text in self.attrs["choices"]:
             choice_id = (
                 f"{format_attr_value('id', field_id)}-{value}" if field_id else value
@@ -624,6 +633,8 @@ class TextAreaField(FormField[PrimitiveChildren, TextAreaFieldAttrs]):
     ``error`` go to the ``textarea``. The ``id`` is the ``name`` if you do not set
     another one.
     """
+
+    _field_name = "textarea"
 
     def __init__(
         self,

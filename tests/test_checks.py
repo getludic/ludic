@@ -16,6 +16,7 @@ import ludic.html as h
 from ludic import Attrs, Block, Component, ComponentStrict, GlobalAttrs, compiled
 from ludic.base import BaseElement
 from ludic.catalog.buttons import ButtonPrimary
+from ludic.catalog.forms import SelectField, TextAreaField
 from ludic.checks import (
     _ARIA_NAMES,
     AccessibilityWarning,
@@ -144,6 +145,8 @@ mistakes: Any = h  # Type checkers would report the mistakes
 this: Any = sys.modules[__name__]
 any_badge: Any = Badge
 any_card: Any = Card
+any_select_field: Any = SelectField
+any_text_area_field: Any = TextAreaField
 
 
 @pytest.mark.parametrize(
@@ -222,6 +225,16 @@ def test_mistakes(create: Callable[[], object], name: str, match: str | None) ->
         (
             lambda: mistakes.select(value="x"),
             "select got an unknown attribute 'value'. "
+            "Use selected=True on one of its options.",
+        ),
+        (
+            lambda: any_text_area_field(name="x", value="x"),
+            "TextAreaField got an unknown attribute 'value'. "
+            "Its text is a child: TextAreaField('text').",
+        ),
+        (
+            lambda: any_select_field(name="x", value="x"),
+            "SelectField got an unknown attribute 'value'. "
             "Use selected=True on one of its options.",
         ),
     ],

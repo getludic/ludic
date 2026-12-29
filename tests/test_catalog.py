@@ -334,6 +334,50 @@ def test_field_in_a_row_is_called_like_its_column() -> None:
     assert checkbox.attrs is None
 
 
+def test_label_of_a_field_in_a_row() -> None:
+    plain = FieldMeta()
+
+    class RowAttrs(Attrs):
+        id: Annotated[int, ColumnMeta(identifier=True)]
+        email: Annotated[str, ColumnMeta(kind=plain)]
+        phone: Annotated[str, ColumnMeta(kind=FieldMeta(), label="Mobile")]
+        note: Annotated[str, ColumnMeta(kind=FieldMeta(label="Own"))]
+
+    people = {"a": RowAttrs(id=1, email="x", phone="y", note="z")}
+    head, *rows = create_rows(people.values(), spec=RowAttrs)
+    assert head.children == ("Id", "Email", "Mobile", "Note")
+
+    (row,) = rows
+    html = row.to_html()
+    assert re.findall("<label.*?>(.*?)</label>", html) == ["Own"]
+    assert re.findall('aria-label="(.*?)"', html) == ["Email", "Mobile"]
+    assert plain == FieldMeta()
+
+    # A form has no headers, so there the label is visible.
+    assert ">Email</label>" in plain.format("email", "x").to_html()
+
+
+@pytest.mark.parametrize(
+    ("attrs", "message"),
+    [
+        (
+            {"value": "r"},
+            "ChoiceField got value='r', but each choice has its own. "
+            "Use selected='r' for the one that is chosen.",
+        ),
+        (
+            {"checked": True},
+            "ChoiceField got checked=True, but each choice has its own. "
+            "Use selected='...' for the one that is chosen.",
+        ),
+    ],
+)
+def test_choice_field_has_no_value(attrs: Any, message: str) -> None:
+    field = ChoiceField(name="color", choices=[("r", "Red")], **attrs)
+    with pytest.raises(TypeError, match=f"^{re.escape(message)}"):
+        field.to_html()
+
+
 def test_active_item_is_the_current_page() -> None:
     assert 'aria-current="page"' in NavItem("Home", to="/", active=True).to_html()
     assert "aria-current" not in NavItem("Home", to="/").to_html()

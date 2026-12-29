@@ -192,9 +192,10 @@ def _get_advice(cls: type[BaseElement], key: str, known: frozenset[str]) -> str 
         return "Did you mean 'for_'?"
     if key in ("text", "children") and not cls.void_element:
         return "Children are positional arguments, not attributes."
-    if key == "value" and cls.html_name == "textarea":
-        return "Its text is a child: textarea('text')."
-    if key == "value" and cls.html_name == "select":
+    html_name = cls.html_name or getattr(cls, "_field_name", None)
+    if key == "value" and html_name == "textarea":
+        return f"Its text is a child: {cls.__name__}('text')."
+    if key == "value" and html_name == "select":
         return "Use selected=True on one of its options."
     return None
 

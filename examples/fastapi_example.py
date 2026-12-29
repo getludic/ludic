@@ -78,6 +78,7 @@ def cars(request: Request, db: Database = Depends(init_db)) -> Stack:
             *db.find_all_cars_names(),
             hx_get=request.url_for(models).path,
             hx_target="#models",
+            hx_select="#models",
         ),
         CarModelsSelect(*db.find_first_car().models),
     )
@@ -88,6 +89,6 @@ def models(
     manufacturer: str | None = None, db: Database = Depends(init_db)
 ) -> CarModelsSelect:
     if car := db.find_car_by_name(manufacturer):
-        return CarModelsSelect(*car.models, label=None)  # type: ignore[arg-type]
+        return CarModelsSelect(*car.models)
     else:
         raise NotFoundError("Car could not be found")

@@ -117,8 +117,8 @@ class PersonForm(Endpoint[PersonAttrs]):
     @override
     def render(self) -> TableRow:
         return TableRow(
-            InputField(name="name", value=self.attrs["name"]),
-            InputField(name="email", value=self.attrs["email"]),
+            InputField(name="name", value=self.attrs["name"], aria_label="Name"),
+            InputField(name="email", value=self.attrs["email"], aria_label="Email"),
             Cluster(
                 ButtonSecondary(
                     "Cancel",

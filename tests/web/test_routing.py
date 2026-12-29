@@ -442,3 +442,59 @@ def test_other_parameters_of_paths_stay_the_same() -> None:
     )
     assert app.url_path_for("files", path="a/b.txt") == "/files/a/b.txt"
     assert app.url_path_for("numbers", path=1) == "/numbers/1"
+
+
+def test_handler_gets_the_parameters_that_it_declares() -> None:
+    app = LudicApp()
+    path = "/projects/{project_id:int}/tasks/{id}"
+
+    @app.get(path)
+    def show(id: str) -> div:
+        return div(id)
+
+    @app.post(path)
+    def with_default(id: str = "default", project: str = "none") -> div:
+        return div(id, " ", project)
+
+    @app.put(path)
+    def optional(project_id: int | None = None) -> div:
+        return div(repr(project_id))
+
+    @app.patch(path)
+    def others(id: str, **kwargs: Any) -> div:
+        return div(id, " ", repr(kwargs))
+
+    @app.delete(path)
+    def nothing(**kwargs: Any) -> div:
+        return div(repr(kwargs))
+
+    client = TestClient(app)
+    assert client.get("/projects/1/tasks/a").text == "<div>a</div>"
+    assert client.post("/projects/1/tasks/a").text == "<div>a none</div>"
+    assert client.put("/projects/1/tasks/a?project_id=9").text == "<div>1</div>"
+    assert client.patch("/projects/1/tasks/a").text == "<div>a {}</div>"
+    assert client.delete("/projects/1/tasks/a").text == "<div>{}</div>"
+
+
+def test_endpoint_gets_the_parameters_that_it_declares() -> None:
+    class Task(Endpoint[NoAttrs]):
+        @classmethod
+        def get(cls, id: str) -> div:
+            return div(id)
+
+        @override
+        def render(self) -> div:
+            return div()
+
+    def show(id: str) -> div:
+        return div(id)
+
+    tasks = LudicApp()
+    tasks.endpoint("/tasks/{id}/{tab}")(Task)
+    tasks.add_route("/{id}", show)
+    app = LudicApp()
+    app.mount("/projects/{project_id}", tasks)
+
+    client = TestClient(app)
+    assert client.get("/projects/1/tasks/a/files").text == "<div>a</div>"
+    assert client.get("/projects/1/b").text == "<div>b</div>"
