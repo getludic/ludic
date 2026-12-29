@@ -92,6 +92,37 @@ def test_path_param_wins_over_query_param() -> None:
             assert client.get(path).text == f"<div>{expected}</div>", path
 
 
+def test_handler_gets_the_parameters_that_it_declares() -> None:
+    app = LudicApp()
+
+    @app.get("/projects/{project}/{section}")
+    def show(project: str | None = None, page: str | None = None) -> div:
+        return div(repr(project), " ", repr(page))
+
+    @app.post("/projects/{project}/{section}")
+    def others(section: str, **kwargs: str) -> div:
+        return div(section, " ", repr(kwargs))
+
+    @app.endpoint("/tasks/{id}/{tab}")
+    class Task(Endpoint[NoAttrs]):
+        @classmethod
+        def get(cls, id: str | None = None) -> div:
+            return div(repr(id))
+
+        @override
+        def render(self) -> div:
+            return div()
+
+    client = TestClient(app)
+    for path, expected in {
+        "/projects/1/a": "'1' None",
+        "/projects/1/a?project=2&section=b&page=3": "'1' '3'",
+        "/tasks/1/a?id=2": "'1'",
+    }.items():
+        assert client.get(path).text == f"<div>{expected}</div>", path
+    assert client.post("/projects/1/a").text == "<div>a {}</div>"
+
+
 def test_endpoint_params() -> None:
     with TestClient(app) as client:
         for path, expected in {
