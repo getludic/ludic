@@ -1,42 +1,52 @@
-## Contributing
+# Contributing
 
-Any contributions to the framework are warmly welcome! Your help will make it a better resource for the community. If you're ready to contribute, here's how to get started.
+Thank you for your help! This page is all you need for a first pull request.
 
-### Set Up Pre-Commit Hooks
+## Set Up
 
-Before submitting code, set up pre-commit hooks to ensure code quality and consistency. Instructions on how to do this should be included in your project's setup documentation.
-
-```bash
-python -m pip install pre-commit
-pre-commit install --install-hooks
-```
-
-### Code Changes
-
-If you're adding new features or fixing bugs, please include tests that cover your changes. Run `pytest` to execute the test suite.
-
-You need to install test dependencies to be able to run `pytest`:
+Fork the repository, clone your fork and run this in it. [uv](https://docs.astral.sh/uv/) also installs Python 3.14 if you do not have it:
 
 ```bash
-python -m pip install -e ".[full,test]"
+uv sync --python 3.14 --extra test
+uv pip install pre-commit
+uv run pre-commit install
 ```
 
-You can also use `hatch` which automatically creates virtual environment with all the optional dependencies:
+Then you can run:
 
 ```bash
-hatch shell
+uv run pytest                          # all tests, less than a minute
+uv run pytest tests/test_examples.py   # one file
+uv run mypy ludic                      # types
+uv run pre-commit run --all-files      # everything else that GitHub checks
 ```
 
-### Documentation Updates
+Without uv, you need Python 3.14. After this, use the commands above without `uv run`:
 
-We use MkDocs for documentation. To make changes to the documentation:
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[test]" pre-commit
+pre-commit install
+```
 
-- Install MkDocs if you don't already have it with `pip install mkdocs-material`.
-- Make your edits to the Markdown files within the documentation directory.
-- Run `mkdocs serve` to preview your changes.
+The hooks run with every commit. They also check its message, which starts with a type: `fix: Escape the title`, `feat: ...`, `docs: ...`.
 
-### Create a Pull Request
+## Send a Change
 
-- Fork the repository and create a new branch for your feature or bug fix.
-- Push your changes to your branch.
-- Create a pull request, providing a brief description of your changes and why they are important if needed.
+- **Branch:** send it to `main`, which is Ludic 1.x for Python 3.14 and newer. The branch `v0.5` is for Python 3.12 and 3.13, and we bring fixes there ourselves.
+- **Size:** a fix or a small feature with a test, and only one thing in a pull request. Say what it changes and why.
+- **Ask first** in an [issue](https://github.com/getludic/ludic/issues) or in [Discussions](https://github.com/getludic/ludic/discussions) if the change is larger or needs a new dependency.
+- **No idea yet?** Look at the [good first issues](https://github.com/getludic/ludic/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
+
+## Add an Example
+
+An example is one file in [`examples/`](examples) with an application called `app`. The tests find it by themselves, open its first page and the addresses it links to, and fail if Ludic warns about something. Add a test of what the example does to `tests/test_examples.py`.
+
+## Improve the Documentation
+
+The documentation is on [getludic.dev](https://getludic.dev/docs/), and its source is in [getludic/web](https://github.com/getludic/web). The README there says how to run it. The folder `docs/` here only leads old addresses to the new ones.
+
+## Report a Security Problem
+
+Please do not open an issue or a pull request for it. [SECURITY.md](SECURITY.md) says how to report it privately.

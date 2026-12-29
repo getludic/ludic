@@ -130,6 +130,9 @@ cython_debug/
 .vscode
 .idea
 
+# Ludic is a library, so it has no lock file
+uv.lock
+
 # Version file
 **/_version.py
 .python-version
