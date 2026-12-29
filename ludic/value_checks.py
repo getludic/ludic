@@ -6,6 +6,9 @@ saves the form, the empty text replaces the value.
 A false alarm is worse than a missing one. So a text is only wrong if it looks like a
 number, a date or a color. Others can be filled in later by a template or a script, for
 example ``{{ value }}``.
+
+An application shows a wrong value again so that the person can repair it. It is not a
+mistake if the field says that it is wrong, with ``aria_invalid`` or ``error``.
 """
 
 import re
@@ -70,6 +73,21 @@ def _get_advice(type_: str, text: str) -> str:
     return f"Write it as {_FORMATS[type_][1]!r}."
 
 
+def _says_it_is_wrong(attrs: Mapping[str, Any]) -> bool:
+    """Check if the field shows an error, so the value can come from a person."""
+    if attrs.get("error"):  # The fields of the catalog
+        return True
+    others = attrs.get("attrs")
+    for source in (attrs, others if isinstance(others, Mapping) else {}):
+        for key in ("aria_invalid", "aria-invalid"):
+            value = source.get(key)
+            if value is None or value is False:
+                continue
+            text = format_attr_value("aria-invalid", value).strip().lower()
+            return text not in ("", "false")
+    return False
+
+
 def check_value(
     element: BaseElement, attrs: Mapping[str, Any], frame: FrameType | None
 ) -> None:
@@ -81,6 +99,8 @@ def check_value(
     if isinstance(value, bool | SubmittedText):
         return
     try:
+        if _says_it_is_wrong(attrs):
+            return
         text = format_attr_value("value", value)
     except Exception:  # It fails again when the element is rendered
         return
@@ -88,6 +108,9 @@ def check_value(
         return
     if _is_valid(type_, text):
         return
+    advice = _get_advice(type_, text)
+    if isinstance(value, str):
+        advice += ' If a user sent it, show what is wrong and set aria_invalid="true".'
     if place := _find_place(element, _get_caller(element, frame)):
         name = attrs.get("name")
         field = f"name={name!r} and " if isinstance(name, str) else ""
@@ -97,6 +120,6 @@ def check_value(
         warn_at(
             place,
             f"{place.cls.__name__} with {field}type={type_!r} got the value {text!r}. "
-            f"{result}. {_get_advice(type_, text)}",
+            f"{result}. {advice}",
             InputValueWarning,
         )
