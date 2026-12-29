@@ -1,6 +1,6 @@
 import warnings
 from collections.abc import Callable, Iterator
-from typing import Generic, Self, Unpack
+from typing import Any, Generic, Self, Unpack
 
 from .attrs import (
     AreaAttrs,
@@ -64,6 +64,7 @@ from .styles import (
     format_styles,
     from_components,
     from_loaded,
+    get_default_theme,
 )
 from .styles.types import TTheme
 from .types import (
@@ -589,7 +590,8 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         if isinstance(self.children[0], str):
             return {}
         elif callable(self.children[0]):
-            return self.children[0](self.context["theme"])
+            theme: Any = self.context.get("theme") or get_default_theme()
+            return self.children[0](theme)
         else:
             return self.children[0]
 
