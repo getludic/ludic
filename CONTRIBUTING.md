@@ -41,7 +41,7 @@ The hooks run with every commit. They also check its message, which starts with 
 
 ## Add an Example
 
-An example is one file in [`examples/`](examples) with an application called `app`. The tests find it by themselves, open its first page and the addresses it links to, and fail if Ludic warns about something. Add a test of what the example does to `tests/test_examples.py`.
+An example is one file in [`examples/`](examples) with `app = LudicApp(debug=True)`. The tests find it by themselves, open its first page and the addresses it links to, and fail if Ludic warns about something. Add a test of what the example does to `tests/test_examples.py`.
 
 ## Improve the Documentation
 
