@@ -5,6 +5,7 @@
 - **Attributes are not inherited.** `hx_confirm` on a `tbody` no longer protects the delete buttons in its rows, which then delete **without asking**. The same goes for `hx_target`, `hx_swap`, `hx_headers`, `hx_boost` and the others. Set them on each element, or add `:inherited` to the name on the parent.
 - **`hx_disable` does not protect from untrusted HTML any more.** It now says which elements are disabled during a request. The old meaning has `hx_ignore=True`.
 - **`hx_disabled_elt` does nothing.** Its new name is `hx_disable`, for example `hx_disable="this"`.
+- **`hx_confirm` runs a text that begins with `js:`.** Write `hx_confirm=t"{question}"` for a text from users.
 - **Responses with 4xx and 5xx are swapped** into the page.
 - **`hx_boost` follows the default swap**, which `Head` sets to `outerHTML`. htmx 2 always used `innerHTML` for boosted links. Add `hx_swap="innerHTML"` to them.
 - **Events have new names**, such as `htmx:before:request` for `htmx:beforeRequest`. The headers `HX-Trigger-After-Swap` and `HX-Trigger-After-Settle` do nothing, use `HX-Trigger`.

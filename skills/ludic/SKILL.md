@@ -14,7 +14,7 @@ metadata:
 
 # Ludic
 
-Ludic builds HTML from Python: `p("Hello", id="x")`. This describes version 1.6 and newer. If the lock file has an older one, also read [old-versions.md](references/old-versions.md).
+Ludic builds HTML from Python: `p("Hello", id="x")`. This describes version 1.6 and newer. For an older one in the lock file, read [old-versions.md](references/old-versions.md).
 
 Search the source with `rg --no-ignore "class Table" .venv/lib/*/site-packages/ludic`. Without `--no-ignore`, it finds nothing.
 
@@ -132,6 +132,7 @@ input(name="agree", type="checkbox", checked=True, aria_describedby="terms")
 
 - **Text with elements inside** is a t-string or separate children. An f-string shows the tags as text.
 - **Texts are always escaped.** `Safe("<b>trusted</b>")` from `ludic.types` is not, so put there nothing from users.
+- **JavaScript with a value** is a t-string without quotes around it, `on_click=t"greet({name})"`, never an f-string.
 - **`None` leaves out** an attribute or a child, also for type checkers. Your own components accept it only where you declare it.
 - **All attributes** of HTML, htmx and ARIA work, with `_` instead of `-`: `hx_get`, `aria_label`. For `data-*`, write `dataset={"id": 1}`. `tabindex` and others without a dash are as in HTML. Words of Python are `class_`, `for_`. Other names go to `attrs={"@click": "open"}`.
 - `classes=["a", "b"]`, `style={"color": "red"}`, `hx_vals={"id": 7}`.
@@ -231,12 +232,12 @@ The return type can be a union, such as `form | RedirectResponse`. `raise NotFou
 
 `request.url_path_for(show_book, id=1)` gets the handler itself. The address stays right if the path changes or the app is mounted, and its parameters are quoted. Add a query after it, with `urllib.parse.urlencode` for values from users. A name is only for what has no function: `request.url_path_for("static", path="style.css")`.
 
-Do not use `request.url_for(...)` for links. Its host comes from the client and can be a foreign one.
+Do not use `request.url_for(...)` for links. Its host comes from the client.
 
 ## Check your work
 
-1. **mypy 2.0 or newer with `plugins = ["ludic.mypy_plugin"]`** in `[tool.mypy]`. Only the plugin checks the attributes of your own components.
-2. **Tests** with `TestClient(app)` from `starlette.testclient`. Read the warnings of Ludic at the end of the output of pytest. Elsewhere, `LudicApp(debug=True)` turns them on.
+1. **mypy 2.0 or newer with `plugins = ["ludic.mypy_plugin"]`** in `[tool.mypy]`. Only the plugin checks your own components.
+2. **Tests** with `TestClient(app)` from `starlette.testclient`. In pytest, read the warnings at the end. Elsewhere, `LudicApp(debug=True)` shows them.
 
 ## Open only when you need it
 
@@ -253,7 +254,8 @@ In the folder `references`:
 | `layout-classes.md` | you change the spacing or alignment of a layout |
 | `linked-styles.md` | styles should not be in every page, or a login blocks them |
 | `absolute-urls.md` | you need URLs with a domain, or deploy behind a proxy |
-| `untrusted-html.md` | users write HTML, addresses of links or values for JavaScript |
+| `javascript-css.md` | JavaScript or CSS has values in it |
+| `untrusted-html.md` | users write HTML, not only texts |
 | `htmx-4.md` | the page uses htmx 4 |
 | `custom-elements.md` | you use web components |
 | `type-checkers.md` | a type checker reports correct code, or it is not mypy |

@@ -21,8 +21,9 @@ def index(request: HttpRequest) -> LudicResponse:
     return LudicResponse(content, status=200)
 ```
 
-- `LudicResponse` takes the same arguments as `HttpResponse`. Always use it for elements.
+- `LudicResponse` takes the same arguments as `HttpResponse`. Always use it for elements. It escapes a plain text, so pass an element, or `Safe` for finished HTML.
 - A form with the method `post` needs the token, as above. For htmx, set `hx_headers={"X-CSRFToken": get_token(request)}` on a parent of the elements.
+- `Parser[Book](request.POST)` checks and converts a form as in [forms.md](forms.md), and `create_fields` shows its errors. Files are only in `request.FILES`.
 - URLs come from `django.urls.reverse`, which returns only the path.
 - The styles are in every page, see [linked-styles.md](linked-styles.md).
 
