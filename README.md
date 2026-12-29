@@ -202,6 +202,7 @@ def index(request: HttpRequest) -> LudicResponse:
 - **[Strict components](https://getludic.dev/docs/components#strict-components)**: declare the exact types and order of the children, for example a table that needs a head and a body.
 - **[Escaping](https://getludic.dev/docs/components#using-t-strings)**: text is escaped by default. Mark trusted markup explicitly with `Safe` from `ludic.types`.
 - **Handlers**: in Starlette and FastAPI, a handler returns an element, a t-string or a list of elements, also with a status, as in `return [li("Pen")], 201`. The return type can be a union, such as `Form | RedirectResponse`.
+- **[Server-Sent Events](https://github.com/getludic/ludic/blob/main/docs/sse.md)**: stream updates with Starlette's `StreamingResponse` or `sse-starlette` and the htmx 2 SSE extension.
 - **Addresses of handlers**: `request.url_path_for(users.detail, name="Who?")` returns `/users/Who%3F`. Path parameters are quoted, so a value always stays in its part of the path. Do not quote it yourself. A parameter can have slashes only if the route allows them, as in `/files/{name:path}`.
 - **[Styles](https://getludic.dev/docs/styles) and [themes](https://getludic.dev/docs/themes)**: components can declare their own CSS with typed properties and read colors, fonts and sizes from a theme.
 - **[Catalog](https://getludic.dev/catalog/)**: optional ready-made components for pages, forms, tables, navigation and typography, and responsive layouts based on the book [Every Layout](https://every-layout.dev/).
