@@ -120,6 +120,33 @@ def test_themes_switching() -> None:
     assert get_default_theme() == bar
 
 
+def test_theme_of_a_function_in_a_style_element() -> None:
+    light, foo, bar = LightTheme(), FooTheme(), BarTheme()
+
+    def create(**attrs: Any) -> style:
+        return style(lambda theme: {"a": {"color": theme.name}}, **attrs)
+
+    class Page(Component[str, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            return div(create())
+
+    # Nothing is set, so the default theme is used like in components
+    set_default_theme(light)
+    assert "color: light;" in create().to_html()
+    assert "color: light;" in div(create()).to_html()
+    assert "color: light;" in Page().to_html()
+    assert create()["a"] == {"color": "light"}
+    set_default_theme(bar)
+    assert "color: bar;" in create().to_html()
+
+    # The theme of the page and of the element itself are preferred, in this order
+    assert "color: foo;" in foo.use(div(create())).to_html()
+    assert "color: foo;" in foo.use(Page()).to_html()
+    assert "color: foo;" in create(theme=foo).to_html()
+    assert "color: foo;" in div(create(theme=foo)).to_html()
+
+
 def test_element_theme_switching() -> None:
     foo = FooTheme()
     bar = BarTheme()
