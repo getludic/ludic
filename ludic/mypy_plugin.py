@@ -172,10 +172,12 @@ def _with_data_attributes(signature: CallableType, call: CallExpr) -> CallableTy
     attrs = get_proper_type(signature.arg_types[-1])
     assert isinstance(attrs, TypedDictType)
     names = [name for name in call.arg_names if name and name.startswith("data_")]
-    if not names or "classes" not in attrs.items or "dataset" not in attrs.items:
-        return signature
-    value_type = _get_mapping_value_type(remove_optional(attrs.items["dataset"]))
-    if value_type is None:
+    dataset = attrs.items.get("dataset") if "classes" in attrs.items else None
+    if (
+        not names
+        or dataset is None
+        or (value_type := _get_mapping_value_type(remove_optional(dataset))) is None
+    ):
         return signature
     expected = UnionType.make_union([value_type, NoneTyp()])
     items: dict[str, Type] = {**attrs.items}
