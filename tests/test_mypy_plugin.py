@@ -77,7 +77,7 @@ Item(**({"id": "x"} if words else {}))  # "**dict[str, str]"; declare it as "Ite
 Card(**integers)  # "**dict[str, int]"; declare it as "CardAttrs"
 Pair("a", "b", **strings)  # "**dict[str, str]"; declare it as "InputAttrs", or as "GlobalAttrs" if all its attributes are global
 Item(**strings)  # "**dict[str, str]"; declare it as "ItemAttrs"
-Link("x", **integers)  # "**dict[str, int]"; declare it as "LinkAttrs"
+Link("x", **integers)  # "**dict[str, int]"; declare it as "LinkAttrs", or as "GlobalAttrs" if all its attributes are global
 input(**attrs, **integers)  # "**dict[str, int]"; declare it as "InputAttrs", or as "GlobalAttrs" if all its attributes are global
 input(
     name="x",

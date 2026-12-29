@@ -785,9 +785,10 @@ class FormAttrs(FormAttrsOf[str], total=False):
     pass
 
 
-class _HyperlinkAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
+class _LinkedAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
+    """Attributes of ``a`` without ``href``, which a component can name differently."""
+
     download: T | N
-    href: T | N
     hreflang: T | N
     media: T | N
     ping: T | N
@@ -807,6 +808,10 @@ class _HyperlinkAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=F
     rel: T | N  # space-separated link types
     target: T | N
     type: T | N
+
+
+class _HyperlinkAttrs[T: AttrText, N: Literal[None]](_LinkedAttrs[T, N], total=False):
+    href: T | N
 
 
 class HyperlinkAttrsOf[T: AttrText](_HyperlinkAttrs[T, Never], total=False):

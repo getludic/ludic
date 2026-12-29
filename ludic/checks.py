@@ -193,6 +193,8 @@ def _get_advice(cls: type[BaseElement], key: str, known: frozenset[str]) -> str 
         return "Did you mean 'for_'?"
     if key in ("text", "children") and not cls.void_element:
         return "Children are positional arguments, not attributes."
+    if key == "href" and "to" in known:
+        return "Did you mean 'to'?"
     html_name = cls.html_name or getattr(cls, "_field_name", None)
     if key == "value" and html_name == "textarea":
         return f"Its text is a child: {cls.__name__}('text')."
@@ -209,6 +211,9 @@ def _get_message(cls: type[BaseElement], key: str) -> str | None:
         return None
     name = _get_html_name(key)
     names = {_get_html_name(item): item for item in sorted(known, reverse=True)}
+    if name == "class" and "class_" not in known and "classes" in known:
+        # The same attribute in HTML, but the component reads only the list
+        return f"{cls.__name__} got an unknown attribute {key!r}. Write classes=[...]."
     if not name.strip("_") or name in {*names, *_VALID_NAMES}:  # hyperscript has "_"
         return None
     if name.startswith(_FREE_PREFIXES):

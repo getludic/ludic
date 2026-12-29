@@ -17,6 +17,7 @@ from ludic import Attrs, Block, Component, ComponentStrict, GlobalAttrs, compile
 from ludic.base import BaseElement
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import SelectField, TextAreaField
+from ludic.catalog.typography import Link
 from ludic.checks import (
     _ARIA_NAMES,
     AccessibilityWarning,
@@ -50,6 +51,16 @@ class Card(Component[AnyChildren, CardAttrs]):
     @override
     def render(self) -> h.div:
         return h.div(*self.children, **self.attrs)  # type: ignore[misc]
+
+
+class ClassesAttrs(Attrs, total=False):
+    classes: list[str]
+
+
+class OnlyClasses(Component[AnyChildren, ClassesAttrs]):
+    @override
+    def render(self) -> h.div:
+        return h.div(*self.children, **self.attrs)
 
 
 class HandWritten(Component[AnyChildren, BadgeAttrs]):
@@ -145,6 +156,8 @@ mistakes: Any = h  # Type checkers would report the mistakes
 this: Any = sys.modules[__name__]
 any_badge: Any = Badge
 any_card: Any = Card
+any_link: Any = Link
+any_classes: Any = OnlyClasses
 any_select_field: Any = SelectField
 any_text_area_field: Any = TextAreaField
 
@@ -221,6 +234,14 @@ def test_mistakes(create: Callable[[], object], name: str, match: str | None) ->
             lambda: mistakes.textarea(value="x"),
             "textarea got an unknown attribute 'value'. "
             "Its text is a child: textarea('text').",
+        ),
+        (
+            lambda: any_link("x", href="/"),
+            "Link got an unknown attribute 'href'. Did you mean 'to'?",
+        ),
+        (
+            lambda: any_classes(class_="x"),
+            "OnlyClasses got an unknown attribute 'class_'. Write classes=[...].",
         ),
         (
             lambda: mistakes.select(value="x"),
