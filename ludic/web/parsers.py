@@ -6,7 +6,6 @@ from typing import Any, Generic, Protocol, TypeVar, get_args, get_type_hints, ov
 from starlette.datastructures import FormData
 
 from ludic.types import TAttrs
-from ludic.utils import get_annotations_metadata_of_type
 
 from .exceptions import BadRequestError
 
@@ -45,6 +44,21 @@ Parsers = dict[str, Callable[[Any], Any]]
 class ValidationError(BadRequestError):
     def __init__(self, detail: str) -> None:
         super().__init__(detail=detail)
+
+
+def _only_describes(function: Any) -> bool:
+    """Check if it is ``FieldMeta`` or ``ColumnMeta`` that has nothing to run.
+
+    A subclass can have its own method, which is a function like any other.
+    """
+    metas = filter(callable, (function, getattr(function, "kind", None)))
+    return all(
+        getattr(meta, "parser", str) is None
+        and getattr(getattr(type(meta), name, None), "__module__", None)
+        in ("ludic.catalog.forms", "ludic.catalog.tables")
+        for meta in metas
+        for name in ("parse", "__call__")
+    )
 
 
 class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
@@ -89,10 +103,12 @@ class BaseParser(Generic[TAttrs], metaclass=ABCMeta):
 
         hints = get_type_hints(self._spec, include_extras=True)
         # A key without a parser in its Annotated metadata is read as a string.
-        self._parsers = dict.fromkeys(hints, str) | get_annotations_metadata_of_type(
-            hints,
-            Callable,  # type: ignore
-        )
+        self._parsers = {}
+        for name, hint in hints.items():
+            functions = [f for f in getattr(hint, "__metadata__", ()) if callable(f)]
+            self._parsers[name] = next(
+                (f for f in functions if not _only_describes(f)), [*functions, str][0]
+            )
 
     def _validate(self, attrs: dict[str, Any]) -> TAttrs:
         try:
