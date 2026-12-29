@@ -54,7 +54,12 @@ from ludic.html import (
 )
 from ludic.styles import format_styles
 from ludic.styles.collect import from_components
-from ludic.styles.own_layouts import OWN_LAYOUTS, find_layouts
+from ludic.styles.own_layouts import (
+    _MAX_CACHED,
+    OWN_LAYOUTS,
+    _find_layouts,
+    find_layouts,
+)
 from ludic.styles.themes import DarkTheme, LightTheme, Theme
 from ludic.types import AnyChildren
 
@@ -492,6 +497,15 @@ def test_layouts_of_hostile_styles(css: str) -> None:
     layouts = find_layouts(css)
     assert sum(len(item) for found in layouts.values() for item in found) < 20_000
     assert len(Head(style(css)).to_html()) < len(Head().to_html()) + 50_000
+
+
+def test_long_styles_are_not_kept_in_memory() -> None:
+    rule = ".a { display: flex }"
+    for length, kept in ((_MAX_CACHED, 1), (_MAX_CACHED + 1, 0)):
+        _find_layouts.cache_clear()
+        css = rule.ljust(length)
+        assert find_layouts(css) == find_layouts(css) == find_layouts(rule) != {}
+        assert _find_layouts.cache_info().currsize == kept + 1  # And the short one
 
 
 @pytest.mark.parametrize(

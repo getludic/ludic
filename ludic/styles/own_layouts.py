@@ -39,6 +39,7 @@ _IN_ELEMENTS: Final = (
 _WITHOUT_ELEMENTS: Final = ("@keyframes", "@-", "@font-", "@page", "@property")
 
 _MAX_AT_RULES: Final = 20
+_MAX_CACHED: Final = 20_000  # Characters, what is found can take even more memory
 
 _DISPLAY: Final = re.compile(r"display\s*:[^;]*\b(?:flex|grid)\b", re.IGNORECASE)
 _PSEUDO_ELEMENT: Final = re.compile(r"::|:(?:before|after|first-l)", re.IGNORECASE)
@@ -58,9 +59,14 @@ OWN_LAYOUTS: Final = _get_selector(_IN_ELEMENTS)
 _NO_SPACE: Final[Any] = {"margin": "0"}
 
 
-@lru_cache(maxsize=256)
 def find_layouts(css: str) -> Layouts:
     """Find the selectors of the rules with ``display: flex`` or ``grid``."""
+    find = _find_layouts if len(css) <= _MAX_CACHED else _find_layouts.__wrapped__
+    return find(css)
+
+
+@lru_cache(maxsize=32)  # An application has only a few styles in its pages
+def _find_layouts(css: str) -> Layouts:
     lower = css.lower()
     if "display" not in lower or ("flex" not in lower and "grid" not in lower):
         return {}
