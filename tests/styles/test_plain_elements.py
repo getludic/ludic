@@ -444,6 +444,11 @@ def test_module_of_values_has_no_components() -> None:
         (".a { color: red; .b { display: flex } }", {(): [".a .b"]}),
         (".a { &.b { color: red } display: flex }", {(): [".a"]}),
         (
+            ".a, .b { .c, &.d { display: flex } }",
+            {(): [":is(.a, .b) .c", ":is(.a, .b).d"]},
+        ),
+        (".a { display: block; display: flex; display: grid }", {(): [".a"]}),
+        (
             "@media print { .a { display: flex } } .b { display: flex }",
             {("@media print",): [".a"], (): [".b"]},
         ),
@@ -465,6 +470,22 @@ def test_module_of_values_has_no_components() -> None:
 )
 def test_find_layouts(css: str, found: dict[tuple[str, ...], list[str]]) -> None:
     assert {key: [*value] for key, value in find_layouts(css).items()} == found
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        "a, b {" * 30 + "display: flex" + "}" * 30,
+        "a, b { " + "&" * 30 + "{ display: flex } }",
+        "& & {" * 30 + "display: flex" + "}" * 30,
+        "@media print {" * 2000 + "a { display: flex }" + "}" * 2000,
+    ],
+)
+def test_layouts_of_hostile_styles(css: str) -> None:
+    """The selectors are never much longer than the text, which can be of a visitor."""
+    layouts = find_layouts(css)
+    assert sum(len(item) for found in layouts.values() for item in found) < 20_000
+    assert len(Head(style(css)).to_html()) < len(Head().to_html()) + 50_000
 
 
 @pytest.mark.parametrize(
@@ -569,6 +590,17 @@ def test_own_layout_in_the_head_keeps_attributes() -> None:
     [rule] = re.findall(r"<style([^>]*)>\s*:where\(.own\)", html)
     assert sorted(rule.split()) == ['media="print"', 'nonce="x"']
     assert ":where(.own)" not in Head(style("p { color: red }")).to_html()
+
+
+def test_no_rule_in_the_head_without_own_layouts() -> None:
+    before = Head().to_html().count("<style")
+    for child in (
+        style({"p": {"color": "red"}}),
+        style(lambda theme: {"p": {"display": "block"}}),
+        # Their containers are in the rule already
+        style(from_components(*COMPONENTS)),
+    ):
+        assert Head(child).to_html().count("<style") == before + 1
 
 
 def test_own_layout_in_the_head_without_other_styles() -> None:

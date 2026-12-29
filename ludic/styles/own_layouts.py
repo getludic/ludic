@@ -38,7 +38,9 @@ _IN_ELEMENTS: Final = (
 # They have no elements, or they are for a state that does not last
 _WITHOUT_ELEMENTS: Final = ("@keyframes", "@-", "@font-", "@page", "@property")
 
-_DISPLAY: Final = re.compile(r"\s*display\s*:[^;]*\b(?:flex|grid)\b", re.IGNORECASE)
+_MAX_AT_RULES: Final = 20
+
+_DISPLAY: Final = re.compile(r"display\s*:[^;]*\b(?:flex|grid)\b", re.IGNORECASE)
 _PSEUDO_ELEMENT: Final = re.compile(r"::|:(?:before|after|first-l)", re.IGNORECASE)
 _COMMENT: Final = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
 _TOKEN: Final = re.compile(
@@ -59,10 +61,14 @@ _NO_SPACE: Final[Any] = {"margin": "0"}
 @lru_cache(maxsize=256)
 def find_layouts(css: str) -> Layouts:
     """Find the selectors of the rules with ``display: flex`` or ``grid``."""
-    found: dict[AtRules, dict[str, None]] = {}
-    if not _DISPLAY.search(css):
-        return found
+    lower = css.lower()
+    if "display" not in lower or ("flex" not in lower and "grid" not in lower):
+        return {}
     css = _COMMENT.sub(" ", css)
+    found: dict[AtRules, dict[str, None]] = {}
+    # A value from a visitor can be in the text. A few nested lists would give millions
+    # of selectors, so the reading ends when they are much longer than the text.
+    room = 10_000 + 10 * len(css)
 
     # The selector and the at-rules of the blocks around the current position
     blocks: list[tuple[str, AtRules]] = [("", ())]
@@ -76,21 +82,36 @@ def find_layouts(css: str) -> Layouts:
             start, depth = match.end(), 0
             selector, at_rules = blocks[-1]
             if sign == "{":
+                copies = 1 + text.count(",") + text.count("&") if selector else 0
+                room -= len(selector) * copies + len(at_rules)
+                if room < 0 or len(at_rules) > _MAX_AT_RULES:
+                    break
                 blocks.append(_enter(selector, at_rules, text))
                 continue
             if selector and _has_elements(at_rules) and _DISPLAY.match(text):
-                for item in split_selectors(selector):
-                    if not _PSEUDO_ELEMENT.search(item):
-                        found.setdefault(at_rules, {})[item] = None
+                found.setdefault(at_rules, {})[selector] = None
             if sign == "}" and len(blocks) > 1:
                 blocks.pop()
-    return found
+    return {
+        at_rules: items
+        for at_rules, selectors in found.items()
+        if (items := _split(selectors))
+    }
+
+
+def _split(selectors: Iterable[str]) -> dict[str, None]:
+    """Get the single selectors with elements, each of them once."""
+    items = (item for selector in selectors for item in split_selectors(selector))
+    return dict.fromkeys(item for item in items if not _PSEUDO_ELEMENT.search(item))
 
 
 def _enter(selector: str, at_rules: AtRules, name: str) -> tuple[str, AtRules]:
     """Get the selector and the at-rules inside of a block with the given name."""
     name = " ".join(name.split())
     if not name.startswith("@"):
+        # The parents stay together, otherwise there would be every combination
+        if "," in selector:
+            selector = f":is({selector})"
         return (nest_selector(selector, name) if selector else name), at_rules
     # The space is not in a layer, so a rule in one could not take it away
     if name.startswith("@layer"):
