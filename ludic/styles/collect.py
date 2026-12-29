@@ -21,7 +21,12 @@ from .own_layouts import (
 )
 from .selectors import nest_selector
 from .themes import Theme, get_default_theme
-from .types import GlobalStyles
+from .types import CSSProperties, GlobalStyles
+
+# Without those that are also names of elements, which can be selectors in a rule
+_PROPERTIES = CSSProperties.__annotations__.keys() - {
+    *("cursor", "filter", "font", "marker", "mask")
+}
 
 # At-rules whose content has nothing to do with the selectors around them.
 _WITHOUT_SELECTORS = tuple(
@@ -63,7 +68,7 @@ def _write_rules(
 
     A parent can be a list of selectors such as ``h2, h3``, which is one rule.
     """
-    declarations, nested = _split_rule(styles)
+    declarations, nested = _split_rule(styles, is_in_rule=bool(parents))
     if declarations:
         if parents:
             rules.extend(f"{parent} {{ {declarations} }}" for parent in parents)
@@ -101,8 +106,24 @@ def _join(parent: str, selector: str) -> str:
     return joined
 
 
+def _check_selector(key: Any) -> None:
+    """Check that the key of a dictionary inside of a rule is not a property.
+
+    The value can come from data, and its keys must not become selectors.
+    """
+    if not isinstance(key, str | Template):
+        return
+    name = to_css_property(str(format_css_name(key)).strip()).lower()
+    if name.startswith("-") or name in _PROPERTIES:
+        raise TypeError(
+            f"{name!r} is a property of CSS, so its value cannot be a dictionary. "
+            f"Write a text or a number. If it is the name of an element, "
+            f"write '& {name}'."
+        )
+
+
 def _split_rule(
-    styles: Mapping[Any, Any],
+    styles: Mapping[Any, Any], is_in_rule: bool
 ) -> tuple[str, list[tuple[Any, Mapping[Any, Any]]]]:
     """Get the formatted declarations and the nested rules."""
     declarations: list[str] = []
@@ -112,6 +133,8 @@ def _split_rule(
             name = format_css_name(to_css_property(key))
             declarations.append(f"{name}: {format_css_value(name, value)};")
         elif isinstance(value, Mapping):
+            if is_in_rule:
+                _check_selector(key)
             nested.append((key, value))
     return " ".join(declarations), nested
 

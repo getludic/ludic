@@ -1287,4 +1287,6 @@ of its parent, ``&`` is the parent itself, and commas separate selectors:
                 "@media print": {"color": "gray"},
             },
         }
+
+Inside of a rule, a dictionary as the value of a property raises a ``TypeError``.
 """
