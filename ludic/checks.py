@@ -74,6 +74,26 @@ class FormEncodingWarning(LudicWarning):
     """A form sends only the name of a file, because it has no ``enctype``."""
 
 
+class ChildWarning(LudicWarning):
+    """A child of an element is in the page as something else than expected."""
+
+
+class StyleWarning(LudicWarning):
+    """Styles do something else than expected, or browsers skip a part of them."""
+
+
+class UnfilledParameterWarning(LudicWarning):
+    """A request has a query parameter that the handler does not get."""
+
+
+class PathParameterWarning(LudicWarning):
+    """A handler declares a type, but it gets a text from the path."""
+
+
+class PathValueWarning(LudicWarning):
+    """A parameter of a path is probably a mistake: it is ``None`` or has a query."""
+
+
 class SubmittedText(str):
     """A text from a form. A wrong one is a mistake of a person, not of the code."""
 
@@ -327,7 +347,9 @@ def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> 
 def check_attributes(enabled: bool = True) -> None:
     """Warn about unknown attributes of elements and components during development.
 
-    That is an ``UnknownAttributeWarning``. All warnings inherit from ``LudicWarning``.
+    That is an ``UnknownAttributeWarning``. All warnings are in ``ludic.checks`` and
+    inherit from ``LudicWarning``. To turn off one of them in pytest, add for example
+    ``"ignore::ludic.checks.ChildWarning"`` to ``filterwarnings``.
 
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
     reports a form field without a name for screen readers and a page without ``lang``
