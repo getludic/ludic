@@ -22,6 +22,7 @@ from .base import BaseElement
 from .checks import LudicWarning, _get_caller
 from .format import to_css_property
 from .page_checks import Place, _find_place, warn_at
+from .styles.collect import CollectedStyles
 from .styles.selectors import split_selectors
 from .styles.types import CSSProperties
 
@@ -181,9 +182,12 @@ def check_component(cls: type[BaseElement], styles: Mapping[Any, Any]) -> None:
 
 
 def check_style(element: BaseElement, frame: FrameType | None) -> None:
-    """Warn about the styles in a ``style`` element."""
+    """Warn about the styles in a ``style`` element.
+
+    Those collected from components were checked with the name of the component.
+    """
     styles = element.children[0] if element.children else None
-    if not isinstance(styles, Mapping):
+    if not isinstance(styles, Mapping) or isinstance(styles, CollectedStyles):
         return
     if messages := [*_find_mistakes(styles)]:
         if place := _find_place(element, _get_caller(element, frame)):

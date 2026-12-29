@@ -11,9 +11,10 @@ import pytest
 from ludic.attrs import NoAttrs
 from ludic.base import BaseElement
 from ludic.catalog.layouts import Box
+from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.checks import check_attributes
 from ludic.components import Component
-from ludic.html import div, style
+from ludic.html import body, div, head, html, style
 from ludic.style_checks import StyleWarning
 from ludic.styles import from_components, from_loaded
 from ludic.styles.types import Size
@@ -126,6 +127,38 @@ def test_rules_in_an_attribute(key: str) -> None:
         f"style: {key!r} got a dictionary, but an attribute cannot have rules. "
         "Write them in the styles of a component or in a style element."
     ]
+
+
+@pytest.mark.parametrize(
+    "create",
+    [
+        lambda card: html(head(style.load()), body()),
+        lambda card: html(head(style.load(cache=True)), body()),
+        lambda card: html(head(style.from_components(card)), body()),
+        lambda card: html(head(style(from_components(card))), body()),
+        lambda card: HtmlPage(Head(), Body()),
+    ],
+)
+def test_styles_of_components_are_reported_once(create: Callable[[Any], Any]) -> None:
+    card = create_card({"a": {"padding": 10}})
+    (item,) = get_warnings(lambda: create(card).to_html())
+    message = "padding=10 has no unit, so browsers skip it. Write '10px'."
+    assert str(item.message) == f"Card.styles: {message}"
+
+
+def test_cached_styles_are_not_reported_for_the_page() -> None:
+    create_card({"a": {"padding": 10}})
+    check_attributes(False)
+    from_loaded(cache=True)
+    check_attributes()
+    assert not get_warnings(lambda: HtmlPage(Head(), Body()).to_html())
+
+
+def test_dictionary_in_a_page_is_reported() -> None:
+    styles: Any = {"a": {"padding": 10}}
+    (item,) = get_warnings(lambda: html(head(style(styles)), body()).to_html())
+    message = "padding=10 has no unit, so browsers skip it. Write '10px'."
+    assert str(item.message) == f"style: {message}"
 
 
 def test_two_dictionaries() -> None:
