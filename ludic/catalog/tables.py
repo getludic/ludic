@@ -187,6 +187,13 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
                     },
                 },
             ),
+            # On a phone, inputs would shrink to a few letters, so the table scrolls
+            "@media screen and (max-width: 40em)": {
+                ".table td .form-field :where(input, select, textarea)"
+                ":not([type=checkbox], [type=radio])": {
+                    "min-inline-size": "10em",
+                },
+            },
         }
     )
 

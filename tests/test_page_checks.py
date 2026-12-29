@@ -1,4 +1,4 @@
-"""Tests of the warnings about pages that do not work with a screen reader."""
+"""Tests of the warnings about pages that do not work for everybody."""
 
 import sys
 import warnings
@@ -29,6 +29,8 @@ from ludic.catalog.tabs import Tab, Tabs
 from ludic.checks import AccessibilityWarning, check_attributes
 from ludic.types import AnyChildren, Safe
 from ludic.web import LudicApp
+
+VIEWPORT = h.meta(name="viewport", content="width=device-width")
 
 
 @pytest.fixture(autouse=True)
@@ -152,7 +154,7 @@ def test_fragments_are_not_checked() -> None:
 def test_page_without_lang(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("ludic.page_checks.IS_PYTEST", False)
     message = "Set the language of its text, for example lang='en'."
-    (warning,) = get_warnings(lambda: h.html(h.head(), h.body()))
+    (warning,) = get_warnings(lambda: h.html(h.head(VIEWPORT), h.body()))
     assert str(warning.message).startswith("html has no lang,")
     assert str(warning.message).endswith(message)
     (warning,) = get_warnings(lambda: HtmlPage(Head(), Body()))
@@ -176,13 +178,55 @@ def test_page_without_lang_in_pytest(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         assert get_warnings(page) == []
     for page in (
-        lambda: h.html(h.head(h.title("People")), h.body()),
+        lambda: h.html(h.head(h.title("People"), VIEWPORT), h.body()),
         lambda: HtmlPage(Head(title="People"), Body()),
     ):
         (warning,) = get_warnings(page)
         assert "has no lang," in str(warning.message)
     # A field without a label is reported in both.
     assert len(get_warnings(lambda: h.html(h.head(), h.body(h.input())))) == 1
+
+
+def test_page_without_viewport(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Page(Component[str, NoAttrs]):
+        @override
+        def render(self) -> h.html:
+            return h.html(h.head(h.title("People")), h.body(*self.children), lang="en")
+
+    class PageWithoutIt(Component[str, NoAttrs]):
+        @override
+        def render(self) -> HtmlPage:
+            return HtmlPage(Head(viewport=None), Body(*self.children), lang="en")
+
+    for is_pytest in (True, False):
+        monkeypatch.setattr("ludic.page_checks.IS_PYTEST", is_pytest)
+        (warning,) = get_warnings(lambda: Page("x"))
+        assert str(warning.message) == (
+            "html has no viewport, so phones show the page in a small size. Add "
+            "meta(name='viewport', content='width=device-width, initial-scale=1') "
+            "to its head."
+        )
+        assert warning.category is AccessibilityWarning
+        assert warning.filename == __file__
+
+    # Short pages of tests are silent
+    monkeypatch.setattr("ludic.page_checks.IS_PYTEST", True)
+    assert get_warnings(lambda: h.html(h.head(), h.body("x"), lang="en")) == []
+
+    monkeypatch.setattr("ludic.page_checks.IS_PYTEST", False)
+    # Type checkers do not accept them in ``html``, but they work
+    heads: list[Any] = [Head(), Head(viewport=None)]
+    viewport = Safe("<META content=x NAME=Viewport>")
+    for page in (
+        lambda: h.html(h.head(VIEWPORT), h.body(), lang="en"),
+        lambda: h.html(h.head(viewport), h.body(), lang="en"),
+        lambda: h.html(heads[0], h.body(), lang="en"),
+        # Somebody left it out
+        lambda: h.html(heads[1], h.body(), lang="en"),
+        lambda: HtmlPage(Head(viewport=""), Body(), lang="en"),
+        lambda: PageWithoutIt("x"),
+    ):
+        assert get_warnings(page) == []
 
 
 def test_page_in_a_page_is_checked_once() -> None:
@@ -228,7 +272,7 @@ def test_error_in_a_page_does_not_break_the_next_one() -> None:
 def test_off_changes_nothing() -> None:
     def create() -> h.html:
         fields = h.input(name="x"), h.textarea("x")
-        return h.html(h.head(h.title("People")), h.body(*fields))
+        return h.html(h.head(h.title("People"), VIEWPORT), h.body(*fields))
 
     with pytest.warns(AccessibilityWarning):
         expected = create().to_html()

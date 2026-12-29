@@ -6,7 +6,6 @@ from ludic.attrs import NoAttrs
 from ludic.catalog.layouts import Center, Stack
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.components import Component
-from ludic.html import meta
 from ludic.styles import set_default_theme, themes, types
 from ludic.types import AnyChildren
 
@@ -136,11 +135,7 @@ class Page(Component[AnyChildren, NoAttrs]):
     @override
     def render(self) -> HtmlPage:
         return HtmlPage(
-            Head(
-                meta(charset="utf-8"),
-                meta(name="viewport", content="width=device-width, initial-scale=1.0"),
-                title="HTMX Examples",
-            ),
+            Head(title="HTMX Examples"),
             Body(
                 Center(
                     Stack(*self.children, id="content"),

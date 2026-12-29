@@ -4,7 +4,7 @@ from importlib import import_module
 from typing import Any
 
 from ..data import CARDS, COUNTRIES, FIELDS, LOREM, NOTE, PARAGRAPHS, PEOPLE
-from .common import HTMX_CONFIG, Case, get_css
+from .common import HTMX_CONFIG, VIEWPORT, Case, get_css
 
 h: Any = import_module("simple_html")
 css = h.SafeString(get_css())
@@ -184,6 +184,7 @@ def page() -> Any:
             h.head(
                 h.title("Welcome"),
                 h.meta({"charset": "utf-8"}),
+                h.meta({"name": "viewport", "content": VIEWPORT}),
                 h.meta({"name": "htmx-config", "content": HTMX_CONFIG}),
                 h.style({"type": "text/css"}, css),
             ),
