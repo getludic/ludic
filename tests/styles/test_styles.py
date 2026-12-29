@@ -88,6 +88,94 @@ def test_styles_nested_formatting() -> None:
     )
 
 
+def test_nested_styles_stay_before_the_next_rule() -> None:
+    styles: Any = {
+        ".card": {
+            "padding": "2rem",
+            "h2": {"font-size": "3rem"},
+            "p": {"padding": "2rem"},
+        },
+        "@media (max-width: 48em)": {
+            ".card": {
+                "padding": "1rem",
+                "h2": {"font-size": "1rem"},
+                "p": {"padding": "1rem"},
+            },
+            ".last": {"top": 0},
+        },
+    }
+    assert format_styles(styles) == (
+        ".card { padding: 2rem; }\n"
+        ".card h2 { font-size: 3rem; }\n"
+        ".card p { padding: 2rem; }\n"
+        "@media (max-width: 48em) { "
+        ".card { padding: 1rem; } "
+        ".card h2 { font-size: 1rem; } "
+        ".card p { padding: 1rem; } "
+        ".last { top: 0; } "
+        "}"
+    )
+
+
+def test_deeply_nested_styles() -> None:
+    styles: Any = {
+        "a": {"b": {"c": {"top": 1}, "top": 2}, "top": 3, "d": {"top": 4}},
+        "e": {"top": 5},
+    }
+    assert format_styles(styles) == (
+        "a { top: 3; }\n"
+        "a b { top: 2; }\n"
+        "a b c { top: 1; }\n"
+        "a d { top: 4; }\n"
+        "e { top: 5; }"
+    )
+
+
+def test_nested_styles_of_several_selectors() -> None:
+    styles: Any = {
+        ("a", "b"): {"top": 1, ("c", "d"): {"top": 2}, "e": {"top": 3}},
+        "f": {"top": 4},
+    }
+    assert format_styles(styles) == (
+        "a { top: 1; }\n"
+        "b { top: 1; }\n"
+        "a c { top: 2; }\n"
+        "b c { top: 2; }\n"
+        "a d { top: 2; }\n"
+        "b d { top: 2; }\n"
+        "a e { top: 3; }\n"
+        "b e { top: 3; }\n"
+        "f { top: 4; }"
+    )
+
+
+def test_at_rule_inside_of_a_selector() -> None:
+    styles: Any = {
+        ("a", "b"): {
+            "top": 1,
+            "@media print": {
+                "top": 2,
+                "c": {"top": 3},
+                "@supports (top: 0)": {"top": 4},
+            },
+            "d": {"top": 5},
+        },
+        "e": {"top": 6},
+    }
+    assert format_styles(styles) == (
+        "a { top: 1; }\n"
+        "b { top: 1; }\n"
+        "@media print { "
+        "a { top: 2; } b { top: 2; } "
+        "a c { top: 3; } b c { top: 3; } "
+        "@supports (top: 0) { a { top: 4; } b { top: 4; } } "
+        "}\n"
+        "a d { top: 5; }\n"
+        "b d { top: 5; }\n"
+        "e { top: 6; }"
+    )
+
+
 def test_styles_with_at_rule() -> None:
     assert (
         style(
@@ -290,12 +378,12 @@ def test_at_rules_in_one_key_of_two_components() -> None:
         for name in ("a", "b")
     ]
     assert format_styles(from_components(*cards)) == (
+        "p a { top: 0; }\n"
+        "p b { top: 0; }\n"
         "@media print { a { top: 0; } }\n"
         "@media (max-width: 48em) { a { top: 0; } }\n"
         "@media print { b { top: 0; } }\n"
-        "@media (max-width: 48em) { b { top: 0; } }\n"
-        "p a { top: 0; }\n"
-        "p b { top: 0; }"
+        "@media (max-width: 48em) { b { top: 0; } }"
     )
 
 

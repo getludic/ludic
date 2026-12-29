@@ -1,7 +1,7 @@
 import hashlib
 import threading
 from collections import Counter
-from collections.abc import Iterator, Mapping, MutableMapping
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import fields, is_dataclass
 from functools import cached_property, lru_cache
 from inspect import ismemberdescriptor
@@ -28,44 +28,59 @@ _THEME_LOCK = threading.RLock()
 def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
     """Format styles from all registered elements.
 
+    The rules have the order of the source, as with nesting in CSS: a rule comes first,
+    then the rules nested in it, and then the next rule.
+
     Args:
         styles (GlobalStyles): Styles to format.
+        separator (str): The text between two rules.
     """
-    result: list[str] = []
-    nodes_to_parse: list[
-        tuple[list[str], str | Mapping[str | tuple[str, ...], Any]]
-    ] = [([], styles)]
+    rules: list[str] = []
+    _write_rules(styles, [], rules)
+    return escape_css(separator.join(rules))
 
-    while nodes_to_parse:
-        parents, node = nodes_to_parse.pop(0)
 
-        content = []
-        if isinstance(node, str):
-            content.append(node)
-        else:
-            for key, value in node.items():
-                if isinstance(value, Template):
-                    value = format_css_template(value)
-                if isinstance(value, str | int | float):
-                    content.append(f"{to_css_property(key)}: {value};")
-                elif isinstance(value, Mapping):
-                    keys = (key,) if isinstance(key, str | int | float) else key
-                    for key in keys:
-                        nodes_to_parse.append(
-                            (
-                                [*parents, key],
-                                format_styles(value, separator=" ")
-                                if key.startswith("@")
-                                else value,
-                            )
-                        )
+def _write_rules(
+    styles: Mapping[Any, Any], parents: Sequence[str], rules: list[str]
+) -> None:
+    """Write the declarations for the parent selectors and then the nested rules."""
+    declarations, nested = _split_rule(styles)
+    if declarations:
+        if parents:
+            rules.extend(f"{parent} {{ {declarations} }}" for parent in parents)
+        else:  # Inside of an at-rule without selectors, such as ``@font-face``
+            rules.append(declarations)
 
-        if content and parents:
-            result.append(f"{' '.join(parents)} {{ {' '.join(content)} }}")
-        elif content:  # Inside of an at-rule without selectors, such as ``@font-face``
-            result.append(" ".join(content))
+    for key, value in nested:
+        selectors: list[str] = []
+        for name in (key,) if isinstance(key, str) else key:
+            if name.startswith("@"):
+                # The selectors around an at-rule belong inside of it
+                content: list[str] = []
+                _write_rules(value, parents, content)
+                rules.append(f"{name} {{ {' '.join(content)} }}")
+            elif parents:
+                selectors.extend(f"{parent} {name}" for parent in parents)
+            else:
+                selectors.append(name)
+        if selectors:
+            _write_rules(value, selectors, rules)
 
-    return escape_css(separator.join(result))
+
+def _split_rule(
+    styles: Mapping[Any, Any],
+) -> tuple[str, list[tuple[Any, Mapping[Any, Any]]]]:
+    """Get the formatted declarations and the nested rules."""
+    declarations: list[str] = []
+    nested: list[tuple[Any, Mapping[Any, Any]]] = []
+    for key, value in styles.items():
+        if isinstance(value, Template):
+            value = format_css_template(value)
+        if isinstance(value, str | int | float):
+            declarations.append(f"{to_css_property(key)}: {value};")
+        elif isinstance(value, Mapping):
+            nested.append((key, value))
+    return " ".join(declarations), nested
 
 
 class CachedStyles(dict[str | tuple[str, ...], Any]):
