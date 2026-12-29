@@ -1,7 +1,8 @@
 from abc import ABCMeta, abstractmethod
+from collections.abc import Mapping
 from copy import copy
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, Self
+from typing import TYPE_CHECKING, Any, Final, Literal, Self
 
 from ludic.base import BaseElement
 
@@ -268,7 +269,16 @@ class Theme(metaclass=ABCMeta):
         return theme
 
     def use[T: "BaseElement"](self, element: T) -> T:
-        """Apply the theme to an element.
+        """Apply the theme to an element and everything in it.
+
+        Components read it from ``self.theme`` and a ``style`` element passes it to its
+        function. For a page, the styles in its :class:`ludic.catalog.pages.Head` are
+        rendered with it too::
+
+            dark.use(HtmlPage(Head(title="Orders"), Body(...)))
+
+        The theme used for a part of the page wins there over the one of the page. The
+        styles of components are in the head only once, so a part does not change them.
 
         Args:
             element (_T): Element to apply the theme to.
@@ -335,9 +345,24 @@ class LightTheme(Theme):
 
 _DEFAULT_THEME: Theme = LightTheme()
 
+PAGE_THEME: Final = "_page_theme"
+"""The key in the context for the theme in the head of the page.
+
+The context of a parent wins over the one of an element, so with the key "theme", it
+would win over ``theme.use(...)`` for a part of the page.
+"""
+
 
 def get_default_theme() -> Theme:
     """Get the default theme."""
+    return _DEFAULT_THEME
+
+
+def get_context_theme(context: Mapping[str, Any]) -> Theme:
+    """Get the theme that an element with this context uses."""
+    for key in ("theme", PAGE_THEME):
+        if isinstance(theme := context.get(key), Theme):
+            return theme
     return _DEFAULT_THEME
 
 

@@ -39,6 +39,11 @@ class DummyParser(BaseParser[Any]):
     def __init__(self, form: FormData) -> None:
         self.form = form
 
+    def parse(self) -> Any:
+        return self.form
+
+    validate = parse
+
 
 class DummyRequest(Request):
     path_params: dict[str, str] = {}
@@ -237,7 +242,7 @@ def test_extract_from_request_all_types() -> None:
     request = DummyRequest()
     request.__class__.__name__ = "WebSocket"
     result = asyncio.run(extract_from_request(handler, request))
-    assert set(result.keys()) == {"form", "req", "qp", "hdr"}
+    assert set(result.keys()) == {"parser", "form", "req", "qp", "hdr"}
 
     websocket_request = DummyWebSocket()
     websocket_result = asyncio.run(extract_from_request(handler, websocket_request))

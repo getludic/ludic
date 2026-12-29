@@ -81,6 +81,11 @@ def is_empty(value: Any) -> bool:
     return isinstance(value, str) and not value.strip()
 
 
+def is_file(type_: Any) -> bool:
+    """Check if it is ``UploadFile``, also the one of FastAPI, which is a subclass."""
+    return isinstance(type_, type) and issubclass(type_, UploadFile)
+
+
 _MESSAGES: Final[Mapping[Any, str]] = {
     int: "Enter a whole number.",
     float: "Enter a number.",
@@ -104,6 +109,8 @@ def get_message(field: Field, value: Any = None) -> str:
         isinstance(field.type, type) and issubclass(field.type, Enum)
     ):
         return "Choose one of the options."
+    if is_file(field.type):
+        return _MESSAGES[UploadFile]
     if value is None or is_empty(value):
         return _MESSAGES.get(field.type, "Fill in this field.")
     try:
@@ -112,8 +119,7 @@ def get_message(field: Field, value: Any = None) -> str:
     except Exception:
         return _MESSAGES.get(field.type, "Enter a valid value.")
     # It has the right type, but a function did not accept it
-    is_file = field.type is UploadFile
-    return _MESSAGES[UploadFile] if is_file else "Enter a valid value."
+    return "Enter a valid value."
 
 
 def is_not_chosen(field: Field, value: Any) -> bool:
@@ -126,13 +132,13 @@ def is_not_chosen(field: Field, value: Any) -> bool:
 
 def has_more_than_text(field: Field) -> bool:
     """Check if the type is a file or a list, so one text is not enough."""
-    is_known = field.type is UploadFile or get_origin(field.type) is list
+    is_known = is_file(field.type) or get_origin(field.type) is list
     return is_known and is_plain(field.function)
 
 
 def get_item(field: Field) -> Field:
     """Get what the type of a list says about its items, or the field of a file."""
-    return field if field.type is UploadFile else read_field(get_args(field.type)[0])
+    return field if is_file(field.type) else read_field(get_args(field.type)[0])
 
 
 def read_values(field: Field, values: list[Any]) -> Any:
@@ -141,11 +147,26 @@ def read_values(field: Field, values: list[Any]) -> Any:
     values = [
         value for value in values if not isinstance(value, UploadFile) or value.filename
     ]
-    if field.type is UploadFile:
+    if is_file(field.type):
         return values[-1] if values else None
     item = get_item(field)
-    if item.type is not UploadFile and any(isinstance(v, UploadFile) for v in values):
+    if not is_file(item.type) and any(isinstance(v, UploadFile) for v in values):
         raise TypeError("The form sent a file instead of a text")
     if function := None if is_plain(item.function) else item.function:
         values = [function(value) for value in values]
     return [convert(item, value) for value in values]
+
+
+def get_checked(field: Field, value: Any) -> Any:
+    """Get the value for the check of its type.
+
+    A form has only files of Starlette. FastAPI accepts them for its own ``UploadFile``,
+    so an object of the declared class takes their place in the check.
+    """
+    is_known = is_file(field.type) or get_origin(field.type) is list
+    type_: Any = get_item(field).type if is_known else None
+    if type_ is UploadFile or not is_file(type_):
+        return value
+    if isinstance(value, list):
+        return [get_checked(get_item(field), item) for item in value]
+    return object.__new__(type_) if isinstance(value, UploadFile) else value

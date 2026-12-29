@@ -535,6 +535,8 @@ unset_in_catalog = [
     Table(TableHead("x"), head_attrs=None, id=None),
     Block("x", id=None),
     Body(htmx_version=None),
+    Body("x", hx_boost="true", class_="a", style={"color": "red"}, data_theme="dark"),
+    Link("x", to="/", class_="big", rel="next", data_id=1),
 ]
 
 

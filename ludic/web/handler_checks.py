@@ -12,20 +12,13 @@ from uuid import UUID
 
 from starlette.convertors import Convertor, PathConvertor, StringConvertor
 
-from ludic.checks import LudicWarning, warn_caller
-
-
-class UnfilledParameterWarning(LudicWarning):
-    """A request has a query parameter that the handler does not get."""
-
-
-class PathParameterWarning(LudicWarning):
-    """A handler declares a type, but it gets a text from the path."""
-
-
-class PathValueWarning(LudicWarning):
-    """A parameter of a path is probably a mistake: it is ``None`` or has a query."""
-
+from ludic.checks import (
+    LudicWarning,
+    PathParameterWarning,
+    PathValueWarning,
+    UnfilledParameterWarning,
+    warn_caller,
+)
 
 _QUERY: Final = re.compile(r"\?[\w.\[\]-]+=")
 # What to write in the path. The other types have to be converted in the handler.

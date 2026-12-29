@@ -1,6 +1,12 @@
 # Examples
 
-All the examples currently correspond reimplementation of samples from [htmx.org](https://htmx.org/examples/lazy-load/).
+Most of the examples are reimplementations of samples from [htmx.org](https://htmx.org/examples/lazy-load/).
+
+[`books.py`](books.py) is the app from the main README. It does not need the other files, so [uv](https://docs.astral.sh/uv/) can run it from its address:
+
+```bash
+uv run https://raw.githubusercontent.com/getludic/ludic/main/examples/books.py
+```
 
 ## Documentation
 

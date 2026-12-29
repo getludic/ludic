@@ -22,7 +22,7 @@ from types import (
 from typing import Any, Final
 
 from .base import WRITERS, BaseElement
-from .checks import LudicWarning, _get_caller
+from .checks import ChildWarning, _get_caller
 from .format import ENDLESS, ElementHTML
 from .page_checks import _find_place, warn_at
 
@@ -37,10 +37,6 @@ _CONTAINERS: Final = frozenset(
     "article aside audio body colgroup div dl fieldset footer form head header html "
     "main nav ol picture section select table tbody tfoot thead tr ul video".split()
 )
-
-
-class ChildWarning(LudicWarning):
-    """A child of an element is in the page as something else than expected."""
 
 
 class _Recent(threading.local):

@@ -26,8 +26,7 @@ from ludic import Blank, Component, GlobalAttrs
 from ludic.base import BaseElement
 from ludic.catalog.layouts import Stack
 from ludic.catalog.typography import Paragraph
-from ludic.checks import check_attributes
-from ludic.child_checks import ChildWarning
+from ludic.checks import ChildWarning, check_attributes
 from ludic.elements import Element
 from ludic.types import AnyChildren, JavaScript, Safe
 

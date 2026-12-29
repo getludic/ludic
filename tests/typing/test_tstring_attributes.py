@@ -5,7 +5,7 @@ from typing import Any, TypeVar, Unpack, get_args, get_origin, get_type_hints
 
 import pytest
 
-from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf
+from ludic.attrs import AttrText, GlobalAttrs, GlobalAttrsOf, HyperlinkAttrs
 from ludic.base import BaseElement
 from ludic.catalog.headers import H1
 from ludic.catalog.navigation import NavHeader
@@ -84,7 +84,31 @@ def test_tstring_renders_like_text(name: str) -> None:
         assert result == expected, key
         assert "Template(" not in result, key
         tested += 1
-    assert tested or not hints or name == "Body"
+    assert tested or not hints
+
+
+@pytest.mark.filterwarnings("ignore:The hrgroup element:DeprecationWarning")
+@pytest.mark.parametrize("name", CLASSES)
+def test_global_attributes_are_not_lost(name: str) -> None:
+    """A component must render the global attributes that its types accept."""
+    cls: Any = CLASSES[name]
+    spec, hints = _get_attrs(cls)
+    children = CHILDREN.get(name, () if cls.void_element else ("x",))
+    if name in ("Sidebar", "WithSidebar"):
+        children = ("x", "y")
+    required = {
+        key: REQUIRED[key] for key in (get_origin(spec) or spec).__required_keys__
+    }
+    names = {*get_type_hints(GlobalAttrs)}
+    if name == "Link":
+        names |= get_type_hints(HyperlinkAttrs).keys()
+
+    special = {"style": {"color": "kept"}, "classes": ["kept"]}
+    special |= {"dataset": {"x": "kept"}, "attrs": {"x": "kept"}}
+    for key in hints.keys() & names - required.keys():
+        value = special.get(key, "kept")
+        html = cls(*children, **required, **{key: value}).to_html()
+        assert "kept" in html, key
 
 
 def test_component_that_accepts_tstrings() -> None:

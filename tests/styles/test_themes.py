@@ -1,14 +1,17 @@
 import copy
 import pickle
+import re
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import fields, is_dataclass
 from typing import Any, override
 
 import pytest
 
 from ludic.attrs import GlobalAttrs
-from ludic.catalog.pages import HtmlPage
-from ludic.components import Component
+from ludic.base import BaseElement
+from ludic.catalog.pages import Body, Head, HtmlPage
+from ludic.components import Blank, Component
 from ludic.html import a, b, div, style
 from ludic.styles.collect import from_components
 from ludic.styles.highlight import LudicLight
@@ -145,6 +148,83 @@ def test_theme_of_a_function_in_a_style_element() -> None:
     assert "color: foo;" in foo.use(Page()).to_html()
     assert "color: foo;" in create(theme=foo).to_html()
     assert "color: foo;" in div(create(theme=foo)).to_html()
+
+
+class ThemeName(Component[str, GlobalAttrs]):
+    @override
+    def render(self) -> div:
+        names = style(lambda theme: {"b": {"color": theme.name}})
+        return div(self.theme.name, names)
+
+
+def get_themes(page: BaseElement) -> tuple[str, str]:
+    """Get the theme of the styles in the head and of a component in the body."""
+    styles, content = page.to_html().split("<body>")
+    (inside,) = re.findall(r"<div>(\w+)<style>", content)
+    assert f"color: {inside};" in content  # The function in the style has the same one
+    name = "dark" if "color-scheme: dark" in styles else "light"
+    return name, inside
+
+
+def test_theme_of_a_page() -> None:
+    light, dark = LightTheme(), DarkTheme()
+
+    def page(**attrs: Any) -> HtmlPage:
+        return HtmlPage(Head(**attrs), Body(ThemeName()))
+
+    for default in (light, dark):
+        set_default_theme(default)
+        assert get_themes(page()) == (default.name, default.name)
+        assert get_themes(page(theme=None)) == (default.name, default.name)
+        for theme in (light, dark):
+            assert get_themes(theme.use(page())) == (theme.name, theme.name)
+            assert get_themes(theme.use(Blank(page()))) == (theme.name, theme.name)
+            assert get_themes(page(theme=theme)) == (theme.name, theme.name)
+
+    # The head keeps its own theme, everything else has the one of the page
+    assert get_themes(light.use(page(theme=dark))) == ("dark", "light")
+    # The theme of a part wins over both
+    for part in (Body(light.use(ThemeName())), light.use(Body(ThemeName()))):
+        assert get_themes(HtmlPage(Head(theme=dark), part)) == ("dark", "light")
+        assert get_themes(dark.use(HtmlPage(Head(), part))) == ("dark", "light")
+    # Also the theme of a style element
+    names = style(lambda theme: {"b": {"color": theme.name}}, theme=light)
+    assert "color: light;" in dark.use(div(names)).to_html()
+    set_default_theme(light)
+    page_of_parts = HtmlPage(dark.use(Head()), Body(ThemeName()))
+    assert get_themes(page_of_parts) == ("dark", "light")
+
+
+def test_theme_of_a_page_in_its_head() -> None:
+    names = style(lambda theme: {"b": {"color": theme.name}})
+    attrs: Any = {"load_styles": False}
+    set_default_theme(LightTheme())
+
+    page = HtmlPage(Head(names, theme=DarkTheme(), **attrs), Body())
+    assert "color: dark;" in page.to_html()
+    page = DarkTheme().use(HtmlPage(Head(names, **attrs), Body()))
+    assert "color: dark;" in page.to_html()
+    assert "color: light;" in HtmlPage(Head(names, **attrs), Body()).to_html()
+
+
+def test_theme_of_a_page_does_not_stay_on_its_parts() -> None:
+    light, dark = LightTheme(), DarkTheme()
+    set_default_theme(light)
+    plain, with_theme, content = Head(), Head(theme=dark), Body(ThemeName())
+    pages: list[tuple[Callable[[], BaseElement], tuple[str, str]]] = [
+        (lambda: dark.use(HtmlPage(plain, content)), ("dark", "dark")),
+        (lambda: HtmlPage(plain, content), ("light", "light")),
+        (lambda: HtmlPage(with_theme, content), ("dark", "dark")),
+        (lambda: light.use(HtmlPage(with_theme, content)), ("dark", "light")),
+    ]
+    pages *= 5
+    with ThreadPoolExecutor(4) as pool:
+        found = list(pool.map(lambda item: get_themes(item[0]()), pages))
+    assert found == [expected for _, expected in pages]
+
+    page = HtmlPage(with_theme, content)
+    page.to_html()
+    assert not (page.context or with_theme.context or content.context)
 
 
 def test_element_theme_switching() -> None:

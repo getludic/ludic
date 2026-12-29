@@ -54,6 +54,17 @@ class _Inherited(threading.local):
 _INHERITED: Final = _Inherited()
 
 
+def _merge(own: dict[str, Any], inherited: Mapping[str, Any]) -> dict[str, Any]:
+    """Merge the contexts. What is inherited wins, except for the theme.
+
+    So ``theme.use(part)`` also works inside of a page with another theme.
+    """
+    context = {**own, **inherited}
+    if "theme" in own:
+        context["theme"] = own["theme"]
+    return context
+
+
 def call_with_context[T](
     element: BaseElement, function: Callable[[], T], inherited: Context
 ) -> tuple[T, dict[str, Any]]:
@@ -68,7 +79,7 @@ def call_with_context[T](
     """
     # Every component is rendered here, so this avoids merging empty dictionaries.
     if own := element._own_context:
-        context = {**own, **inherited} if inherited else {**own}
+        context = _merge(own, inherited) if inherited else {**own}
     else:
         context = {**inherited} if inherited else {}
     contexts, key = _INHERITED.contexts, id(element)
@@ -89,7 +100,7 @@ def call_with_context[T](
 def _get_context(element: BaseElement, context: Context) -> Context:
     """Get the context of the element together with the one that it inherits."""
     if own := element._own_context:
-        return {**own, **context} if context else own
+        return _merge(own, context) if context else own
     return context
 
 

@@ -6,26 +6,30 @@ import sys
 import warnings
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from pathlib import Path
+from pkgutil import walk_packages
 from typing import Any, NotRequired, TypeVar, Unpack, override
 
 import pytest
 from typing_extensions import TypedDict
 
+import ludic.checks
 import ludic.html as h
 from ludic import Attrs, Block, Component, ComponentStrict, GlobalAttrs, compiled
 from ludic.base import BaseElement
 from ludic.catalog.buttons import ButtonPrimary
 from ludic.catalog.forms import SelectField, TextAreaField
+from ludic.catalog.typography import Link
 from ludic.checks import (
     _ARIA_NAMES,
     AccessibilityWarning,
+    ChildWarning,
     LudicWarning,
     UnknownAttributeWarning,
     _get_known,
     check_attributes,
 )
-from ludic.child_checks import ChildWarning
 from ludic.elements import Element
 from ludic.types import AnyChildren, TAttrs
 from ludic.web import LudicApp
@@ -50,6 +54,16 @@ class Card(Component[AnyChildren, CardAttrs]):
     @override
     def render(self) -> h.div:
         return h.div(*self.children, **self.attrs)  # type: ignore[misc]
+
+
+class ClassesAttrs(Attrs, total=False):
+    classes: list[str]
+
+
+class OnlyClasses(Component[AnyChildren, ClassesAttrs]):
+    @override
+    def render(self) -> h.div:
+        return h.div(*self.children, **self.attrs)
 
 
 class HandWritten(Component[AnyChildren, BadgeAttrs]):
@@ -145,6 +159,8 @@ mistakes: Any = h  # Type checkers would report the mistakes
 this: Any = sys.modules[__name__]
 any_badge: Any = Badge
 any_card: Any = Card
+any_link: Any = Link
+any_classes: Any = OnlyClasses
 any_select_field: Any = SelectField
 any_text_area_field: Any = TextAreaField
 
@@ -221,6 +237,14 @@ def test_mistakes(create: Callable[[], object], name: str, match: str | None) ->
             lambda: mistakes.textarea(value="x"),
             "textarea got an unknown attribute 'value'. "
             "Its text is a child: textarea('text').",
+        ),
+        (
+            lambda: any_link("x", href="/"),
+            "Link got an unknown attribute 'href'. Did you mean 'to'?",
+        ),
+        (
+            lambda: any_classes(class_="x"),
+            "OnlyClasses got an unknown attribute 'class_'. Write classes=[...].",
         ),
         (
             lambda: mistakes.select(value="x"),
@@ -482,10 +506,20 @@ def test_on_in_pytest(tmp_path: Path, filters: list[str], result: str) -> None:
     assert ("Did you mean 'class_'?" in process.stdout) is ("passed in" not in result)
 
 
-def test_docstring_names_all_warnings() -> None:
-    from ludic import child_checks  # noqa: F401
-    from ludic.web import handler_checks  # noqa: F401
+def test_all_warnings_are_in_one_module() -> None:
+    """So ``ignore::ludic.checks.ChildWarning`` works in the settings of pytest."""
+    for module in walk_packages(ludic.__path__, "ludic."):
+        if module.name != "ludic.mypy_plugin":  # Only mypy can import it
+            import_module(module.name)
 
-    for cls in LudicWarning.__subclasses__():
-        if cls.__module__.startswith("ludic."):
-            assert f"``{cls.__name__}``" in str(check_attributes.__doc__)
+    found: set[type[LudicWarning]] = set()
+    parents: list[type[LudicWarning]] = [LudicWarning]
+    while parents:
+        children = parents.pop().__subclasses__()
+        parents += children
+        found |= {cls for cls in children if cls.__module__.startswith("ludic.")}
+    assert ChildWarning in found
+    for cls in found:
+        assert getattr(ludic.checks, cls.__name__, None) is cls
+        assert cls.__module__ == "ludic.checks"
+        assert f"``{cls.__name__}``" in str(check_attributes.__doc__)

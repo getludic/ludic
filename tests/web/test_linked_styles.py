@@ -122,6 +122,46 @@ def test_page_links_to_served_styles() -> None:
     assert head.headers == response.headers
 
 
+def test_own_layouts_in_linked_styles() -> None:
+    """The space between plain elements is taken away as in a page with its styles."""
+    rule = "<style>\n:where(.own) > * { margin: 0; }\n</style>"
+    own = style({".own": {"display": "flex"}})
+
+    class LinkedLayout(Component[AnyChildren, NoAttrs]):
+        styles = {".linked-layout": {"display": "grid"}}
+
+    app = LudicApp()
+    app.get("/")(lambda: HtmlPage(Head(own), Body("Hi")))
+    try:
+        with TestClient(app) as client:
+            html = client.get("/").text
+            [url] = stylesheets(html)
+            css = client.get(url).text
+        inline = HtmlPage(Head(own), Body("Hi")).to_html()
+        elsewhere = Head(own, styles_url="/my.css").to_html()
+        loaded = format_styles(from_loaded())
+    finally:
+        COMPONENT_REGISTRY.pop("LinkedLayout", None)
+
+    assert css == loaded
+    assert ", .linked-layout) > * { margin: 0; }" in css
+    assert css in inline
+    for page_ in (html, inline, elsewhere):
+        assert page_.count(rule) == 1
+        assert page_.index(rule) < page_.index(own.to_html())
+    assert html.index(url) < html.index(rule)
+    assert elsewhere.index("/my.css") < elsewhere.index(rule)
+
+
+def test_theme_used_for_the_page() -> None:
+    app = LudicApp()
+    app.get("/")(lambda: DarkTheme().use(page()))
+
+    with TestClient(app) as client:
+        [url] = stylesheets(client.get("/").text)
+        assert client.get(url).text == format_styles(from_loaded(theme=DarkTheme()))
+
+
 def test_dark_theme() -> None:
     app = LudicApp()
 

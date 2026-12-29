@@ -118,9 +118,9 @@ from .styles import (
     format_styles,
     from_components,
     from_loaded,
-    get_default_theme,
 )
 from .styles.collect import CachedStyles
+from .styles.themes import get_context_theme
 from .styles.types import TTheme
 from .types import (
     AnyChildren,
@@ -856,8 +856,7 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         super().__init__(styles, **attrs)
 
         if isinstance(theme, Mapping):
-            from .checks import warn_caller
-            from .style_checks import StyleWarning
+            from .checks import StyleWarning, warn_caller
 
             message = "style got two dictionaries and uses only the first. Join them."
             warn_caller(message, StyleWarning)
@@ -923,7 +922,7 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         elif isinstance(styles, Mapping):
             return styles
         else:
-            theme: Any = self.context.get("theme") or get_default_theme()
+            theme: Any = get_context_theme(self.context)
             return styles(theme)
 
     @styles.setter

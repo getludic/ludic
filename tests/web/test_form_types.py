@@ -5,6 +5,7 @@ from io import BytesIO
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 import pytest
+from fastapi import UploadFile as FastAPIUploadFile
 from starlette.datastructures import FormData, UploadFile
 from starlette.testclient import TestClient
 
@@ -64,6 +65,10 @@ def file(name: str = "a.png", content: bytes = b"1") -> UploadFile:
     return UploadFile(BytesIO(content), filename=name, size=len(content))
 
 
+def FileSize(value: UploadFile) -> Any:
+    return value.size
+
+
 def double(text: str) -> int:
     return int(text) * 2
 
@@ -95,6 +100,11 @@ def test_list() -> None:
         (list[str], ["a", file()]),
         (list[int], ["1", file()]),
         (list[UploadFile], [file(), "a"]),
+        (FastAPIUploadFile, ["a"]),
+        (FastAPIUploadFile, [file("", b"")]),
+        (FastAPIUploadFile | None, []),
+        (list[FastAPIUploadFile], [file(), "a"]),
+        (list[Annotated[FastAPIUploadFile, FileSize]], [file()]),
         (list[dict[str, str]], ["a"]),
         (UploadFile, ["a"]),
         (UploadFile, [file("", b"")]),
@@ -115,7 +125,10 @@ def test_wrong_values(type_: Any, values: list[Any]) -> None:
 
 @pytest.mark.parametrize(
     "type_",
-    [UploadFile, UploadFile | None, NotRequired[UploadFile], list[UploadFile]],
+    [
+        *(UploadFile, UploadFile | None, NotRequired[UploadFile], list[UploadFile]),
+        *(FastAPIUploadFile, list[FastAPIUploadFile]),
+    ],
 )
 def test_form_without_enctype(type_: Any) -> None:
     """The browser sends only the name of the file, or an empty text."""
@@ -155,15 +168,65 @@ def test_function_of_a_list_gets_the_last_text() -> None:
         read(Annotated[list[str], str.split])
 
 
-def test_file() -> None:
+@pytest.mark.parametrize("cls", [UploadFile, FastAPIUploadFile])
+def test_file(cls: Any) -> None:
     photo, empty = file(), file("", b"")
-    assert read(UploadFile, photo) is photo
-    assert read(UploadFile | None, photo) is photo
-    assert read(UploadFile | None, empty) is None
-    assert read(NotRequired[UploadFile], empty) is MISSING
-    assert read(NotRequired[UploadFile]) is MISSING
-    assert read(list[UploadFile], photo, photo) == [photo, photo]
-    assert read(list[UploadFile], empty) == []
+    assert read(cls, photo) is photo
+    assert read(cls | None, photo) is photo
+    assert read(cls | None, empty) is None
+    assert read(NotRequired[cls], empty) is MISSING
+    assert read(NotRequired[cls]) is MISSING
+    assert read(list[cls], photo, photo) == [photo, photo]
+    assert read(list[cls], empty) == []
+    assert read(list[cls] | None, photo) == [photo]
+    assert read(Annotated[cls, lambda value: value], photo) is photo
+
+
+@pytest.mark.parametrize("cls", [UploadFile, FastAPIUploadFile])
+def test_messages_and_fields_of_a_file(cls: Any) -> None:
+    spec = create_spec(
+        "spec",
+        {
+            "photo": Annotated[cls, FieldMeta(type="file")],
+            "others": Annotated[list[cls], FieldMeta(type="file")],
+        },
+    )
+    data = FormData([("photo", file("")), ("others", "a.png")])
+    with pytest.raises(ValidationError) as error:
+        any_parser[spec](data).validate()
+    assert error.value.errors == {
+        "photo": "Choose a file.",
+        "others": "Choose a file.",
+    }
+    html = Form(*create_fields(data, spec=spec, errors=error.value.errors)).to_html()
+    assert html.count('type="file"') == html.count("Choose a file.") == 2
+    assert 'enctype="multipart/form-data"' in html
+
+
+def test_parser_of_a_class() -> None:
+    class RowAttrs(Attrs):
+        count: int
+
+    class RowParser(Parser[RowAttrs]):
+        pass
+
+    class SmallRowParser(RowParser):
+        pass
+
+    data = FormData([("count", "1")])
+    assert RowParser(data).validate() == {"count": 1}
+    assert SmallRowParser(data).validate() == {"count": 1}
+    assert Parser(data, spec=RowAttrs).validate() == {"count": 1}
+    with pytest.raises(TypeError, match="Could not collect type information"):
+        Parser(data).validate()
+
+    app = LudicApp()
+
+    @app.post("/")
+    def add(row: RowParser) -> p:
+        return p(row.validate()["count"])
+
+    assert TestClient(app).post("/", data={"count": "2"}).text == "<p>2</p>"
 
 
 @pytest.mark.parametrize(

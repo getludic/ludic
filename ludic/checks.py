@@ -74,6 +74,26 @@ class FormEncodingWarning(LudicWarning):
     """A form sends only the name of a file, because it has no ``enctype``."""
 
 
+class ChildWarning(LudicWarning):
+    """A child of an element is in the page as something else than expected."""
+
+
+class StyleWarning(LudicWarning):
+    """Styles do something else than expected, or browsers skip a part of them."""
+
+
+class UnfilledParameterWarning(LudicWarning):
+    """A request has a query parameter that the handler does not get."""
+
+
+class PathParameterWarning(LudicWarning):
+    """A handler declares a type, but it gets a text from the path."""
+
+
+class PathValueWarning(LudicWarning):
+    """A parameter of a path is probably a mistake: it is ``None`` or has a query."""
+
+
 class SubmittedText(str):
     """A text from a form. A wrong one is a mistake of a person, not of the code."""
 
@@ -193,6 +213,8 @@ def _get_advice(cls: type[BaseElement], key: str, known: frozenset[str]) -> str 
         return "Did you mean 'for_'?"
     if key in ("text", "children") and not cls.void_element:
         return "Children are positional arguments, not attributes."
+    if key == "href" and "to" in known:
+        return "Did you mean 'to'?"
     html_name = cls.html_name or getattr(cls, "_field_name", None)
     if key == "value" and html_name == "textarea":
         return f"Its text is a child: {cls.__name__}('text')."
@@ -209,6 +231,9 @@ def _get_message(cls: type[BaseElement], key: str) -> str | None:
         return None
     name = _get_html_name(key)
     names = {_get_html_name(item): item for item in sorted(known, reverse=True)}
+    if name == "class" and "class_" not in known and "classes" in known:
+        # The same attribute in HTML, but the component reads only the list
+        return f"{cls.__name__} got an unknown attribute {key!r}. Write classes=[...]."
     if not name.strip("_") or name in {*names, *_VALID_NAMES}:  # hyperscript has "_"
         return None
     if name.startswith(_FREE_PREFIXES):
@@ -322,7 +347,9 @@ def _check(self: BaseElement, attrs: Iterable[str], frame: FrameType | None) -> 
 def check_attributes(enabled: bool = True) -> None:
     """Warn about unknown attributes of elements and components during development.
 
-    That is an ``UnknownAttributeWarning``. All warnings inherit from ``LudicWarning``.
+    That is an ``UnknownAttributeWarning``. All warnings are in ``ludic.checks`` and
+    inherit from ``LudicWarning``. To turn off one of them in pytest, add for example
+    ``"ignore::ludic.checks.ChildWarning"`` to ``filterwarnings``.
 
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
     reports a form field without a name for screen readers and a page without ``lang``
