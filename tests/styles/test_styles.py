@@ -1,4 +1,5 @@
 import copy
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -87,6 +88,49 @@ def test_styles_nested_formatting() -> None:
             "</style>"
         )
     )
+
+
+@pytest.mark.parametrize("key", ["margin", "--size", "-webkit-mask", "COLOR", " top "])
+@pytest.mark.parametrize("value", [{}, {",b": {"top": 0}}, {"a": 1}])
+def test_dictionary_is_not_the_value_of_a_property(key: str, value: Any) -> None:
+    rule: Any = {"top": 0, key: value}
+    message = f"^'{key.strip().lower()}' is a property of CSS, "
+    several: tuple[Any, ...] = (
+        {".a": rule},
+        {(".a", ".b"): rule},
+        {".a": {".b": rule}},
+        {"@media print": {".a": rule}},
+        {"@keyframes x": {"from": rule}},
+    )
+    for styles in several:
+        with pytest.raises(TypeError, match=message):
+            format_styles(styles)
+        with pytest.raises(TypeError, match=message):
+            style(styles).to_html()
+
+
+def test_dictionaries_that_are_rules() -> None:
+    rule: Any = {"top": 0}
+    for name in ("cursor", "filter", "font", "marker", "mask", "h2", "my-a"):
+        styles: Any = {".a": {name: rule}}
+        assert format_styles(styles) == f".a {name} {{ top: 0; }}"
+    # On the first level, there are only selectors
+    assert format_styles({"margin": rule}) == "margin { top: 0; }"
+    styles = {"@media print": {"margin": rule}}
+    assert format_styles(styles) == "@media print { margin { top: 0; } }"
+
+
+@pytest.mark.parametrize("value", ["[]", '["a", "b"]', '[{",b": {"top": 1}}]', "null"])
+def test_values_from_json_that_are_left_out(value: str) -> None:
+    for name in ("margin", "--size", "font"):
+        styles: Any = {".a": {"top": 0, name: json.loads(value)}}
+        assert format_styles(styles) == ".a { top: 0; }"
+
+
+def test_values_from_json() -> None:
+    for value, text in (("true", "True"), ("-1.5", "-1.5"), ("NaN", "nan")):
+        styles: Any = {".a": {"margin": json.loads(value)}}
+        assert format_styles(styles) == f".a {{ margin: {text}; }}"
 
 
 def test_styles_with_at_rule() -> None:
