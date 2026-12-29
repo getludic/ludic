@@ -277,6 +277,24 @@ def get_narrow_elements(theme: Theme) -> GlobalStyles:
     }
 
 
+def get_printed_elements() -> GlobalStyles:
+    """Get the rules of plain elements for paper, see ``HtmlPage``.
+
+    Paper has its own margins, and a wide table needs the place.
+    """
+    return {
+        (
+            ":where(body)",
+            f":where(body, body > div:not([class])) > {_CONTAINER}",
+        ): {
+            "padding-inline": "0",
+        },
+        ":where(body, main, .stack, :not([class])) > :where(.navbar)": {
+            "margin-inline": "0",
+        },
+    }
+
+
 def get_plain_elements(theme: Theme) -> GlobalStyles:
     """Get the rules that make plain elements look like components of the catalog.
 

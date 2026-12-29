@@ -516,6 +516,11 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
                 },
                 **looks.get_narrow_elements(theme),
             },
+            **(
+                {"@media print": looks.get_printed_elements()}
+                if theme.style_plain_elements
+                else {}
+            ),
             # utilities
             ".text-align-center": {
                 "text-align": _important("center"),

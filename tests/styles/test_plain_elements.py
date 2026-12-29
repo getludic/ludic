@@ -130,7 +130,11 @@ def get_gap(node: Node) -> str:
 
 
 def get_selectors(theme: Theme) -> Iterator[str]:
-    for rules in (looks.get_plain_elements(theme), looks.get_narrow_elements(theme)):
+    for rules in (
+        looks.get_plain_elements(theme),
+        looks.get_narrow_elements(theme),
+        looks.get_printed_elements(),
+    ):
         for key in rules:
             yield from (key,) if isinstance(key, str) else key
 
@@ -368,11 +372,25 @@ def test_pictures_keep_their_size() -> None:
     assert get_style(logo, "max-inline-size") == THEMES[0].measure
 
 
+def test_no_space_at_the_sides_of_paper() -> None:
+    """Paper has its own margins, so a wide table would only lose a column."""
+    [around, navbar] = looks.get_printed_elements()
+    css = format_styles(from_components(HtmlPage, theme=LightTheme()))
+    assert "@media print" in css
+    off = LightTheme(style_plain_elements=False)
+    assert "@media print" not in format_styles(from_components(HtmlPage, theme=off))
+    for root in (get_page(p("A")), get_page(main(p("A"))), get_page(Stack(p("A")))):
+        padded = [node for node in root.walk() if get_space(node) not in ("", "0")]
+        assert padded
+        assert all(any(match(node, part) for part in around) for node in padded)
+    assert isinstance(navbar, str)
+
+
 def test_wide_tables_scroll_on_phones() -> None:
     [selector] = looks.get_narrow_elements(LightTheme())
     assert isinstance(selector, str)
     css = format_styles(from_components(HtmlPage, theme=LightTheme()))
-    [media] = [line for line in css.splitlines() if line.startswith("@media")]
+    [media] = [line for line in css.splitlines() if line.startswith("@media screen")]
     assert selector in media
     root = get_page(main(table()), Table(TableHead("A"), TableRow("1")))
     assert match(find(root, "table"), selector)
