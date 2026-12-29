@@ -267,6 +267,7 @@ class _HtmxAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     ws_connect: Annotated[T | N, Alias("ws-connect")]
     ws_send: Annotated[T | N, Alias("ws-send")]
     sse_connect: Annotated[T | N, Alias("sse-connect")]
+    sse_close: Annotated[T | N, Alias("sse-close")]
     sse_send: Annotated[T | N, Alias("sse-send")]
     sse_swap: Annotated[T | N, Alias("sse-swap")]
 
