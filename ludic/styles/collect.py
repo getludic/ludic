@@ -95,7 +95,11 @@ def _split_rule(
     return " ".join(declarations), nested
 
 
-class CachedStyles(dict[str | tuple[str, ...], Any]):
+class CollectedStyles(dict[str | tuple[str, ...], Any]):
+    """Styles from components, which ``ludic.style_checks`` checks for each of them."""
+
+
+class CachedStyles(CollectedStyles):
     """Styles kept by ``from_loaded(cache=True)``, which are formatted only once.
 
     Pages share them, so they must not be changed.
@@ -266,7 +270,7 @@ def from_components(
     their own component, so they are repeated if more components have them.
     """
     theme = theme or get_default_theme()
-    all_styles: dict[str | tuple[str, ...], Any] = {}
+    all_styles = CollectedStyles()
     at_rules: Counter[str] = Counter()
     collected: dict[int, Any] = {}  # The objects are kept, so no other gets their id
 
