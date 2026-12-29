@@ -5,6 +5,7 @@ import pytest
 
 from ludic.attrs import Attrs
 from ludic.base import BaseElement
+from ludic.catalog.buttons import ButtonLink
 from ludic.catalog.forms import (
     ChoiceField,
     FieldMeta,
@@ -15,7 +16,7 @@ from ludic.catalog.forms import (
     TextAreaField,
     create_fields,
 )
-from ludic.catalog.headers import H1, H2, H3, H4, Anchor
+from ludic.catalog.headers import H1, H2, H3, H4, Anchor, WithAnchor
 from ludic.catalog.items import Key, Pairs, Value
 from ludic.catalog.lists import Item, List, NumberedList
 from ludic.catalog.messages import (
@@ -27,11 +28,12 @@ from ludic.catalog.messages import (
     Title,
 )
 from ludic.catalog.navigation import Navigation, NavItem
+from ludic.catalog.pages import Body
 from ludic.catalog.quotes import Quote
 from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow, create_rows
 from ludic.catalog.typography import Code, Link, Paragraph
 from ludic.components import Blank
-from ludic.html import b, li, meta, span, style
+from ludic.html import b, h2, li, meta, span, style
 from ludic.styles import themes
 from ludic.types import Safe
 from ludic.utils import get_element_attrs_annotations
@@ -915,3 +917,40 @@ def test_form_fields_are_as_wide_as_buttons() -> None:
     assert ".form-field { max-inline-size: 70ch; }" in css
     (rule,) = re.findall(r"\.form-field select \{(.*?)\}", css)[:1]
     assert "max-inline-size: none;" in rule
+
+
+def test_attributes_of_the_body() -> None:
+    page = Body("x", hx_boost="true", class_="a", id="b", data_theme="dark")
+    html = page.to_html()
+    for text in ('hx-boost="true"', 'class="a"', 'id="b"', 'data-theme="dark"'):
+        assert text in html.partition(">")[0]
+
+
+def test_attributes_of_links() -> None:
+    html = Link("x", to="/", class_="big", id="b").to_html()
+    assert html == '<a href="/" class="big" id="b">x</a>'
+    html = ButtonLink("x", to="/", class_="big", rel="next").to_html()
+    assert 'rel="next"' in html
+    assert re.search(r'class="[^"]*\bbig\b', html)
+    assert re.search(r'class="[^"]*\bbtn\b', html)
+    # An own target wins, but None is like a missing one
+    address = "https://example.com"
+    html = Link("x", to=address, target="_self").to_html()
+    assert html == f'<a href="{address}" target="_self">x</a>'
+    assert 'target="_blank"' in Link("x", to=address, target=None).to_html()
+
+
+def test_attributes_of_with_anchor() -> None:
+    header = h2("Two Words")
+    html = WithAnchor(header, id="my", title="y").to_html()
+    assert '<h2 id="my">' in html
+    assert 'href="#my"' in html
+    assert 'title="y"' in html.partition(">")[0]
+    # The header can be used again, because it is not changed
+    assert header.to_html() == "<h2>Two Words</h2>"
+    assert '<h2 id="two-words">' in WithAnchor(header).to_html()
+    # A header with an id keeps it
+    html = WithAnchor(h2("x", id="own"), id="my").to_html()
+    assert 'id="my"' in html.partition(">")[0]
+    assert '<h2 id="own">' in html
+    assert 'href="#own"' in html

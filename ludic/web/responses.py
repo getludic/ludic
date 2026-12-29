@@ -248,11 +248,9 @@ async def extract_from_request(  # noqa
             if isinstance(request, WebSocket):
                 if isinstance(annotation, type) and issubclass(annotation, WebSocket):
                     handler_kwargs[name] = request
-            elif (
-                (origin := get_origin(annotation)) is not None
-                and isinstance(origin, type)
-                and issubclass(origin, BaseParser)
-            ):
+            elif isinstance(
+                origin := get_origin(annotation) or annotation, type
+            ) and issubclass(origin, BaseParser):
                 # The request is closed with its files after the response is sent.
                 handler_kwargs[name] = annotation(await request.form())
             elif isinstance(annotation, UnionType):

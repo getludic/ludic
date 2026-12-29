@@ -12,10 +12,9 @@ from ludic.attrs import NoAttrs
 from ludic.base import BaseElement
 from ludic.catalog.layouts import Box
 from ludic.catalog.pages import Body, Head, HtmlPage
-from ludic.checks import check_attributes
+from ludic.checks import StyleWarning, check_attributes
 from ludic.components import Component
 from ludic.html import body, div, head, html, style
-from ludic.style_checks import StyleWarning
 from ludic.styles import from_components, from_loaded
 from ludic.styles.types import Size
 from ludic.types import AnyChildren

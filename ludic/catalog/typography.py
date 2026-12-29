@@ -1,4 +1,4 @@
-from typing import Literal, Never, NotRequired, Unpack, override
+from typing import Any, Literal, Never, NotRequired, Unpack, override
 
 try:
     from pygments import highlight
@@ -9,7 +9,12 @@ try:
 except ImportError:
     pygments_loaded = False
 
-from ludic.attrs import Attrs, AttrText, GlobalAttrs, HyperlinkAttrs, _GlobalAttrs
+from ludic.attrs import (
+    AttrText,
+    GlobalAttrs,
+    _GlobalAttrs,
+    _LinkedAttrs,
+)
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
 from ludic.html import a, button, code, div, p, pre, span, style
@@ -24,13 +29,9 @@ from . import looks
 from .utils import add_line_numbers, remove_whitespaces
 
 
-class _LinkAttrs[T: AttrText, N: Literal[None]](Attrs):
+class _LinkAttrs[T: AttrText, N: Literal[None]](_LinkedAttrs[T, N]):
     to: T
     external: NotRequired[bool | N]
-    classes: NotRequired[list[str] | N]
-    aria_current: NotRequired[
-        Literal["page", "step", "location", "date", "time", "true", "false"] | N
-    ]
 
 
 class LinkAttrsOf[T: AttrText](_LinkAttrs[T, Never]):
@@ -47,7 +48,7 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
     The main difference between :class:`Link` and :class:`a` is that this component
     automatically adds the ``target="_blank"`` attribute to the link if the link
     points to an external resource. This can be overridden by setting the
-    ``external`` attribute to ``False``.
+    ``external`` attribute to ``False``, or with your own ``target``.
 
     Another difference between :class:`Link` and :class:`a` is that this component
     expects only one primitive child, so it cannot contain any nested elements.
@@ -56,7 +57,8 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
 
         Link("Hello, World!", to="https://example.com")
 
-    Mark the link to the current page with ``aria_current="page"``.
+    Mark the link to the current page with ``aria_current="page"``. It takes the other
+    attributes of :class:`a` too, only the address is ``to`` and not ``href``.
     """
 
     def __init__(
@@ -69,21 +71,14 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
     @override
     def render(self) -> a:
         to = self.attrs.get("to")
-        attrs: HyperlinkAttrs = {"href": "#" if to is None else to}
-        if "classes" in self.attrs:
-            attrs["classes"] = self.attrs["classes"]
-        if "aria_current" in self.attrs:
-            attrs["aria_current"] = self.attrs["aria_current"]
+        attrs: dict[str, Any] = {"href": "", **self.attrs_for(a)}
+        attrs["href"] = "#" if to is None else to
 
         external = self.attrs.get("external")
-        match "auto" if external is None else external:
-            case True:
-                attrs["target"] = "_blank"
-            case False:
-                pass
-            case "auto":
-                if format_attr_value("href", attrs["href"]).startswith("http"):
-                    attrs["target"] = "_blank"
+        if external is None:
+            external = format_attr_value("href", attrs["href"]).startswith("http")
+        if external and attrs.get("target") is None:
+            attrs["target"] = "_blank"
 
         return a(*self.children, **attrs)
 

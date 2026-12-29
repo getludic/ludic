@@ -10,6 +10,7 @@ pages.
 
 from typing import Any
 
+from ludic.styles.own_layouts import OWN_LAYOUTS
 from ludic.styles.themes import Theme
 from ludic.styles.types import CSSProperties, GlobalStyles
 
@@ -218,6 +219,14 @@ _FIELDS = (
     ":where(input:not([type=checkbox], [type=radio], [type=range], [type=image], "
     f"{_BUTTON_TYPES}), select, textarea)"
 )
+# A form with one field without a label and a button after it, such as to search. In a
+# cell of a table, the field would be too narrow.
+_FIELD = ":not(button, [type=hidden], [type=submit])"
+_ROW_FORM = (
+    ":where(form:not(.form, nav *, td *, :has(> :not(input, select, button), "
+    f"> [type=checkbox], > [type=radio], > {_FIELD} ~ {_FIELD}))"
+    f":has(> {_FIELD} ~ :where(button, [type=submit])))"
+)
 # Values that the types of the properties do not know
 _INHERIT: Any = "inherit"
 _BELOW_BASELINE: Any = "-0.25em"
@@ -376,8 +385,7 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
                 "header, footer, nav, section, article, aside, div))"
             ),
             f"{_PARENT}:where(:not(body)) > {_GROUP} + {_GROUP}",
-            f":where(form:not(nav *)){_NOT_IN_COMPONENT} > :where(*) + :where(*)",
-            f":where(fieldset){_NOT_IN_COMPONENT} > :where(*) + :where(*)",
+            ":where(fieldset) > :where(*) + :where(*)",
             (
                 f":where(blockquote:not([class])){_NOT_IN_COMPONENT} > :where(*) + "
                 ":where(*)"
@@ -388,6 +396,10 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
             ),
         ): {
             "margin-block-start": gap,
+        },
+        # The same in a form, unless it is a row
+        ":where(form:not(nav *)) > :where(*) + :where(*)": {
+            "margin-block-start": f"var(--ludic-form-gap, {gap})",
         },
         # An element with a class can be a component next to other components, which has
         # the space only if there is something else in the parent too. The parent says
@@ -435,6 +447,13 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
             "margin-block-start": small_gap,
         },
         # Forms
+        _ROW_FORM: _with_variables(
+            {"display": "flex", "gap": str(small_gap), "--ludic-form-gap": "0"}
+        ),
+        # The button next to a field keeps its size, also in a row of the application
+        f":where(form) > {_FIELDS}": {
+            "flex-shrink": 9999,
+        },
         f":where(label:not([class], :has(> {_CHOICES}), {_CHOICES} + label, nav *))": (
             get_label(theme)
         ),
@@ -458,12 +477,6 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
         f":where({_FIELDS}:not(textarea))": get_one_line_field(theme),
         f":where(nav {_FIELDS}, td > select)": {
             "inline-size": "auto",
-        },
-        f":where({_CHOICES}:not(.form-field *, .tab-input))": {
-            **get_checkbox(theme),
-            "margin-inline-end": theme.sizes.xxxxs,
-            # From the baseline, so the space above does not move it away from the text
-            "vertical-align": _BELOW_BASELINE,
         },
         **(
             {f"{_FIELDS}::placeholder": get_placeholder(theme)}
@@ -505,8 +518,40 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
         f":where(a, span, button) + :where({_BUTTONS}, {_ACTIONS})": {
             "margin-inline-start": small_gap,
         },
+        f":where(form > button + {_BUTTONS})": {
+            "margin-inline-start": f"var(--ludic-form-gap, {small_gap})",
+        },
+        # In a narrow cell, the second one can be below the first one, so the space is
+        # after the first one
+        f":where(td > button:has(+ :where({_BUTTONS}, form)))": {
+            "margin-inline-end": small_gap,
+        },
+        f":where(td > button + :where({_BUTTONS}, form))": {
+            "margin-inline-start": "0",
+        },
+        # No space between the children of an element that the application lays out, see
+        # ``ludic.styles.own_layouts``. The rules after this one are not such a space.
+        OWN_LAYOUTS: {
+            "margin": "0",
+        },
+        f":where({_CHOICES}:not(.form-field *, .tab-input))": {
+            **get_checkbox(theme),
+            "margin-inline-end": theme.sizes.xxxxs,
+            # From the baseline, so the space above does not move it away from the text
+            "vertical-align": _BELOW_BASELINE,
+        },
         # Tables
-        ":where(table)": get_table(),
+        # As wide as it needs, but not narrower than a text. Only Chromium knows
+        # ``calc-size``. The others skip it and take the first rule for a table with
+        # eight columns or more, because the content of a smaller one can be narrower.
+        # With ``td`` in it, WebKit would read the whole table again for every new row.
+        ":where(table:has(> thead > tr > th:nth-child(8)))": {
+            "max-inline-size": "max-content",
+        },
+        ":where(table)": {
+            **get_table(),
+            "max-inline-size": f"calc-size(max-content, max(size, {theme.measure}))",
+        },
         ":where(thead)": get_table_head(theme),
         ":where(th, td)": get_table_cell(theme),
         # Texts

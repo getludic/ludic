@@ -1,3 +1,4 @@
+import asyncio
 import re
 from html import unescape
 from importlib import import_module
@@ -9,6 +10,8 @@ from urllib.parse import urljoin, urlsplit
 import pytest
 from httpx import Response
 from starlette.testclient import TestClient
+
+from ludic.html import div
 
 from .forms import submitted_data
 
@@ -210,6 +213,30 @@ def test_lazy_loading() -> None:
         response = client.get("/load/0")
         assert response.status_code == 200
         assert b"Content Loaded" in response.content
+
+
+def test_server_sent_events() -> None:
+    from examples.server_sent_events import app, count, to_event
+
+    with ExampleClient(app) as client:
+        page = client.get("/").text
+        assert 'sse-connect="/events"' in page
+        assert 'sse-swap="message" hx-swap="innerHTML"' in page
+
+    async def get_first_event() -> str:
+        # The stream has no end, so the client would wait for it forever
+        return await anext(count())
+
+    assert asyncio.run(get_first_event()) == (
+        "event: message\ndata: <pre>Count: 0\ndata: This is the second line.</pre>\n\n"
+    )
+
+    # A text cannot end the event and start another one
+    text = "a\r\nb\rc\n\nevent: admin\ndata: <b>"
+    assert to_event(div(text), "chat") == (
+        "event: chat\ndata: <div>a\ndata: b\ndata: c\ndata: \n"
+        "data: event: admin\ndata: data: &lt;b&gt;</div>\n\n"
+    )
 
 
 def test_infinite_scroll() -> None:

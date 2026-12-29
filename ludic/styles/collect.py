@@ -11,6 +11,13 @@ from typing import Any, Literal, NamedTuple, Self, TypeIs, cast, overload, overr
 from ludic.base import BaseElement
 from ludic.format import escape_css, format_css_template, to_css_property
 
+from .own_layouts import (
+    OWN_LAYOUTS,
+    AtRules,
+    find_layouts,
+    has_layouts,
+    take_space_of_elements_away,
+)
 from .selectors import nest_selector
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
@@ -268,6 +275,9 @@ def from_components(
     A property declared by both takes the value of the later component, as it
     would in the cascade. At-rules such as ``@media`` stay after the styles of
     their own component, so they are repeated if more components have them.
+
+    Plain elements in :class:`ludic.catalog.pages.HtmlPage` have no space between them
+    where a component from outside of Ludic uses ``display: flex`` or ``grid``.
     """
     theme = theme or get_default_theme()
     all_styles = CollectedStyles()
@@ -307,7 +317,51 @@ def from_components(
                         _merge(None, value)
                     )
 
+        if OWN_LAYOUTS in all_styles and (layouts := _find_own_layouts(components)):
+            all_styles = _add_layouts(all_styles, layouts, at_rules)
+
     return all_styles
+
+
+def _find_own_layouts(
+    components: Sequence[type[BaseElement]],
+) -> dict[AtRules, dict[str, None]]:
+    """Find the containers with flex or grid in the styles of an application."""
+    found: dict[AtRules, dict[str, None]] = {}
+    for component in components:
+        owner = next((cls for cls in component.__mro__ if "styles" in vars(cls)), None)
+        if owner is None or owner.__module__.startswith("ludic."):
+            continue
+        styles: Any = getattr(component, "styles", None)
+        if isinstance(styles, Mapping) and has_layouts(styles):
+            css = format_styles(cast(GlobalStyles, styles))
+            for names, selectors in find_layouts(css).items():
+                found.setdefault(names, {}).update(dict.fromkeys(selectors))
+    return found
+
+
+def _add_layouts(
+    styles: CollectedStyles,
+    layouts: dict[AtRules, dict[str, None]],
+    at_rules: Counter[str],
+) -> CollectedStyles:
+    """Add the containers of an application to the rule without space.
+
+    The rule stays in its place, so all other rules without specificity that come after
+    it still win.
+    """
+    result = CollectedStyles()
+    for key, value in styles.items():
+        if key != OWN_LAYOUTS:
+            result[key] = value
+            continue
+        for name, rule in take_space_of_elements_away(layouts).items():
+            if _is_at_rule(name):
+                number = at_rules[name]
+                at_rules[name] += 1
+                name = _RepeatedAtRule(name, number) if number else name
+            result[name] = rule
+    return result
 
 
 def _is_at_rule(key: str | tuple[str, ...]) -> TypeIs[str]:

@@ -232,7 +232,8 @@ div(data_id=1, clas="x")  # type: ignore[call-arg]
 div(data_id=1, hx_gett="/")  # type: ignore[call-arg]
 div(data_id=1, id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div(datas_id=1)  # type: ignore[call-arg]
-Link("x", to="/", data_id=1)  # type: ignore[call-arg]
+Link("x", to="/", data_id=1, href="/")  # type: ignore[call-arg]
+Body("x", hx_boost="true", clas="y")  # type: ignore[call-arg]
 
 
 # Fields without a value

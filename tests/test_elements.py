@@ -265,6 +265,17 @@ def test_htmx_4_attributes() -> None:
     )
 
 
+def test_htmx_sse_attributes() -> None:
+    assert html.div(
+        html.div(sse_swap="message"),
+        hx_ext="sse", sse_connect="/events", sse_close="done",
+    ).to_html() == (
+        '<div hx-ext="sse" sse-connect="/events" sse-close="done">'
+            '<div sse-swap="message"></div>'
+        "</div>"
+    )  # fmt: skip
+
+
 def test_htmx_disable_and_ignore() -> None:
     # The value is a flag in htmx 2 and a selector in htmx 4.
     assert html.div(hx_disable=True, hx_ignore=True).to_html() == (
