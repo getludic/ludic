@@ -1,7 +1,7 @@
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from string.templatelib import Template
-from typing import Generic, Self, Unpack
+from typing import Any, Generic, Self, Unpack
 
 from .attrs import (
     AreaAttrs,
@@ -118,6 +118,7 @@ from .styles import (
     format_styles,
     from_components,
     from_loaded,
+    get_default_theme,
 )
 from .styles.collect import CachedStyles
 from .styles.types import TTheme
@@ -916,7 +917,8 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         elif isinstance(styles, Mapping):
             return styles
         else:
-            return styles(self.context["theme"])
+            theme: Any = self.context.get("theme") or get_default_theme()
+            return styles(theme)
 
     @styles.setter
     def styles(self, value: GlobalStyles) -> None:
