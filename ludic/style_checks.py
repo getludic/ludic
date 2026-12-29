@@ -19,7 +19,7 @@ from types import FrameType
 from typing import Any, Final
 
 from .base import BaseElement
-from .checks import LudicWarning, _get_caller
+from .checks import StyleWarning, _get_caller
 from .format import to_css_property
 from .page_checks import Place, _find_place, warn_at
 from .styles.collect import CollectedStyles
@@ -51,10 +51,6 @@ _SELECTOR: Final = re.compile(r"[.#:&>+~\[\s]")
 # At-rules that have rules inside, and declarations only if they are in a selector.
 _CONDITIONS: Final = ("@media", "@supports", "@container", "@layer")
 _DECLARATION: Final = re.compile(r"\s*[a-z-]+\s*:\s*\S")
-
-
-class StyleWarning(LudicWarning):
-    """Styles do something else than expected, or browsers skip a part of them."""
 
 
 def _find_mistakes(

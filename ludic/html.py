@@ -856,8 +856,7 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         super().__init__(styles, **attrs)
 
         if isinstance(theme, Mapping):
-            from .checks import warn_caller
-            from .style_checks import StyleWarning
+            from .checks import StyleWarning, warn_caller
 
             message = "style got two dictionaries and uses only the first. Join them."
             warn_caller(message, StyleWarning)

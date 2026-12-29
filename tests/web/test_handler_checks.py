@@ -12,17 +12,18 @@ from starlette.testclient import TestClient
 
 from ludic.attrs import NoAttrs
 from ludic.base import BaseElement
-from ludic.checks import LudicWarning, check_attributes
+from ludic.checks import (
+    LudicWarning,
+    PathParameterWarning,
+    PathValueWarning,
+    UnfilledParameterWarning,
+    check_attributes,
+)
 from ludic.html import p
 from ludic.web import Endpoint, LudicApp, Request
 from ludic.web.datastructures import QueryParams
 from ludic.web.endpoints import HTTPEndpoint
-from ludic.web.handler_checks import (
-    PathParameterWarning,
-    PathValueWarning,
-    UnfilledParameterWarning,
-    check_query,
-)
+from ludic.web.handler_checks import check_query
 from ludic.web.routing import Mount, Route
 
 app = LudicApp()
