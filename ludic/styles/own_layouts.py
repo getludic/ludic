@@ -1,0 +1,135 @@
+"""The elements that the styles of an application lay out with flex or grid.
+
+Plain elements have a space between them, see ``ludic.catalog.looks``. In a container
+with ``display: flex`` or ``grid`` it would be on top of the ``gap``, and CSS cannot ask
+for the display of the parent. So the selectors with it are found in the styles of the
+application, and the space is taken away from the children of these elements.
+"""
+
+import re
+from collections.abc import Iterable, Mapping
+from functools import lru_cache
+from string.templatelib import Template
+from typing import Any, Final
+
+from .selectors import nest_selector, split_selectors
+from .types import GlobalStyles
+
+type AtRules = tuple[str, ...]
+type Layouts = Mapping[AtRules, Iterable[str]]
+"""The selectors by the at-rules around them, such as ``@media``."""
+
+# Those written in the element itself: ``style={"display": "flex"}`` or in a text, and
+# classes such as ``flex`` and ``md:grid`` of Tailwind. A style with ``flex: 1`` is not
+# here, because that is a child of such a container. ``Cluster`` of the catalog often
+# has plain buttons inside.
+_IN_ELEMENTS: Final = (
+    ".cluster",
+    "[class*=flex]",
+    "[class*=grid]",
+    '[style*="display: flex"]',
+    '[style*="display:flex"]',
+    '[style*="display: grid"]',
+    '[style*="display:grid"]',
+    "[style*=inline-flex]",
+    "[style*=inline-grid]",
+)
+
+# They have no elements, or they are for a state that does not last
+_WITHOUT_ELEMENTS: Final = ("@keyframes", "@-", "@font-", "@page", "@property")
+
+_DISPLAY: Final = re.compile(r"\s*display\s*:[^;]*\b(?:flex|grid)\b", re.IGNORECASE)
+_PSEUDO_ELEMENT: Final = re.compile(r"::|:(?:before|after|first-l)", re.IGNORECASE)
+_COMMENT: Final = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
+_TOKEN: Final = re.compile(
+    r"""\\. | "(?:[^"\\]|\\.)*" | '(?:[^'\\]|\\.)*' | [(){};]""", re.VERBOSE | re.DOTALL
+)
+
+
+def _get_selector(selectors: Iterable[str]) -> str:
+    return f":where({', '.join(selectors)}) > *"
+
+
+OWN_LAYOUTS: Final = _get_selector(_IN_ELEMENTS)
+"""The selector of the rule without space, to which the selectors found are added."""
+
+_NO_SPACE: Final[Any] = {"margin": "0"}
+
+
+@lru_cache(maxsize=256)
+def find_layouts(css: str) -> Layouts:
+    """Find the selectors of the rules with ``display: flex`` or ``grid``."""
+    found: dict[AtRules, dict[str, None]] = {}
+    if not _DISPLAY.search(css):
+        return found
+    css = _COMMENT.sub(" ", css)
+
+    # The selector and the at-rules of the blocks around the current position
+    blocks: list[tuple[str, AtRules]] = [("", ())]
+    start = depth = 0
+    for match in _TOKEN.finditer(css):
+        sign = match[0]
+        if sign in "()":
+            depth = max(depth + (1 if sign == "(" else -1), 0)
+        elif sign in "{};" and (depth == 0 or sign != ";"):
+            text = css[start : match.start()].strip()
+            start, depth = match.end(), 0
+            selector, at_rules = blocks[-1]
+            if sign == "{":
+                blocks.append(_enter(selector, at_rules, text))
+                continue
+            if selector and _has_elements(at_rules) and _DISPLAY.match(text):
+                for item in split_selectors(selector):
+                    if not _PSEUDO_ELEMENT.search(item):
+                        found.setdefault(at_rules, {})[item] = None
+            if sign == "}" and len(blocks) > 1:
+                blocks.pop()
+    return found
+
+
+def _enter(selector: str, at_rules: AtRules, name: str) -> tuple[str, AtRules]:
+    """Get the selector and the at-rules inside of a block with the given name."""
+    name = " ".join(name.split())
+    if not name.startswith("@"):
+        return (nest_selector(selector, name) if selector else name), at_rules
+    # The space is not in a layer, so a rule in one could not take it away
+    if name.startswith("@layer"):
+        return selector, at_rules
+    return selector, (*at_rules, name)
+
+
+def _has_elements(at_rules: AtRules) -> bool:
+    return not any(name.startswith(_WITHOUT_ELEMENTS) for name in at_rules)
+
+
+def has_layouts(styles: Mapping[Any, Any]) -> bool:
+    """Check if a dictionary with styles has ``display: flex`` or ``grid`` in it."""
+    for key, value in styles.items():
+        if isinstance(value, Mapping):
+            if has_layouts(value):
+                return True
+        elif key == "display" and (
+            isinstance(value, Template) or "flex" in str(value) or "grid" in str(value)
+        ):
+            return True
+    return False
+
+
+def take_space_away(layouts: Layouts, *selectors: str) -> GlobalStyles:
+    """Get the rules for the children of the elements, one for all without at-rules."""
+    rules: dict[Any, Any] = {}
+    if without := (*selectors, *layouts.get((), ())):
+        rules[_get_selector(without)] = _NO_SPACE
+    for at_rules, inside in layouts.items():
+        if at_rules:
+            rule: dict[Any, Any] = {_get_selector(inside): _NO_SPACE}
+            for name in reversed(at_rules):
+                rule = {name: rule}
+            for name, content in rule.items():
+                rules[name] = {**rules.get(name, {}), **content}
+    return rules
+
+
+def take_space_of_elements_away(layouts: Layouts) -> GlobalStyles:
+    """Get the rules together with those for layouts in attributes of elements."""
+    return take_space_away(layouts, *_IN_ELEMENTS)

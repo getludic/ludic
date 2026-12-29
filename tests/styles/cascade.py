@@ -19,7 +19,8 @@ type Part = tuple[re.Match[str], str]
 
 # The arguments in parentheses are added by get_parts
 COMPOUND = re.compile(
-    r"(?P<tag>\*|[\w-]+)|\.(?P<cls>[\w-]+)|\[(?P<attr>[\w-]+)(?:=(?P<value>[\w-]+))?\]"
+    r"(?P<tag>\*|[\w-]+)|\.(?P<cls>[\w-]+)|\[(?P<attr>[\w-]+)"
+    r"(?:(?P<operator>\*?=)(?P<value>[\w-]+|\"[^\"]*\"))?\]"
     r"|(?P<element>::[\w-]+)|:(?P<pseudo>[\w-]+)"
 )
 HEX = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
@@ -113,7 +114,7 @@ def _split(text: str, separators: str) -> list[str]:
     result = [""]
     depth = 0
     for char in text:
-        depth += (char == "(") - (char == ")")
+        depth += (char in "([") - (char in ")]")
         if depth == 0 and char in separators:
             result += [char, ""]
         else:
@@ -126,8 +127,8 @@ def split_selector(selector: str) -> list[tuple[str, str]]:
     """Get pairs of a combinator and the compound selector after it."""
     result: list[tuple[str, str]] = []
     combinator = " "
-    for part in _split(selector, " >+"):
-        if part in (">", "+"):
+    for part in _split(selector, " >+~"):
+        if part in (">", "+", "~"):
             combinator = part
             continue
         base, colons, element = part.rpartition("::")
@@ -190,16 +191,25 @@ def _match_pseudo(node: Node, name: str, args: str, state: str) -> bool:
     raise NotImplementedError(name)
 
 
+def _match_attribute(node: Node, part: re.Match[str]) -> bool:
+    if (current := node.attrs.get(part["attr"])) is None:
+        return False
+    value = (part["value"] or "").strip('"')
+    match part["operator"]:
+        case "=":
+            return current == value
+        case "*=":
+            return value in current
+    return True
+
+
 def _match_compound(node: Node, compound: str, state: str) -> bool:
     for part, args in get_parts(compound):
         if (tag := part["tag"]) and tag not in ("*", node.tag):
             return False
         if part["cls"] and part["cls"] not in node.attrs.get("class", "").split():
             return False
-        if part["attr"] and (
-            part["attr"] not in node.attrs
-            or part["value"] not in (None, node.attrs[part["attr"]])
-        ):
+        if part["attr"] and not _match_attribute(node, part):
             return False
         if part["element"] and node.tag != part["element"]:
             return False
@@ -221,10 +231,13 @@ def _match_parts(node: Node, parts: list[tuple[str, str]], state: str) -> bool:
         return False
     if len(parts) == 1:
         return True
-    if combinator == "+":
-        return node.previous is not None and _match_parts(
-            node.previous, parts[:-1], state
-        )
+    if combinator in "+~":
+        previous = node.previous
+        while previous:
+            if _match_parts(previous, parts[:-1], state):
+                return True
+            previous = previous.previous if combinator == "~" else None
+        return False
     parent = node.parent
     while parent:
         if _match_parts(parent, parts[:-1], state):
