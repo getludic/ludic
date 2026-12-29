@@ -14,10 +14,18 @@ from ludic.attrs import (
 )
 from ludic.base import BaseElement
 from ludic.components import Blank, Component, ComponentStrict
+from ludic.format import format_attr_value
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
 from ludic.styles.collect import CollectedStyles, format_styles, from_loaded
 from ludic.styles.linked import get_styles_path
 from ludic.styles.own_layouts import find_layouts, has_layouts, take_space_away
+from ludic.styles.tailwind import (
+    LAYERS,
+    has_tailwind,
+    import_in_layer,
+    is_tailwind,
+    put_in_layer,
+)
 from ludic.styles.themes import PAGE_THEME, Theme
 from ludic.styles.types import GlobalStyles
 from ludic.types import AnyChildren, JavaScript, Nested, Safe
@@ -77,6 +85,7 @@ class _HtmlHeadAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     load_styles: bool | N
     style_plain_elements: bool | N
     styles_url: str | N  # changed as a text, so it cannot be a t-string
+    tailwind: bool | N
     htmx_config: dict[str, Any] | N
     theme: Theme | N
     dark_theme: Theme | N
@@ -119,6 +128,21 @@ def _has_viewport(children: Iterable[Any]) -> bool:
             if _VIEWPORT.search(child):
                 return True
         elif isinstance(child, Blank) and _has_viewport(child.children):
+            return True
+    return False
+
+
+def _has_tailwind(children: Iterable[Any]) -> bool:
+    """Check if there is the script of Tailwind 4, which has its rules in layers."""
+    for child in children:
+        if isinstance(child, script):
+            src = child.attrs.get("src")
+            if src is not None and is_tailwind(format_attr_value("src", src)):
+                return True
+        elif isinstance(child, Safe):
+            if has_tailwind(child):
+                return True
+        elif isinstance(child, Blank) and _has_tailwind(child.children):
             return True
     return False
 
@@ -175,6 +199,11 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     ``theme.use(HtmlPage(...))``, and then with the default theme. The components in
     an :class:`HtmlPage` read the theme of its head from ``self.theme``, unless
     ``theme.use(...)`` sets another one for them or for the page.
+
+    Classes of Tailwind CSS 4 work together with the catalog if the styles of Ludic are
+    in its layer ``components``. The head puts them there when its script
+    ``@tailwindcss/browser`` is among the children. With a compiled file, write it:
+    ``Head(link(rel="stylesheet", href="/static/tailwind.css"), tailwind=True)``.
 
     With ``dark_theme``, the head also renders the styles with the dark theme, which
     apply when the visitor's system is in dark mode. A
@@ -254,21 +283,30 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
         if config := self.attrs.get("htmx_config", default_config):
             elements.append(meta(name="htmx-config", content=json.dumps(config)))
         if self.attrs.get("load_styles", True):
-            elements.append(self._styles(self.attrs.get("theme") or self.theme))
+            if (tailwind := self.attrs.get("tailwind")) is None:
+                tailwind = _has_tailwind(self.children)
+            if tailwind:
+                elements.append(style(LAYERS))
+            elements.append(
+                self._styles(self.attrs.get("theme") or self.theme, tailwind)
+            )
             if dark_theme := self.attrs.get("dark_theme"):
                 elements.append(
                     self._styles(
                         dark_theme,
+                        tailwind,
                         media="(prefers-color-scheme: dark)",
                         id=DARK_STYLES_ID,
                     )
                 )
                 elements.append(script(_RESTORE_COLOR_SCHEME))
-            elements.extend(self._own_layouts(self.attrs.get("theme") or self.theme))
+            elements.extend(
+                self._own_layouts(self.attrs.get("theme") or self.theme, tailwind)
+            )
 
         return head(*elements, *self.children)
 
-    def _own_layouts(self, theme: Theme) -> Iterator[style[Any]]:
+    def _own_layouts(self, theme: Theme, tailwind: bool) -> Iterator[style[Any]]:
         """Get rules for flex and grid in the children, see ``own_layouts.py``.
 
         They are after the styles of Ludic and before those of the application.
@@ -283,10 +321,12 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
                     for name in ("media", "nonce")
                     if (value := element.attrs.get(name)) is not None
                 }
-                yield style(rules, **attrs)
+                yield style(
+                    put_in_layer(format_styles(rules)) if tailwind else rules, **attrs
+                )
 
     def _styles(
-        self, theme: Theme, **attrs: Unpack[_StylesAttrs]
+        self, theme: Theme, tailwind: bool, **attrs: Unpack[_StylesAttrs]
     ) -> style[Theme] | link:
         if (styled := self.attrs.get("style_plain_elements")) is not None:
             theme = theme.with_plain_elements(styled)
@@ -298,7 +338,12 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
             url = get_styles_path(theme)
 
         if not url:
+            if tailwind:
+                css = from_loaded(cache=True, theme=theme).css
+                return style(put_in_layer(css), type="text/css", **attrs)
             return style.load(cache=True, theme=theme, **attrs)
+        if tailwind:
+            return style(import_in_layer(url), blocking="render", **attrs)
         # When the script switches to the dark styles, the browser waits for them
         # instead of showing the light ones first.
         return link(rel="stylesheet", href=url, blocking="render", **attrs)
