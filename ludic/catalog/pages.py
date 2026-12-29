@@ -17,7 +17,7 @@ from ludic.components import Blank, Component, ComponentStrict
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
 from ludic.styles.collect import from_loaded
 from ludic.styles.linked import get_styles_path
-from ludic.styles.themes import Theme, get_default_theme
+from ludic.styles.themes import PAGE_THEME, Theme
 from ludic.styles.types import GlobalStyles
 from ludic.types import AnyChildren, JavaScript, Nested, Safe
 
@@ -145,8 +145,12 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     and the texts have no space around them. For all pages, set it in the theme:
     ``set_default_theme(LightTheme(style_plain_elements=False))``.
 
-    The styles are rendered with ``theme``, or with the default theme. With
-    ``dark_theme``, the head also renders the styles with the dark theme, which
+    The styles are rendered with ``theme``, then with the theme of the page from
+    ``theme.use(HtmlPage(...))``, and then with the default theme. The components in
+    an :class:`HtmlPage` read the theme of its head from ``self.theme``, unless
+    ``theme.use(...)`` sets another one for them or for the page.
+
+    With ``dark_theme``, the head also renders the styles with the dark theme, which
     apply when the visitor's system is in dark mode. A
     :class:`ColorSchemeToggle` lets the visitor switch the scheme by hand,
     and the choice is remembered in the browser.
@@ -157,8 +161,8 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     ``title=None`` leaves the title empty. ``style_plain_elements=None`` does what the
     theme says.
 
-    Inline styles computed from ``self.theme`` in a component use the default
-    theme in both schemes.
+    Inline styles computed from ``self.theme`` in a component are the same in both
+    schemes, because ``dark_theme`` changes only the styles in the head.
 
     Example usage:
 
@@ -224,8 +228,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
         if config := self.attrs.get("htmx_config", default_config):
             elements.append(meta(name="htmx-config", content=json.dumps(config)))
         if self.attrs.get("load_styles", True):
-            theme = self.attrs.get("theme")
-            elements.append(self._styles(theme or get_default_theme()))
+            elements.append(self._styles(self.attrs.get("theme") or self.theme))
             if dark_theme := self.attrs.get("dark_theme"):
                 elements.append(
                     self._styles(
@@ -597,11 +600,12 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
 
     @override
     def render(self) -> html:
-        return html(
-            self.children[0].render(),
-            self.children[1].render(),
-            **self.attrs,
-        )
+        children: Any = self.children  # The components render the head and the body
+        page = html(*children, **self.attrs)
+        if theme := self.children[0].attrs.get("theme"):
+            # Not in the context of this element, which can be used again
+            page.context[PAGE_THEME] = theme
+        return page
 
 
 class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):

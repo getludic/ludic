@@ -118,9 +118,9 @@ from .styles import (
     format_styles,
     from_components,
     from_loaded,
-    get_default_theme,
 )
 from .styles.collect import CachedStyles
+from .styles.themes import get_context_theme
 from .styles.types import TTheme
 from .types import (
     AnyChildren,
@@ -923,7 +923,7 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         elif isinstance(styles, Mapping):
             return styles
         else:
-            theme: Any = self.context.get("theme") or get_default_theme()
+            theme: Any = get_context_theme(self.context)
             return styles(theme)
 
     @styles.setter
