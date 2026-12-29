@@ -7,7 +7,7 @@ from ludic.catalog.forms import InputField
 from ludic.catalog.headers import H1
 from ludic.catalog.lists import List
 from ludic.catalog.navigation import NavItem
-from ludic.components import Component
+from ludic.components import _MAX_CACHED_CLASSES, Component, _format_classes
 from ludic.html import div, span, title
 from ludic.types import AnyChildren, NoChildren, Safe
 
@@ -109,6 +109,26 @@ def test_equal_classes_of_other_types_are_escaped_differently() -> None:
         Card.classes = [name]
         escaped = "a&b" if type(name) is Safe else "a&amp;b"
         assert Card().to_html() == f'<div class="{escaped}"></div>'
+
+
+def test_long_classes_are_not_kept_in_memory() -> None:
+    class Card(Component[str, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            return div()
+
+    # The space between the classes counts too
+    for length, kept in (
+        (_MAX_CACHED_CLASSES, 1),
+        (_MAX_CACHED_CLASSES + 1, 0),
+        (50_000, 0),
+    ):
+        _format_classes.cache_clear()
+        Card.classes = ["a&b", "x" * (length - 4)]
+        expected = f'<div class="a&amp;b {"x" * (length - 4)}"></div>'
+        assert Card().to_html() == expected
+        assert Card().to_html() == expected
+        assert _format_classes.cache_info().currsize == kept
 
 
 def test_child_changes_the_attributes_of_its_parent() -> None:
