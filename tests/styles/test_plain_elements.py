@@ -376,14 +376,14 @@ def test_no_space_at_the_sides_of_paper() -> None:
     """Paper has its own margins, so a wide table would only lose a column."""
     [around, navbar] = looks.get_printed_elements()
     css = format_styles(from_components(HtmlPage, theme=LightTheme()))
-    assert "@media print" in css
+    assert isinstance(navbar, str)
+    assert all(selector in css for selector in (*around, navbar))
     off = LightTheme(style_plain_elements=False)
-    assert "@media print" not in format_styles(from_components(HtmlPage, theme=off))
+    assert around[0] not in format_styles(from_components(HtmlPage, theme=off))
     for root in (get_page(p("A")), get_page(main(p("A"))), get_page(Stack(p("A")))):
         padded = [node for node in root.walk() if get_space(node) not in ("", "0")]
         assert padded
         assert all(any(match(node, part) for part in around) for node in padded)
-    assert isinstance(navbar, str)
 
 
 def test_wide_tables_scroll_on_phones() -> None:

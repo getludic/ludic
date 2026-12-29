@@ -182,6 +182,12 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
                     "min-inline-size": "10em",
                 },
             },
+            # Paper cannot scroll, so only the columns that fit would be there
+            "@media print": {
+                ".table": {
+                    "overflow": "visible",
+                },
+            },
         }
     )
 
