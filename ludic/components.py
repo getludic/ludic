@@ -126,7 +126,9 @@ def _write_with_classes(
     elsewhere, so neither of them is changed.
     """
     attrs = {**element.attrs}
-    attrs["classes"] = [*_get_list(attrs.get("classes")), *classes]
+    if "classes" in attrs:
+        classes = [*_get_list(attrs["classes"]), *classes]
+    attrs["classes"] = classes
 
     cls = type(element)
     if (
@@ -151,7 +153,8 @@ def _write_component(
         # The same as isinstance, which is slow for abstract classes.
         while getattr(dom, "_is_component", False):
             path.append(type(dom).__name__)
-            classes += _get_list(dom.classes)
+            own = dom.classes
+            classes += own if type(own) is list else _get_list(own)
             dom, context = call_with_context(dom, dom.render, context)
 
         if classes:

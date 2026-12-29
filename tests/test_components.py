@@ -82,6 +82,22 @@ class Layout(Component[AnyChildren, NoAttrs]):
         return Wrapper(span(*self.children))
 
 
+@pytest.mark.parametrize("own", ["card large", ["card", False, None, "large"], None])
+@pytest.mark.parametrize("given", [{}, {"classes": None}, {"classes": ["a", False]}])
+def test_every_way_to_write_classes(own: Any, given: dict[str, Any]) -> None:
+    class Card(Component[str, GlobalAttrs]):
+        classes = own
+
+        @override
+        def render(self) -> div:
+            return div(**given)
+
+    names = [*(["a"] if given.get("classes") else []), *(["card large"] if own else [])]
+    expected = f'<div class="{" ".join(names)}"></div>' if names else "<div></div>"
+    assert Card().to_html() == expected
+    assert Card().to_html() == expected  # The lists are not changed
+
+
 def test_render_error_notes_component_path() -> None:
     with pytest.raises(ValueError, match="broken component") as exc_info:
         Layout(Broken()).to_html()
