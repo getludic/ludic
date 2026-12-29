@@ -1,25 +1,52 @@
 """Warnings about styles that do something else, turned on by ``check_attributes``.
 
+They find selectors that are for other elements, and values that browsers skip without a
+word. A false alarm is worse than a missing one, so only properties that always need a
+unit are checked for one, and unknown properties are not reported.
+
 The styles of a component are checked when they are collected for a page, and those of
 a ``style`` element when it is created. A function that needs the theme is called only
 for components, so ``style(lambda theme: ...)`` in a page is not checked.
 """
 
+import re
 import sys
 from collections.abc import Iterator, Mapping
+from numbers import Number
+from string.templatelib import Template
 from types import FrameType
 from typing import Any, Final
 
 from .base import BaseElement
 from .checks import LudicWarning, _get_caller
+from .format import to_css_property
 from .page_checks import Place, _find_place, warn_at
 from .styles.selectors import split_selectors
+from .styles.types import CSSProperties
 
 # Elements in the parent seldom have a state or a content of their own to be styled.
 _OF_THE_PARENT: Final = frozenset(
     ":hover :focus :focus-visible :active :disabled ::before ::after :before :after"
     "".split()
 )
+# Only properties for which a number other than zero is never valid.
+_SIDE: Final = "top|right|bottom|left|(?:block|inline)(?:-(?:start|end))?"
+_NEEDS_UNIT: Final = re.compile(
+    rf"""
+    (?:min-|max-)?(?:width|height|block-size|inline-size)
+    | (?:margin|padding|inset)(?:-(?:{_SIDE}))?
+    | top | right | bottom | left
+    | (?:row-|column-)?gap
+    | border-(?:(?:top|bottom|start|end)-(?:left|right|start|end)-)?radius
+    | border(?:-(?:{_SIDE}))?-width
+    | font-size | letter-spacing | flex-basis
+    """,
+    re.VERBOSE,
+)
+_NUMBER: Final = re.compile(r"\s*[+-]?(?:\d+\.?\d*|\.\d+)\s*")
+_CAMEL_CASE: Final = re.compile(r"[A-Za-z]*[a-z][A-Z][A-Za-z]*")
+_SELECTOR: Final = re.compile(r"[.#:&>+~\[\s]")
+_DECLARATION: Final = re.compile(r"\s*[a-z-]+\s*:\s*\S")
 
 
 class StyleWarning(LudicWarning):
@@ -29,6 +56,7 @@ class StyleWarning(LudicWarning):
 def _find_mistakes(styles: Mapping[Any, Any], parent: str = "") -> Iterator[str]:
     for key, value in styles.items():
         if not isinstance(value, Mapping):
+            yield from _check_declaration(key, value)
             continue
         names = [key] if isinstance(key, str) else [*key]
         selectors = [name for name in names if not name.startswith("@")]
@@ -48,6 +76,47 @@ def _check_selector(selector: str, parent: str) -> Iterator[str]:
                 f"{name!r} inside of {parent!r} is for the elements in it, "
                 f"as in '{parent} {name}'. Write '&{name}' for {parent!r} itself."
             )
+
+
+def _check_declaration(
+    key: Any, value: Any, is_attribute: bool = False
+) -> Iterator[str]:
+    if not isinstance(key, str) or key.startswith(("--", "@")) or value is None:
+        return
+    name = to_css_property(key.strip())
+    if message := _get_value_message(key, name, value, is_attribute):
+        yield message
+    elif _CAMEL_CASE.fullmatch(name):
+        right = re.sub("[A-Z]", lambda match: f"-{match[0].lower()}", name)
+        yield f"{key!r} is not a property of CSS, browsers skip it. Write {right!r}."
+
+
+def _get_value_message(
+    key: str, name: str, value: Any, is_attribute: bool
+) -> str | None:
+    if isinstance(value, bool | Template):
+        return None
+    if isinstance(value, str) and name not in CSSProperties.__annotations__:
+        if _SELECTOR.search(name) or _DECLARATION.match(value):
+            return (
+                f"{key!r} got the text {value!r:.80}, so browsers skip it. "
+                "Write a dictionary, such as {'color': 'red'}."
+            )
+    if isinstance(value, list | tuple):
+        text = ", ".join(map(str, value))
+        kind = type(value).__name__
+        return f"{key}={value!r:.80} is a {kind}, so it has no effect. Write {text!r}."
+    if _NEEDS_UNIT.fullmatch(name) and _NUMBER.fullmatch(str(value)):
+        if float(str(value)):
+            text = str(value).strip()
+            return (
+                f"{key}={value!r} has no unit, so browsers skip it. Write '{text}px'."
+            )
+    # The attribute is made from the text of any object.
+    if not is_attribute and not isinstance(value, str | int | float):
+        what = "number" if isinstance(value, Number) else "text"
+        return f"{key}={value!r} is left out. Write it as a {what}."
+    return None
 
 
 def check_component(cls: type[BaseElement], styles: Mapping[Any, Any]) -> None:
@@ -73,3 +142,17 @@ def check_style(element: BaseElement, frame: FrameType | None) -> None:
         if place := _find_place(element, _get_caller(element, frame)):
             for message in messages:
                 warn_at(place, f"style: {message}", StyleWarning)
+
+
+def check_attribute(
+    element: BaseElement, styles: Mapping[Any, Any], frame: FrameType | None
+) -> None:
+    """Warn about the styles in the attribute ``style`` of an element."""
+    messages = [
+        message
+        for key, value in styles.items()
+        for message in _check_declaration(key, value, is_attribute=True)
+    ]
+    if messages and (place := _find_place(element, _get_caller(element, frame))):
+        for message in messages:
+            warn_at(place, f"style: {message}", StyleWarning)

@@ -285,8 +285,13 @@ def _init_checked(
         from .style_checks import check_style
 
         check_style(self, sys._getframe(1))
-    if self.children and not self._is_component:
-        check_children(self, sys._getframe(1))
+    if not self._is_component:
+        if isinstance(styles := attrs.get("style"), Mapping):
+            from .style_checks import check_attribute
+
+            check_attribute(self, styles, sys._getframe(1))
+        if self.children:
+            check_children(self, sys._getframe(1))
 
 
 def _get_caller(self: BaseElement, frame: FrameType | None) -> FrameType | None:
@@ -329,7 +334,8 @@ def check_attributes(enabled: bool = True) -> None:
     ``FormEncodingWarning`` that a form sent only the name of a file. A
     ``PathValueWarning`` reports ``None`` or a query in a parameter of
     ``url_path_for``. A ``StyleWarning`` reports styles that do something else than
-    expected, for example ``:hover`` instead of ``&:hover`` in a nested rule.
+    expected, for example ``:hover`` instead of ``&:hover`` in a nested rule, or that
+    browsers skip, for example a number without a unit.
 
     About handlers, an ``UnfilledParameterWarning`` reports a query parameter that the
     handler does not get, and a ``PathParameterWarning`` a parameter of the path that

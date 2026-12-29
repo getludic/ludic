@@ -2,6 +2,7 @@
 
 import warnings
 from collections.abc import Callable, Iterator
+from decimal import Decimal
 from functools import partial
 from typing import Any, override
 
@@ -9,11 +10,13 @@ import pytest
 
 from ludic.attrs import NoAttrs
 from ludic.base import BaseElement
+from ludic.catalog.layouts import Box
 from ludic.checks import check_attributes
 from ludic.components import Component
 from ludic.html import div, style
 from ludic.style_checks import StyleWarning
 from ludic.styles import from_components, from_loaded
+from ludic.styles.types import Size
 from ludic.types import AnyChildren
 
 
@@ -39,6 +42,10 @@ def get_warnings(create: Callable[[], object]) -> list[warnings.WarningMessage]:
 def create_card(styles: Any) -> Any:
     namespace = {"styles": styles, "__module__": __name__}
     return type("Card", (Component,), namespace)
+
+
+def get_attribute_messages(styles: Any) -> list[str]:
+    return [str(item.message) for item in get_warnings(lambda: div(style=styles))]
 
 
 def get_messages(styles: Any) -> list[str]:
@@ -76,6 +83,90 @@ def test_right_selectors() -> None:
     assert not get_messages({":hover": {"top": 0}, "@media print": {":focus": {}}})
 
 
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("padding", 10, "padding=10 has no unit, so browsers skip it. Write '10px'."),
+        ("margin_top", -1.5, "margin_top=-1.5 has no unit, so browsers skip it. "
+         "Write '-1.5px'."),
+        ("font-size", "16", "font-size='16' has no unit, so browsers skip it. "
+         "Write '16px'."),
+        ("top", Decimal("1.5"), "top=Decimal('1.5') has no unit, so browsers skip it. "
+         "Write '1.5px'."),
+        ("backgroundColor", "red", "'backgroundColor' is not a property of CSS, "
+         "browsers skip it. Write 'background-color'."),
+        ("WebkitLineClamp", 2, "'WebkitLineClamp' is not a property of CSS, "
+         "browsers skip it. Write '-webkit-line-clamp'."),
+        ("font-family", ["Arial", "sans-serif"], "font-family=['Arial', 'sans-serif'] "
+         "is a list, so it has no effect. Write 'Arial, sans-serif'."),
+        ("transition", ("top 1s",), "transition=('top 1s',) is a tuple, "
+         "so it has no effect. Write 'top 1s'."),
+    ],
+)  # fmt: skip
+def test_values_without_effect(key: str, value: Any, message: str) -> None:
+    assert get_messages({"a": {key: value}}) == [message]
+    assert get_messages({"a": {"@media print": {"b": {key: value}}}}) == [message]
+    (item,) = get_warnings(lambda: div(style={key: value}))  # type: ignore[misc]
+    assert str(item.message) == f"style: {message}"
+
+
+def test_values_that_only_styles_leave_out() -> None:
+    assert get_messages({"a": {"opacity": Decimal("0.5"), "color": object}}) == [
+        "opacity=Decimal('0.5') is left out. Write it as a number.",
+        "color=<class 'object'> is left out. Write it as a text.",
+    ]
+    assert not get_attribute_messages({"opacity": Decimal("0.5"), "color": object})
+
+
+@pytest.mark.parametrize("key", [".a", "a", "a > b", ":root", "#x"])
+def test_text_instead_of_a_dictionary(key: str) -> None:
+    message = (
+        f"{key!r} got the text 'color: red', so browsers skip it. "
+        "Write a dictionary, such as {'color': 'red'}."
+    )
+    assert get_messages({key: "color: red"}) == [message]
+    assert get_messages({"p": {key: "color: red"}}) == [message]
+
+
+def test_right_values() -> None:
+    zero = {"padding": 0, "margin": 0.0, "top": "0"}
+    numbers = (
+        "line-height z-index opacity flex flex-grow flex-shrink order font-weight zoom "
+        "scale orphans widows tab-size column-count animation-iteration-count "
+        "aspect-ratio grid-row grid-column grid-row-start grid-area fill-opacity "
+        "stroke-width stroke-dashoffset stroke-miterlimit border-image-width columns "
+        "border-image-slice font-size-adjust line-clamp x y r cx --x --myGap "
+        "unknown-property max-lines"
+    ).split()
+    texts = {
+        "width": "calc(100% - 2 * 1px)",
+        "padding": "10px 5px",
+        "margin": "0 auto",
+        "height": t"{10}px",
+        "font-size": Size(1, "rem"),
+        "color": None,
+        "top": False,
+        "background": "url(data:image/png;base64,x)",
+        "background-image": "url(https://example.com/a.png)",
+        "content": "'a: b'",
+        "filter": "progid:x",
+        "--x": "a: b",
+        "--list": ["a"],
+        "-webkit-line-clamp": 2,
+        "MARGIN": "1px",
+        "src": "local('x'), url(x)",
+    }
+    for styles in (zero, dict.fromkeys(numbers, 2), texts):
+        assert not get_messages({"a": styles})
+        assert not get_attribute_messages(styles)
+
+
+def test_attribute_of_a_component_is_reported_once() -> None:
+    wrong: Any = {"padding": 10}
+    (item,) = get_warnings(lambda: Box("x", style=wrong).to_html())
+    assert str(item.message).startswith("style: padding=10 has no unit")
+
+
 def test_place_of_the_warning() -> None:
     wrong: Any = {"a": {":hover": {"top": 0}}}
 
@@ -103,6 +194,7 @@ def test_no_warnings_when_the_checks_are_off() -> None:
     card = create_card({"a": {":hover": {}}})
     assert not get_warnings(lambda: from_components(card))
     assert not get_warnings(lambda: style({"a": {":hover": {}}}))
+    assert not get_attribute_messages({"backgroundColor": "red"})
 
 
 def test_styles_without_a_mapping_are_not_checked() -> None:
