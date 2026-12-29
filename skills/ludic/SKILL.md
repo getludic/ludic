@@ -140,7 +140,6 @@ input(name="agree", type="checkbox", checked=True, aria_describedby="terms")
 In an `HtmlPage`, plain elements look finished without a class or CSS: texts, links, lists, `table`, `form` with its fields and `button`, `fieldset`, `details`, `blockquote`, `pre`, and `nav(ul(li(a(...))))` as a menu in a row. They have space between them and around the page, follow the theme, fit a phone and print well. Your own CSS always wins.
 
 - A field is `label("E-mail", for_="email"), input(id="email", name="email")`. With `aria_invalid="true"`, a `p`, `small` or `span` after it looks like its error.
-- Inside of an element with a class of your own, only paragraphs have a space between them. Use `Stack` there, and `Form` with `InputField` for a form.
 
 ## The catalog
 

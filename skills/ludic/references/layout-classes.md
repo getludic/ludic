@@ -36,7 +36,6 @@ They have `!important`, so they win over the styles of the component. These are 
 | `no-border` | no `border` and no rounded corners |
 | `no-border-radius` | no rounded corners |
 
-- An element with a class of your own has no space between its children, except for paragraphs, and a plain `form` in it has none either. Put the children into `Stack`, and fields into `Form` with `InputField`.
 - `main` with only plain elements has the space around the page. Do not add `padding` to `body`.
 
 For anything else, write a component with its own `classes` and `styles`:
