@@ -59,6 +59,7 @@ Blank(*(li(name) for name in names))
 - `style={"background_color": "red"}` does nothing, write `"background-color"`.
 - `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.
 - **FastAPI:** a handler that returns `(element, status)` or a list sends JSON. Return `LudicResponse(element, status)` from `ludic.contrib.fastapi`.
+- **`Parser` in FastAPI** cannot be a parameter, the application does not start with it. Create it in the handler: `Parser[Book](await request.form())`. A file in it, also in a `LudicApp`, needs a function and `UploadFile` from `starlette.datastructures`, not from `fastapi`: `photo: Annotated[UploadFile, lambda file: file]`.
 - **Navigation:** `NavItem(active=True)` changes only the look, not `aria-current`.
 - **Django:** in 1.5.0 and older, a template needs `{{ element|safe }}`.
 - **Lists of classes:** in 1.5.0 and older, rendering adds classes to the list in `classes=SMALL`. Pass a copy, `classes=[*SMALL]`.
