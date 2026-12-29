@@ -39,7 +39,7 @@ _IN_ELEMENTS: Final = (
 _WITHOUT_ELEMENTS: Final = ("@keyframes", "@-", "@font-", "@page", "@property")
 
 _MAX_AT_RULES: Final = 20
-_MAX_CACHED: Final = 20_000  # Characters, what is found can take even more memory
+_MAX_CACHED: Final = 100_000  # Characters, enough for the whole CSS of Tailwind
 
 _DISPLAY: Final = re.compile(r"display\s*:[^;]*\b(?:flex|grid)\b", re.IGNORECASE)
 _PSEUDO_ELEMENT: Final = re.compile(r"::|:(?:before|after|first-l)", re.IGNORECASE)
@@ -65,7 +65,7 @@ def find_layouts(css: str) -> Layouts:
     return find(css)
 
 
-@lru_cache(maxsize=32)  # An application has only a few styles in its pages
+@lru_cache(maxsize=16)  # An application has only a few styles in its pages
 def _find_layouts(css: str) -> Layouts:
     lower = css.lower()
     if "display" not in lower or ("flex" not in lower and "grid" not in lower):
