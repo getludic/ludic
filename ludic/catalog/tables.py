@@ -149,6 +149,12 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
                     "padding": f"{theme.sizes.xxs} {theme.sizes.xxxs}",
                 },
             },
+            # Paper cannot scroll, so only the columns that fit would be there
+            "@media print": {
+                ".table": {
+                    "overflow": "visible",
+                },
+            },
         }
     )
 

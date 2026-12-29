@@ -173,6 +173,12 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             ("img", "svg"): {
                 "width": "100%",
             },
+            # Paper cannot scroll
+            "@media print": {
+                "pre": {
+                    "white-space": "pre-wrap",
+                },
+            },
             # utilities
             ".text-align-center": {
                 "text-align": "center !important",  # type: ignore[typeddict-item]

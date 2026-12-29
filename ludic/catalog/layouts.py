@@ -141,7 +141,14 @@ class Center(Block):
                 "max-inline-size": theme.measure,
                 "padding-inline-start": theme.sizes.xxl,
                 "padding-inline-end": theme.sizes.xxl,
-            }
+            },
+            # Paper has its own margins, and a wide table needs the place
+            "@media print": {
+                ".center:where(:has(table))": {
+                    "max-inline-size": "none",
+                    "padding-inline": "0",
+                },
+            },
         }
     )
 
@@ -341,6 +348,17 @@ class Grid(Block):
                         "100%"
                         "), 1fr))"
                     ),
+                },
+            },
+            # On paper, a wide table does not scroll and would be over the next cell.
+            # Here it takes a whole row, and narrow ones stay next to each other.
+            "@media print": {
+                ".grid:where(:has(table))": {
+                    "display": "flex",
+                    "flex-wrap": "wrap",
+                },
+                ":where(.grid > *)": {
+                    "flex": f"1 1 {theme.layouts.grid.cell_size}",
                 },
             },
         }
