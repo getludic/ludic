@@ -407,6 +407,10 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             )
         )
 
+    Texts, fields and forms are not wider than ``theme.measure``, so that they can be
+    read well. A table is wider if its content needs it, and containers such as ``div``,
+    ``section`` or :class:`ludic.catalog.layouts.Cluster` fill the place they have.
+
     A form with one ``input`` or ``select`` without a label and a button after it is a
     row. An element with a class of your own gets no space around it or between its
     children, except for paragraphs and the content of a ``form`` or ``fieldset``.
@@ -473,6 +477,16 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             ("html", "body", "div", "header", "nav", "main", "footer"): {
                 "max-inline-size": "none",
             },
+            # Containers too, and a list with a class or a style can be a grid of cards
+            **(
+                {
+                    ":where(section, article, aside, ul[class], ul[style], .cluster)": {
+                        "max-inline-size": "none",
+                    },
+                }
+                if theme.style_plain_elements
+                else {}
+            ),
             # elements styling
             "h1": {
                 "font-size": theme.headers.h1.size,

@@ -19,6 +19,8 @@ from ludic.catalog.tables import Table, TableHead, TableRow
 from ludic.components import COMPONENT_REGISTRY, Blank, Component
 from ludic.html import (
     a,
+    article,
+    aside,
     b,
     button,
     dd,
@@ -33,6 +35,7 @@ from ludic.html import (
     img,
     input,
     label,
+    li,
     main,
     nav,
     p,
@@ -47,6 +50,7 @@ from ludic.html import (
     th,
     thead,
     tr,
+    ul,
 )
 from ludic.styles import format_styles
 from ludic.styles.collect import from_components
@@ -96,6 +100,7 @@ def get_rules(css: str) -> list[tuple[str, dict[str, str]]]:
 RULES = get_rules(format_styles(from_components(*COMPONENTS, theme=THEMES[0])))
 SPACE = f"{THEMES[0].sizes.l} {THEMES[0].sizes.xxl}"
 GAP = str(THEMES[0].sizes.xl)
+LIMIT = "max-inline-size"
 
 
 @contextmanager
@@ -253,7 +258,8 @@ def test_same_values_as_in_the_catalog(theme: Theme) -> None:
 
     plain: Any = looks.get_plain_elements(theme)
     table_rule = rules[".table > table"]
-    assert table_rule.items() >= plain[":where(table)"].items()
+    assert table_rule.items() >= looks.get_table().items()
+    assert plain[":where(table)"].items() >= looks.get_table().items()
     assert table_rule["thead"] == plain[":where(thead)"]
     assert table_rule["tr td"] == plain[":where(th, td)"]
     assert rules[".btn"].items() >= looks.get_button(theme).items()
@@ -668,6 +674,50 @@ def test_buttons_in_a_cell_can_wrap() -> None:
     assert get_style(find(root, "form"), "margin-inline-start") == "0"
     root = get_page(table(tr(td(button("Edit")))))
     assert get_style(find(root, "button"), "margin-inline-end") in ("", "0")
+
+
+@pytest.mark.parametrize("theme", THEMES, ids=lambda theme: theme.name)
+def test_tables_are_as_wide_as_they_need(theme: Theme) -> None:
+    css = format_styles(from_components(*COMPONENTS, theme=theme))
+    wide = "max-inline-size: calc-size(max-content, max(size, 70ch));"
+    many = "table:has(> thead > tr > th:nth-child(8))"
+    # Browsers without calc-size skip it and keep the rule before it
+    assert css.index(many) < css.index(wide)
+    assert css.count(wide) == css.count(many) == 1
+
+    off = theme.with_plain_elements(False)
+    css = format_styles(from_components(*COMPONENTS, theme=off))
+    assert "calc-size" not in css
+    assert ".cluster)" not in css.partition("@media")[0]
+
+
+def test_wide_table_has_many_columns() -> None:
+    [(key, rule)] = [x for x in RULES if ":has(> thead > tr > th" in x[0]]
+    assert rule == {"max-inline-size": "max-content"}
+    for columns, is_wide in ((7, False), (8, True), (11, True)):
+        head = tr(*(th("Name") for _ in range(columns)))
+        root = get_page(table(thead(head), tbody(tr(td("Ann")))))
+        assert match(find(root, "table"), key) is is_wide
+
+
+@pytest.mark.parametrize(
+    ("element", "is_container"),
+    [
+        (section("x"), True),
+        (article("x"), True),
+        (aside("x"), True),
+        (Cluster("x"), True),
+        (ul(li("x"), class_="cards"), True),
+        (ul(li("x"), style={"display": "grid"}), True),
+        (ul(li("x")), False),
+        (p("x"), False),
+        (form("x"), False),
+        (span("x"), False),
+    ],
+)
+def test_containers_have_no_limit(element: BaseElement, is_container: bool) -> None:
+    limit = get_style(find(get_page(main(element)), "main").children[0], LIMIT)
+    assert limit == ("none" if is_container else str(THEMES[0].measure))
 
 
 def test_buttons_of_the_catalog_stay_as_they_were() -> None:

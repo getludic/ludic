@@ -170,7 +170,10 @@ def _has(node: Node, selector: str, state: str) -> bool:
     if selector.startswith("+ "):
         return bool(node.next and match(node.next, selector[2:], state))
     if selector.startswith("> "):
-        return any(match(child, selector[2:], state) for child in node.children)
+        # A child, or an element in it as in ``> thead > tr``
+        is_deep = any(x in " >" for x, _ in split_selector(selector[2:])[1:])
+        items = node.walk() if is_deep else node.children
+        return any(match(x, selector[2:], state) for x in items if x is not node)
     return any(match(x, selector, state) for x in node.walk() if x is not node)
 
 
@@ -182,6 +185,9 @@ def _match_pseudo(node: Node, name: str, args: str, state: str) -> bool:
             return any(match(node, item, state) for item in split_list(args))
         case "has":
             return any(_has(node, item, state) for item in split_list(args))
+        case "nth-child":
+            parent = node.parent
+            return parent is not None and parent.children.index(node) + 1 == int(args)
         case "empty":
             return not node.children and not node.text
         case "checked" | "disabled":

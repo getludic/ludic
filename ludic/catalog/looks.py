@@ -541,7 +541,17 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
             "vertical-align": _BELOW_BASELINE,
         },
         # Tables
-        ":where(table)": get_table(),
+        # As wide as it needs, but not narrower than a text. Only Chromium knows
+        # ``calc-size``. The others skip it and take the first rule for a table with
+        # eight columns or more, because the content of a smaller one can be narrower.
+        # With ``td`` in it, WebKit would read the whole table again for every new row.
+        ":where(table:has(> thead > tr > th:nth-child(8)))": {
+            "max-inline-size": "max-content",
+        },
+        ":where(table)": {
+            **get_table(),
+            "max-inline-size": f"calc-size(max-content, max(size, {theme.measure}))",
+        },
         ":where(thead)": get_table_head(theme),
         ":where(th, td)": get_table_cell(theme),
         # Texts
