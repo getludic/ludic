@@ -75,8 +75,6 @@ def _get_advice(type_: str, text: str) -> str:
 
 def _says_it_is_wrong(attrs: Mapping[str, Any]) -> bool:
     """Check if the field shows an error, so the value can come from a person."""
-    if attrs.get("error"):  # The fields of the catalog
-        return True
     others = attrs.get("attrs")
     for source in (attrs, others if isinstance(others, Mapping) else {}):
         for key in ("aria_invalid", "aria-invalid"):
