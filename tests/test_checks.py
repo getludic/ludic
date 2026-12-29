@@ -267,6 +267,43 @@ def test_names_of_other_libraries(create: Callable[[], object], message: str) ->
     assert get_messages(create) == [message]
 
 
+@pytest.mark.parametrize(
+    ("create", "name", "match"),
+    [
+        (lambda: mistakes.div(hx_onclick="x"), "hx_onclick", "hx_on_click"),
+        (lambda: any_card(hx_onclick="x"), "hx_onclick", "hx_on_click"),
+        (
+            lambda: mistakes.div(hx_on__afterRequest="x"),
+            "hx_on__afterRequest",
+            "hx_on__after_request",
+        ),
+        (
+            lambda: mistakes.div(hx_on_htmx_afterOnLoad="x"),
+            "hx_on_htmx_afterOnLoad",
+            "hx_on_htmx_after_on_load",
+        ),
+        (lambda: h.div(attrs={"hx-onclick": "x"}), "hx-onclick", "hx-on:click"),
+        (
+            lambda: h.div(attrs={"hx-on::afterRequest": "x"}),
+            "hx-on::afterRequest",
+            "hx-on::after-request",
+        ),
+        (
+            lambda: h.div(attrs={"id": "x", "hx-on:htmx:afterRequest": "x"}),
+            "hx-on:htmx:afterRequest",
+            "hx-on:htmx:after-request",
+        ),
+    ],
+)
+def test_events_that_htmx_never_runs(
+    create: Callable[[], object], name: str, match: str
+) -> None:
+    (message,) = get_messages(create)
+    assert message.endswith(
+        f" got an unknown attribute {name!r}. Did you mean {match!r}?"
+    )
+
+
 def test_all_names_of_wai_aria() -> None:
     names = """
         activedescendant atomic autocomplete braillelabel brailleroledescription busy
@@ -357,6 +394,8 @@ class Outer(Component[AnyChildren, BadgeAttrs]):
             data_x=1, aria_description="x", hx_on_click="x", x_on="y", _="z"
         ),
         lambda: mistakes.div(attrs={"clas": "x"}, dataset={"clas": "x"}),
+        lambda: mistakes.div(attrs={"hx-on:click": "x", "hx-on::after-swap": "y"}),
+        lambda: mistakes.div(hx_on_Click="x", hx_on__after_request="y", attrs=None),
         lambda: mistakes.div(**{"aria-braillelabel": "x"}, aria_grabbed="true"),
         lambda: mistakes.label(for_="x"),
         lambda: mistakes.button("x", value="y"),

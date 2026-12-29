@@ -35,6 +35,7 @@ from ludic.catalog.forms import (
     SelectField,
 )
 from ludic.catalog.headers import H1, Anchor
+from ludic.catalog.items import Pairs
 from ludic.catalog.layouts import Cluster, Stack
 from ludic.catalog.navigation import Navigation, NavItem
 from ludic.catalog.pages import Body, Head, HtmlPage
@@ -86,7 +87,7 @@ from ludic.html import (
 )
 from ludic.html import link as head_link
 from ludic.styles.types import CSSProperties
-from ludic.types import AnyChildren, NoChildren, TAttrs, TChildrenArgs
+from ludic.types import AnyChildren, JavaScript, NoChildren, TAttrs, TChildrenArgs
 from ludic.web import Endpoint, LudicApp, Request
 
 app = LudicApp()
@@ -591,6 +592,23 @@ global_attrs: GlobalAttrs = {"class_": "x"}
 div(data_id=1, data_name="x", data_text=t"{1}", data_on=True, data_none=None)
 div(data_id=1, **global_attrs)
 meta(data_id=1.5)
+
+# Names with hx_on_ have the type of hx_on
+div(hx_on_click="x", hx_on__after_request=t"{1}", hx_on_blur=None)
+button("x", hx_on_click=JavaScript("x"), hx_on__before_request="x", **global_attrs)
+ButtonPrimary("x", hx_on_click=t"{1}", hx_on__load=JavaScript("x"), hx_on_blur=None)
+Items("x", hx_on_click="x", hx_on__load=JavaScript("x"), hx_on_blur=None)
+Box("x", hx_on_click=t"{1}")
+
+
+class CardPairs(Component[NoChildren, CardAttrs]):
+    @override
+    def render(self) -> Pairs:
+        return Pairs(items=self.attrs.items())
+
+
+Pairs(items={"name": "x", "age": 1}.items())
+Pairs(items=[("name", "x"), ("age", 1)])
 Stack("x", data_id=1, id="x")
 PlainText("x", id="X", x_data="{}", data_id="x")
 plain_text = PlainText("x", id="X", x_data="{}")

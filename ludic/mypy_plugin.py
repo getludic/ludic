@@ -163,26 +163,26 @@ def _without_none(signature: CallableType, call: CallExpr) -> CallableType:
     return signature.copy_modified(arg_types=arg_types)
 
 
-def _with_data_attributes(signature: CallableType, call: CallExpr) -> CallableType:
-    """Accept ``data_id=1`` wherever ``dataset={"id": 1}`` is accepted.
+def _with_free_names(signature: CallableType, call: CallExpr) -> CallableType:
+    """Accept ``data_id`` like ``dataset`` and ``hx_on_click`` like ``hx_on``.
 
     A TypedDict cannot say that all names with a prefix are allowed, so the names used
     in the call are added to it.
     """
     attrs = get_proper_type(signature.arg_types[-1])
     assert isinstance(attrs, TypedDictType)
-    names = [name for name in call.arg_names if name and name.startswith("data_")]
     dataset = attrs.items.get("dataset") if "classes" in attrs.items else None
-    if (
-        not names
-        or dataset is None
-        or (value_type := _get_mapping_value_type(remove_optional(dataset))) is None
-    ):
-        return signature
-    expected = UnionType.make_union([value_type, NoneTyp()])
+    types = {
+        "data_": dataset and _get_mapping_value_type(remove_optional(dataset)),
+        "hx_on_": attrs.items.get("hx_on"),
+    }
     items: dict[str, Type] = {**attrs.items}
-    for name in names:
-        items.setdefault(name, expected)
+    for name in filter(None, call.arg_names):
+        for prefix, type_ in types.items():
+            if type_ and name.startswith(prefix):
+                items.setdefault(name, UnionType.make_union([type_, NoneTyp()]))
+    if len(items) == len(attrs.items):
+        return signature
     changed = TypedDictType(
         items, attrs.required_keys, attrs.readonly_keys, attrs.fallback
     )
@@ -215,7 +215,7 @@ class LudicPlugin(Plugin):
         return None
 
     def check_dicts(self, ctx: FunctionSigContext) -> FunctionLike:
-        """Accept ``data_*`` and improve the messages about dictionaries in a call."""
+        """Accept names with a prefix and improve the messages about dictionaries."""
         signature, call = ctx.default_signature, ctx.context
         if (
             not signature.unpack_kwargs
@@ -224,7 +224,7 @@ class LudicPlugin(Plugin):
             or not signature.type_object().has_base(BASE_ELEMENT)
         ):
             return signature
-        signature = _with_data_attributes(_without_none(signature, call), call)
+        signature = _with_free_names(_without_none(signature, call), call)
         if ARG_STAR2 in call.arg_kinds:
             return self._check_unpacked_mappings(ctx, signature, call)
         return signature

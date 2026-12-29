@@ -39,6 +39,12 @@ def checks() -> Iterator[None]:
     check_attributes(was_enabled)
 
 
+def test_type_checkers_are_never_turned_off() -> None:
+    for name in EXAMPLES:
+        source = (Path(__file__).parent.parent / f"examples/{name}.py").read_text()
+        assert not re.search(r"\b(type|ty): *ignore", source), name
+
+
 class ExampleClient(TestClient):
     """Sends a forged Host header, which must not get into any response.
 

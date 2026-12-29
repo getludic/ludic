@@ -88,6 +88,8 @@ input(
 div(data_id=1, data_name="x", data_none=None)
 input(data_id=1, **attrs)
 div(data_id=[1])  # "list[int]"; expected "str | Template | int | bool | float | None"
+div(hx_on_click="x", hx_on__load=t"{1}", hx_on_blur=None)
+div(hx_on_click=1)  # "int"; expected "str | Template | None"
 input(data_id=1, id=1)  # "int"; expected "str | Template | None"
 div(data_id=1, **integers)  # "**dict[str, int]"; declare it as "GlobalAttrs"
 

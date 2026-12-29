@@ -241,7 +241,7 @@ def test_htmx_attributes() -> None:
     assert html.button(
         "Get Info!",
         hx_get="/info", hx_on__before_request="alert('Making a request!')",
-    ).to_html() == (  # type: ignore[call-arg]
+    ).to_html() == (
         '<button hx-get="/info" hx-on--before-request="alert(\'Making a request!\')">'
             "Get Info!"
         "</button>"
