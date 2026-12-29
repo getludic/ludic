@@ -5,8 +5,6 @@ from functools import lru_cache
 from inspect import ismemberdescriptor
 from typing import Any, NamedTuple, Self, cast, override
 
-from typing_extensions import TypeIs
-
 from ludic.base import BaseElement
 from ludic.format import escape_css
 
@@ -247,7 +245,7 @@ def from_components(
     return all_styles
 
 
-def _is_at_rule(key: str | tuple[str, ...]) -> TypeIs[str]:
+def _is_at_rule(key: str | tuple[str, ...]) -> bool:
     return isinstance(key, str) and key.startswith("@")
 
 
