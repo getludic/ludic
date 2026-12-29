@@ -71,7 +71,6 @@ test = [
 
 [tool.hatch.envs.default]
 python = "3.14"
-platforms = ["linux", "macos"]
 description = "Default environment with Python 3.14 for t-string support"
 features = ["dev", "full", "django", "test"]
 
