@@ -122,6 +122,15 @@ def test_page_links_to_served_styles() -> None:
     assert head.headers == response.headers
 
 
+def test_theme_used_for_the_page() -> None:
+    app = LudicApp()
+    app.get("/")(lambda: DarkTheme().use(page()))
+
+    with TestClient(app) as client:
+        [url] = stylesheets(client.get("/").text)
+        assert client.get(url).text == format_styles(from_loaded(theme=DarkTheme()))
+
+
 def test_dark_theme() -> None:
     app = LudicApp()
 
