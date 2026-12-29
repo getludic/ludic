@@ -1,6 +1,5 @@
 import inspect
-from collections.abc import Callable
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Final, Protocol
 
 from starlette.datastructures import URL
 from starlette.endpoints import HTTPEndpoint as BaseEndpoint
@@ -14,6 +13,18 @@ from ludic.utils import get_element_generic_args
 from .addresses import select_params
 from .requests import Request
 from .responses import prepare_response
+
+METHODS: Final = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+
+
+def get_handler(endpoint: Any, method: str) -> Any:
+    """Get what answers to a method of HTTP, or ``None``. ``HEAD`` can use ``get``."""
+    if method not in METHODS:
+        return None
+    handler = getattr(endpoint, method.lower(), None)
+    if callable(handler):
+        return handler
+    return get_handler(endpoint, "GET") if method == "HEAD" else None
 
 
 class RoutedProtocol(Protocol):
@@ -34,15 +45,7 @@ class HTTPEndpoint(BaseEndpoint):
 
     async def dispatch(self) -> None:
         request = Request(self.scope, receive=self.receive)
-        handler_name = (
-            "get"
-            if request.method == "HEAD" and not hasattr(self, "head")
-            else request.method.lower()
-        )
-
-        handler: Callable[..., Any] = (
-            getattr(self, handler_name, None) or self.method_not_allowed
-        )
+        handler = get_handler(self, request.method) or self.method_not_allowed
         try:
             response = await prepare_response(handler, request)
             await response(self.scope, self.receive, self.send)
