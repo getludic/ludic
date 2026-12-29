@@ -136,7 +136,7 @@ input(name="agree", type="checkbox", checked=True, aria_describedby="terms")
 - **Text with elements inside** is a t-string or separate children, both are good. An f-string shows the tags as text.
 - **Texts are always escaped.** `Safe("<b>trusted</b>")` from `ludic.types` is not, so put there nothing from users.
 - **`None` leaves out** an attribute or a child, also for type checkers. Your own components accept it only where you declare it.
-- **All attributes** of HTML, htmx and ARIA work, with `_` instead of `-`: `hx_get`, `aria_label`, `data_id`. `tabindex` and others without a dash are as in HTML. Words of Python are `class_`, `for_`. Other names go to `attrs={"@click": "open"}`.
+- **All attributes** of HTML, htmx and ARIA work, with `_` instead of `-`: `hx_get`, `aria_label`. For `data-*`, write `dataset={"id": 1}`. `tabindex` and others without a dash are as in HTML. Words of Python are `class_`, `for_`. Other names go to `attrs={"@click": "open"}`.
 - `classes=["a", "b"]`, `style={"color": "red"}`, `hx_vals={"id": 7}`.
 
 | Value | HTML |
