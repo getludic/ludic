@@ -44,6 +44,7 @@ Blank(*(li(name) for name in names))
 
 - **Plain elements** have hardly any look and no space between them. Use the components of `ludic.catalog` instead: `H1`, `Paragraph`, `Link`, `List`, `Table`, `Form` with `InputField`, `ButtonPrimary`, all in `Center(Stack(...))`.
 - **`data_id=1`** is lost in many components of the catalog, and mypy reports it. Write `dataset={"id": 1}`.
+- **`hx_on_click`** and other events of htmx need `# type: ignore[call-arg]` for mypy. Some components of the catalog, such as `ButtonLink`, lose them.
 - **Themes:** `theme.use(HtmlPage(...))` does not change the styles of the page, and `Head(theme=...)` does not change `self.theme` of components, so also call `set_default_theme`. `style(lambda theme: ...)` in a page fails with `KeyError: 'theme'`, it works only in `styles`.
 - **Nested styles** know no `&` and no list with commas. Write whole selectors: `".note:hover": {...}`.
 - **`None`** for an attribute is left out, but mypy and ty report it. In `TableRow`, it shows the word `None`.
