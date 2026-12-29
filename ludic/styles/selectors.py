@@ -1,0 +1,88 @@
+"""Selectors of nested styles, which work as in SCSS and in CSS."""
+
+import re
+from collections.abc import Iterator, Sequence
+from itertools import product
+from typing import Final
+
+# What can have a comma or ``&`` inside goes first, so it is skipped as a whole.
+_TOKEN: Final = re.compile(
+    r"""
+    \\.
+    | "(?:[^"\\]|\\.)*" | '(?:[^'\\]|\\.)*'
+    | /\*.*?\*/
+    | [][(),&]
+    """,
+    re.VERBOSE | re.DOTALL,
+)
+
+
+def _find(selector: str, token: str) -> Iterator[tuple[int, int]]:
+    """Get the positions of a token and in how many parentheses it is."""
+    depth = brackets = 0
+    for match in _TOKEN.finditer(selector):
+        match match[0]:
+            case "[":
+                brackets += 1
+            case "]":
+                brackets -= 1
+            case "(":
+                depth += 1
+            case ")":
+                depth -= 1
+            case text if text == token and brackets <= 0:
+                yield match.start(), depth
+
+
+def split_selectors(selectors: str) -> Sequence[str]:
+    """Split a list such as ``h2, :is(a, b)`` at the commas between selectors."""
+    if "," not in selectors:
+        return (selectors,)
+    result: list[str] = []
+    start = 0
+    for position, depth in _find(selectors, ","):
+        if depth <= 0:
+            result.append(selectors[start:position])
+            start = position + 1
+    result.append(selectors[start:])
+    return [text for item in result if (text := item.strip())]
+
+
+def _nest(parents: Sequence[str], selector: str) -> Iterator[str]:
+    """Get the selector for every parent, which is ``&`` or goes before it."""
+    # In parentheses, all parents have to be there: ``:not(&)`` is none of them.
+    everything = parents[0] if len(parents) == 1 else f":is({', '.join(parents)})"
+    parts: list[str] = []
+    text, start, has_parent = "", 0, False
+    for position, depth in _find(selector, "&"):
+        has_parent = True
+        text += selector[start:position]
+        start = position + 1
+        if depth > 0:
+            text += everything
+        else:
+            parts.append(text)
+            text = ""
+    parts.append(text + selector[start:])
+
+    if not has_parent:
+        yield from (f"{parent} {selector}" for parent in parents)
+        return
+    for items in product(parents, repeat=len(parts) - 1):
+        yield parts[0] + "".join(
+            parent + part for parent, part in zip(items, parts[1:], strict=True)
+        )
+
+
+def nest_selector(parent: str, selector: str) -> str:
+    """Get the selector of a rule nested in the rule of the parent.
+
+    Both can be lists, and then the result is the list of all combinations.
+    """
+    # Most selectors have none of them, and looking for a character is much faster.
+    if "&" not in selector and "," not in selector and "," not in parent:
+        return f"{parent} {selector}"
+    parents = split_selectors(parent)
+    return ", ".join(
+        text for item in split_selectors(selector) for text in _nest(parents, item)
+    )
