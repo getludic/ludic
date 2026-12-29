@@ -1,6 +1,6 @@
 from typing import Literal, Never, Unpack, override
 
-from ludic.attrs import Attrs, AttrText
+from ludic.attrs import AttrText, _GlobalAttrs
 from ludic.base import BaseElement
 from ludic.components import Component
 from ludic.html import a, blockquote, div, footer, p, style
@@ -9,7 +9,7 @@ from ludic.types import AnyChildren, Nested
 from . import looks
 
 
-class _QuoteAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
+class _QuoteAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     source_url: T | N
     source_text: T | N
 
@@ -23,7 +23,10 @@ class QuoteAttrs(QuoteAttrsOf[str], total=False):
 
 
 class Quote(Component[AnyChildren, QuoteAttrs]):
-    """Simple component rendering as the HTML ``blockquote`` element."""
+    """Simple component rendering as the HTML ``blockquote`` element.
+
+    The attributes go to the ``div`` around the quote and its source.
+    """
 
     classes = ["quote"]
     styles = style.use(
@@ -77,4 +80,4 @@ class Quote(Component[AnyChildren, QuoteAttrs]):
             if source_text is None:
                 source_text = "Source: "
             children.append(footer(source_text, a(source_url, href=source_url)))
-        return div(*children)
+        return div(*children, **self.attrs_for(div))

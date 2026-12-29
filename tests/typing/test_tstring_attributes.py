@@ -1,6 +1,7 @@
 """Attributes that accept t-strings must render them like the same plain text."""
 
 import inspect
+from importlib import import_module
 from typing import Any, TypeVar, Unpack, get_args, get_origin, get_type_hints
 
 import pytest
@@ -12,12 +13,12 @@ from ludic.catalog.navigation import NavHeader
 from ludic.catalog.pages import Body, Head
 from ludic.catalog.tables import TableHead
 from ludic.checks import _get_known
-from ludic.components import Component
+from ludic.components import BaseComponent, Component
 from ludic.html import body, div, head
 from ludic.types import AnyChildren
 from ludic.utils import get_element_attrs_annotations
 
-from .test_signatures import typed_elements
+from .test_signatures import MODULES, typed_elements
 
 VALUE = "7 '\"<&>"
 CHILDREN: dict[str, tuple[Any, ...]] = {
@@ -109,6 +110,41 @@ def test_global_attributes_are_not_lost(name: str) -> None:
         value = special.get(key, "kept")
         html = cls(*children, **required, **{key: value}).to_html()
         assert "kept" in html, key
+
+
+COMPONENTS: dict[str, Any] = {
+    cls.__qualname__: cls
+    for module in MODULES
+    if module.startswith("ludic.catalog.")
+    for cls in vars(import_module(module)).values()
+    if inspect.isclass(cls)
+    and issubclass(cls, BaseComponent)
+    and cls.__module__ == module
+    and not inspect.isabstract(cls)
+}
+
+
+@pytest.mark.parametrize("name", COMPONENTS)
+def test_components_take_the_attributes_of_their_element(name: str) -> None:
+    cls = COMPONENTS[name]
+    spec, hints = _get_attrs(cls)
+    if name == "Head":
+        # Its ``title`` is the one of the page, and nothing in it is shown, so there is
+        # nothing to find by an id and nothing for htmx to replace.
+        assert not hints.keys() & {"id", "hx_get"}
+        return
+    # The element ``html`` has no attributes of htmx in its types either
+    assert hints.keys() >= ({"id"} if name == "HtmlPage" else {"id", "hx_get"})
+
+    children = ("x", "y") if name in ("Sidebar", "WithSidebar") else ("x",)
+    required = {
+        key: REQUIRED[key] for key in (get_origin(spec) or spec).__required_keys__
+    }
+    html = cls(
+        *CHILDREN.get(name, children), **required, id="my-id", hx_get="/my-url"
+    ).to_html()
+    assert html.count('id="my-id"') == 1
+    assert 'hx-get="/my-url"' in html
 
 
 def test_component_that_accepts_tstrings() -> None:

@@ -465,7 +465,7 @@ name_row = NameRow("John", b("Doe"), id="row")
 alias_card = AliasCard("Text", heading="Hi")
 email_field = WorkEmailField("email", label="Work email")
 code_field = CodeField(name="code", label="Code", maxlength=6)
-heading_anchor = Anchor("#", target="home")
+heading_anchor = Anchor("#", target="home", id="link", hx_get="/", title=None)
 
 assert_type(card.attrs, CardAttrs)
 assert_type(name.children, tuple[str, str])
