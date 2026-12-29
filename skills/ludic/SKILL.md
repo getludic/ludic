@@ -16,6 +16,8 @@ metadata:
 
 Ludic builds HTML from Python: `p("Hello", id="x")`. This describes version 1.6 and newer. If the lock file has an older one, also read [old-versions.md](references/old-versions.md).
 
+Search the source with `rg --no-ignore "class Table" .venv/lib/*/site-packages/ludic`. Without `--no-ignore`, it finds nothing.
+
 ## An application
 
 `pip install "ludic[full]"` installs what it needs, also for forms. Run it with `uvicorn app:app`.
@@ -133,7 +135,7 @@ input(name="agree", type="checkbox", checked=True, aria_describedby="terms")
 - **`None` leaves out** an attribute or a child, also for type checkers. Your own components accept it only where you declare it.
 - **All attributes** of HTML, htmx and ARIA work, with `_` instead of `-`: `hx_get`, `aria_label`. For `data-*`, write `dataset={"id": 1}`. `tabindex` and others without a dash are as in HTML. Words of Python are `class_`, `for_`. Other names go to `attrs={"@click": "open"}`.
 - `classes=["a", "b"]`, `style={"color": "red"}`, `hx_vals={"id": 7}`.
-- **`True`** is `checked="checked"`, but `"true"` for `aria_*`, `hx_*` and others that need it. **`False`** is left out, but `"false"` in `hx_boost`, `hx_push_url`, `draggable`, `spellcheck`, `contenteditable`, `aria_expanded`, `aria_pressed`, `aria_checked` and `aria_selected`. `maxlength=0` stays. `value=""` is left out, but `img(alt="")` and `option(value="")` stay.
+- **`True`** is `checked="checked"`, but `"true"` for `aria_*`, `hx_*` and others that need it. **`False`** is left out, but `"false"` where leaving it out means something else, as in `hx_boost`, `draggable` or `aria_expanded`. `maxlength=0` stays. `value=""` is left out, but `img(alt="")` and `option(value="")` stay.
 
 ## Plain elements first
 
@@ -145,7 +147,7 @@ In an `HtmlPage`, plain elements look finished without a class or CSS: texts, li
 
 `ludic.catalog` has what HTML does not have:
 
-- `pages`: `HtmlPage`, `Head`, `Body`. `Head` writes the title, charset, viewport for phones, styles, and a `meta` for htmx. Its children are more elements for the head. There is no script without `htmx_version` (or `htmx_path`) of `Body` or `dark_theme` of `Head`.
+- `pages`: `HtmlPage`, `Head`, `Body`. `Head` writes the title, charset, viewport for phones, styles, and a `meta` for htmx. Its children are more elements for the head. There is no script without `htmx_version`, `htmx_path` or `htmx_enabled=True` of `Body`, or `dark_theme` of `Head`.
 - `layouts`: `Cluster` (a row that wraps), `Grid` (responsive columns), `WithSidebar(Sidebar(...), content)`, `Stack` (a column with spaces), `Center` (limits the width), `Box`, `Switcher`, `Cover`.
 - `forms`: `create_fields`. `InputField(label="Name", name="name", error="...")`, `TextAreaField`, `SelectField` and `ChoiceField` are a field with its label and error, for a `Form`.
 - `messages`: `MessageSuccess(Title("Saved"), "All is well.")`, `MessageInfo`, `MessageWarning`, `MessageDanger`.
@@ -213,7 +215,7 @@ from starlette.responses import RedirectResponse
 | `params: QueryParams` | the whole query, `params.getlist("tag")` |
 | `request: Request`, `headers: Headers` | as in Starlette |
 | `data: Parser[Book]` | a form, checked and converted |
-| `form: FormData` | a form as it was sent, `form.get("name", "")`, for texts that need no check |
+| `form: FormData` | a form as it was sent, for fields that repeat for every row: `form.get("name_0", "")`, `form.getlist("tag")` |
 
 | Return value | Response |
 |---|---|
@@ -257,5 +259,3 @@ In the folder `references`:
 | `type-checkers.md` | a type checker reports correct code, or it is not mypy |
 | `compiled.md` | a page with hundreds of rows is slow |
 | `old-versions.md` | the project has Ludic 1.5 or older |
-
-In the source, open the file, such as `ludic/catalog/forms.py`. Search tools that respect `.gitignore` find nothing in a virtual environment.

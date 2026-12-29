@@ -132,8 +132,11 @@ def email_form(value: str = "", errors: Mapping[str, str] | None = None) -> form
 | `int`, `float`, `Decimal`, `date`, `datetime`, `time`, `UUID`, an `Enum`, `Literal` | error | error |
 | one of them with `\| None`, also `str \| None` | `None` | error |
 | `bool` | `False` | `False`, as for a checkbox that is not ticked |
-| `list[...]` of them | error | `[]`, as when nothing is chosen |
-| `UploadFile`, `UploadFile \| None` | error, `None` | error, `None` |
+| `list[int]` and others | error | `[]`, as when nothing is chosen |
+| `list[str]` | `[""]` | `[]` |
+| `list[UploadFile]` | `[]` | `[]` |
+| `UploadFile` | error | error |
+| `UploadFile \| None` | `None` | error |
 | `NotRequired[...]` | no key, but `""` for `str` | no key |
 
 `Annotated[str, FieldMeta(parser=function)]` calls a function with the text for another check or type. It returns the value or raises `ValidationError("...")` with the message. `Annotated[int, function]` does the same for a key without a field.
