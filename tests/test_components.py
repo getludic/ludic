@@ -3,8 +3,12 @@ from typing import Any, override
 import pytest
 
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
+from ludic.catalog.forms import InputField
+from ludic.catalog.headers import H1
+from ludic.catalog.lists import List
+from ludic.catalog.navigation import NavItem
 from ludic.components import Component
-from ludic.html import div, span
+from ludic.html import div, span, title
 from ludic.types import AnyChildren, NoChildren
 
 
@@ -106,3 +110,23 @@ def test_render_error_in_element_notes_component_path() -> None:
 
 def test_render_without_error_adds_no_note() -> None:
     assert Layout("content").to_html() == "<div><span>content</span></div>"
+
+
+@pytest.mark.parametrize("key", ["data_item_id", "data-item-id"])
+def test_attrs_for_passes_data_attributes_like_dataset(key: str) -> None:
+    attrs: dict[str, Any] = {key: 1}
+    dataset: dict[str, Any] = {"dataset": {"item-id": 1}}
+    components: list[tuple[Any, dict[str, str]]] = [
+        (H1, {}),
+        (NavItem, {"to": "/"}),
+        (List, {}),
+        (InputField, {"name": "x"}),
+    ]
+    for component, others in components:
+        expected = component(**dataset, **others).to_html()
+        html = component(**attrs, **others).to_html()
+        assert html.count('data-item-id="1"') == 1
+        assert sorted(html) == sorted(expected)  # Only the order differs
+
+    # The attributes of the element do not contain ``dataset``
+    assert Layout("x", **attrs).attrs_for(title) == {}
