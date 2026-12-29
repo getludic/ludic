@@ -25,6 +25,7 @@ LIBRARIES = (
     "simple_html",
     "htpy",
     "fasthtml",
+    "tdom",
 )
 CASES = ("fragment", "form", "table", "cards", "catalog", "text", "page")
 PHASES = ("build", "render", "total")
