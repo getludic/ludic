@@ -1,3 +1,4 @@
+from copy import copy
 from string.templatelib import Template
 from typing import Literal, Never, Unpack, override
 
@@ -69,7 +70,11 @@ class WithAnchorAttrs(WithAnchorAttrsOf[str], total=False):
 
 
 class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorAttrs]):
-    """Component which renders its content (header) with a clickable anchor."""
+    """Component which renders its content (header) with a clickable anchor.
+
+    The ``id`` goes to the header if it has none, because the anchor links to it. The
+    other attributes go to the ``div`` around both.
+    """
 
     classes = ["with-anchor"]
     styles = style.use(
@@ -117,9 +122,13 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
         else:
             element = h1(*self.children)
 
-        if element.attrs.get("id") is None:
-            element.attrs["id"] = text_to_kebab(element.text)
-        id = element.attrs["id"]
+        attrs = self.attrs_for(div)
+        id = element.attrs.get("id")
+        if id is None:
+            if (id := attrs.pop("id", None)) is None:
+                id = text_to_kebab(element.text)
+            element = copy(element)  # It can be used again somewhere else
+            element.attrs = {**element.attrs, "id": id}
 
         return div(
             element,
@@ -128,6 +137,7 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
                 if isinstance(self.attrs.get("anchor"), Anchor)
                 else Anchor(target=id)
             ),
+            **attrs,
         )
 
 

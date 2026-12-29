@@ -94,13 +94,17 @@ class _StylesAttrs(Attrs, total=False):
     media: str
 
 
-class _HtmlBodyAttrs[N: Literal[None]](Attrs, total=False):
+class _HtmlBodyAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     htmx_path: str | N
     htmx_enabled: bool | N
     htmx_version: str | N
 
 
-class HtmlBodyAttrs(_HtmlBodyAttrs[Never], total=False):
+class HtmlBodyAttrsOf[T: AttrText](_HtmlBodyAttrs[T, Never], total=False):
+    pass
+
+
+class HtmlBodyAttrs(HtmlBodyAttrsOf[str], total=False):
     pass
 
 
@@ -270,13 +274,14 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
       ``htmx_enabled=False`` turns it off.
     - ``htmx_path="/static/htmx.js"`` loads your own file and wins over the others.
 
-    Other scripts are children: ``Body(..., script(src="/static/app.js"))``.
+    Other scripts are children: ``Body(..., script(src="/static/app.js"))``. All other
+    attributes go to the ``body`` element, for example ``hx_boost=True``.
     """
 
     def __init__(
         self,
         *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_HtmlBodyAttrs[None]],
+        **attrs: Unpack[_HtmlBodyAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
@@ -293,7 +298,7 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
         elif htmx_enabled:
             htmx_version = "2" if htmx_version is None else htmx_version
             scripts.append(script(src=f"https://unpkg.com/htmx.org@{htmx_version}"))
-        return body(*self.children, *scripts)
+        return body(*self.children, *scripts, **self.attrs_for(body))
 
 
 # Links which are a part of a text. They differ from it only a little in the color, so
