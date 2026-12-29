@@ -1,5 +1,6 @@
 import asyncio
 import re
+from collections.abc import Iterator
 from html import unescape
 from importlib import import_module
 from pathlib import Path
@@ -11,6 +12,8 @@ import pytest
 from httpx import Response
 from starlette.testclient import TestClient
 
+from ludic.base import BaseElement
+from ludic.checks import check_attributes
 from ludic.html import div
 
 from .forms import submitted_data
@@ -25,6 +28,15 @@ EXAMPLES = sorted(
 )
 FOREIGN_HOST = "foreign.example"
 FOLLOWED_URL = re.compile(r'\b(?:hx-get|href|src)="([^"]+)"')
+
+
+@pytest.fixture(autouse=True)
+def checks() -> Iterator[None]:
+    """Check also the examples without ``LudicApp(debug=True)``."""
+    was_enabled = BaseElement._init_element.__name__ == "_init_checked"
+    check_attributes()
+    yield
+    check_attributes(was_enabled)
 
 
 class ExampleClient(TestClient):

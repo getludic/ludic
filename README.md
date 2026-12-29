@@ -134,3 +134,5 @@ pyright and ty work without configuration but report less. See [what each type c
 ## Contributing
 
 Contributions are welcome, see the [contribution guide](https://github.com/getludic/ludic/blob/main/CONTRIBUTING.md). Report bugs in [Issues](https://github.com/getludic/ludic/issues) and suggest features in [Discussions](https://github.com/getludic/ludic/discussions). Ask and share ideas on [Discord](https://discord.gg/7nK4zAXAYC), and follow the news on [Bluesky](https://bsky.app/profile/getludic.bsky.social).
+
+**How Ludic is developed:** since December 2026, an AI agent (Claude) writes and merges most of the changes. The author decides on the direction, large features and breaking changes. Every change is a pull request that has to pass the tests and type checks, and commits written with AI say so.
