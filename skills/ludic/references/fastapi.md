@@ -33,8 +33,7 @@ def show_book(id: int) -> p | tuple[p, int]:
 
 
 @app.post("/books")
-async def add_book(request: Request) -> form | RedirectResponse:
-    data = Parser[Book](await request.form())
+def add_book(request: Request, data: Parser[Book]) -> form | RedirectResponse:
     try:
         data.validate()
     except ValidationError as error:
@@ -60,7 +59,7 @@ def test_books() -> None:
 
 - Every `APIRouter` needs it as well: `APIRouter(route_class=LudicRoute)`.
 - Take `Request` from `ludic.web`. Its `url_path_for` accepts a handler, also of an included router.
-- `Parser` is created in the handler, as above, and cannot be a parameter. `Endpoint` works only in a `LudicApp`. Everything else about parameters is as usual in FastAPI, also `status_code=201` and `response: Response`.
+- `Endpoint` works only in a `LudicApp`. Everything else about parameters is as usual in FastAPI, also `status_code=201` and `response: Response`.
 - Write the return type. An empty list is JSON without it, and `None` is `null` for requests that are not from htmx.
 - To leave the page as it is, return `None, 204`.
 - The styles are in every page, see [linked-styles.md](linked-styles.md).
