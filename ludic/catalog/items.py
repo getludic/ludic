@@ -1,5 +1,5 @@
-from collections.abc import Iterable
-from typing import Literal, Never, Unpack, override
+from collections.abc import ItemsView, Iterable
+from typing import Any, Literal, Never, Unpack, cast, override
 
 from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Component
@@ -42,7 +42,8 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
 class _PairsAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     """Attributes of the component ``Pairs``."""
 
-    items: Iterable[tuple[str, PrimitiveChildren]] | N
+    # The second one is the type of ``self.attrs.items()``.
+    items: Iterable[tuple[str, PrimitiveChildren]] | ItemsView[str, object] | N
 
 
 class PairsAttrsOf[T: AttrText](_PairsAttrs[T, Never], total=False):
@@ -89,7 +90,8 @@ class Pairs(Component[Key | Value, PairsAttrs]):
     def render(self) -> dl:
         from_items: list[Key | Value] = []
 
-        for key, value in self.attrs.get("items") or ():
+        items = cast(Iterable[tuple[str, Any]], self.attrs.get("items") or ())
+        for key, value in items:
             from_items.append(Key(attr_to_camel(key)))
             from_items.append(Value(value))
 

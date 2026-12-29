@@ -69,7 +69,7 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
 
         This is useful so that you can pass common attributes to an element
         without having to pass them from a parent one by one. Attributes such as
-        ``data_id`` are passed like ``dataset``.
+        ``data_id`` are passed like ``dataset`` and ``hx_on_click`` like ``hx_on``.
 
         Args:
             cls (type[BaseElement]): The element to get the attributes of.
@@ -81,6 +81,7 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
             for key, value in self.attrs.items()
             if key in known
             or ("dataset" in known and key.startswith(("data_", "data-")))
+            or ("hx_on" in known and key.startswith(("hx_on_", "hx-on")))
         }
 
     def to_html(self) -> str:
