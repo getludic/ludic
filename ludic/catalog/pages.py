@@ -1,6 +1,6 @@
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any, Literal, Never, Unpack, override
 from urllib.parse import urlencode
 
@@ -15,8 +15,9 @@ from ludic.attrs import (
 from ludic.base import BaseElement
 from ludic.components import Blank, Component, ComponentStrict
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
-from ludic.styles.collect import from_loaded
+from ludic.styles.collect import CollectedStyles, format_styles, from_loaded
 from ludic.styles.linked import get_styles_path
+from ludic.styles.own_layouts import find_layouts, has_layouts, take_space_away
 from ludic.styles.themes import PAGE_THEME, Theme
 from ludic.styles.types import GlobalStyles
 from ludic.types import AnyChildren, JavaScript, Nested, Safe
@@ -120,6 +121,27 @@ def _has_viewport(children: Iterable[Any]) -> bool:
         elif isinstance(child, Blank) and _has_viewport(child.children):
             return True
     return False
+
+
+def _find_styles(children: Iterable[Any]) -> Iterator[style[Any]]:
+    for child in children:
+        if isinstance(child, style):
+            yield child
+        elif isinstance(child, Blank):
+            yield from _find_styles(child.children)
+
+
+def _get_css(element: style[Any], theme: Theme) -> str:
+    """Get the CSS of the element if it can have ``display: flex`` or ``grid``."""
+    styles: Any = element.children[0]
+    if isinstance(styles, str):
+        return styles
+    if callable(styles):
+        styles = styles(element.context.get("theme") or theme)
+    # The collected ones have it already
+    if isinstance(styles, CollectedStyles) or not has_layouts(styles):
+        return ""
+    return format_styles(styles)
 
 
 class Head(Component[AnyChildren, HtmlHeadAttrs]):
@@ -242,8 +264,26 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
                     )
                 )
                 elements.append(script(_RESTORE_COLOR_SCHEME))
+            elements.extend(self._own_layouts(self.attrs.get("theme") or self.theme))
 
         return head(*elements, *self.children)
+
+    def _own_layouts(self, theme: Theme) -> Iterator[style[Any]]:
+        """Get rules for flex and grid in the children, see ``own_layouts.py``.
+
+        They are after the styles of Ludic and before those of the application.
+        """
+        styled = self.attrs.get("style_plain_elements")
+        if not (theme.style_plain_elements if styled is None else styled):
+            return
+        for element in _find_styles(self.children):
+            if rules := take_space_away(find_layouts(_get_css(element, theme))):
+                attrs: Any = {
+                    name: value
+                    for name in ("media", "nonce")
+                    if (value := element.attrs.get(name)) is not None
+                }
+                yield style(rules, **attrs)
 
     def _styles(
         self, theme: Theme, **attrs: Unpack[_StylesAttrs]
@@ -367,8 +407,19 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             )
         )
 
-    An element with a class of your own gets no space around it or between its children,
-    except for paragraphs. ``Head(style_plain_elements=False)`` turns all of this off.
+    A form with one ``input`` or ``select`` without a label and a button after it is a
+    row. An element with a class of your own gets no space around it or between its
+    children, except for paragraphs and the content of a ``form`` or ``fieldset``.
+    ``Head(style_plain_elements=False)`` turns all of this off.
+
+    Where you use ``display: flex`` or ``grid``, there is only your ``gap`` between the
+    children. That works for the styles of components, for ``style(...)`` in ``Head``,
+    for the attribute ``style``, and for classes with ``flex`` or ``grid`` in the name.
+    Ludic does not know what is in a CSS file of yours, so if you lay out plain elements
+    there, take the space away in the file too::
+
+        .toolbar { display: flex; gap: 1rem }
+        .toolbar > * { margin: 0 }
 
     The attributes are passed to the ``html`` element. Set ``lang`` to the language
     of the page, so that screen readers pronounce it right. It has no default.
@@ -476,10 +527,11 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             },
             # It is 0 for every element, and this would be stronger than the space
             **({} if theme.style_plain_elements else {"dl": {"margin-block": "0"}}),
-            "dl dd + dt": {
+            # Without specificity, so that a grid of the application has no space here
+            (":where(dl dd + dt)" if theme.style_plain_elements else "dl dd + dt"): {
                 "margin-block-start": theme.sizes.xs,
             },
-            "dl dt + dd": {
+            (":where(dl dt + dd)" if theme.style_plain_elements else "dl dt + dd"): {
                 "margin-block-start": theme.sizes.xxxxs,
             },
             "dt": {
@@ -496,9 +548,23 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             ),
             # Nothing should be wider than a phone. Larger windows stay as they are.
             "@media screen and (max-width: 48em)": {
-                ("input", "select", "textarea", "iframe", "video", "canvas"): {
-                    "max-inline-size": f"min(100%, {theme.measure})",
-                },
+                **(
+                    {
+                        ("input", "select", "textarea"): {"max-inline-size": "100%"},
+                        ("iframe", "video", "canvas"): {
+                            "max-inline-size": f"min(100%, {theme.measure})",
+                        },
+                    }
+                    if theme.style_plain_elements
+                    else {
+                        (
+                            *("input", "select", "textarea"),
+                            *("iframe", "video", "canvas"),
+                        ): {
+                            "max-inline-size": f"min(100%, {theme.measure})",
+                        },
+                    }
+                ),
                 # A percentage in a cell would make its column too narrow
                 (
                     ":where(td, th) input",

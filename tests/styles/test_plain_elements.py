@@ -1,7 +1,8 @@
 """Plain elements in a page look like the catalog, and everything else is stronger."""
 
 import re
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from itertools import pairwise
 from typing import Any
 
@@ -15,11 +16,15 @@ from ludic.catalog.layouts import Box, Center, Cluster, Stack
 from ludic.catalog.navigation import NavBar
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead, TableRow
+from ludic.components import COMPONENT_REGISTRY, Blank, Component
 from ludic.html import (
     a,
     b,
     button,
+    dd,
     div,
+    dl,
+    dt,
     fieldset,
     footer,
     form,
@@ -29,18 +34,23 @@ from ludic.html import (
     input,
     label,
     main,
+    nav,
     p,
     section,
+    select,
     span,
+    style,
     table,
     tbody,
     td,
+    textarea,
     th,
     thead,
     tr,
 )
 from ludic.styles import format_styles
 from ludic.styles.collect import from_components
+from ludic.styles.own_layouts import OWN_LAYOUTS, find_layouts
 from ludic.styles.themes import DarkTheme, LightTheme, Theme
 from ludic.types import AnyChildren
 
@@ -75,13 +85,27 @@ def get_rules(css: str) -> list[tuple[str, dict[str, str]]]:
     for line in css.splitlines():
         selector, _, declarations = line.partition(" { ")
         if not selector.startswith("@"):
-            rules.append((selector, parse_declarations(declarations.rstrip(" }"))))
+            rule = parse_declarations(declarations.rstrip(" }"))
+            if margin := rule.get("margin"):
+                sides = "margin-block-start", "margin-inline-start"
+                rule = dict.fromkeys(sides, margin) | rule
+            rules.append((selector, rule))
     return sorted(rules, key=lambda rule: get_specificity(rule[0]))
 
 
 RULES = get_rules(format_styles(from_components(*COMPONENTS, theme=THEMES[0])))
 SPACE = f"{THEMES[0].sizes.l} {THEMES[0].sizes.xxl}"
 GAP = str(THEMES[0].sizes.xl)
+
+
+@contextmanager
+def component(styles: Any) -> Generator[type[BaseElement]]:
+    """Define a component of an application with the styles."""
+    name = "OwnLayout"
+    try:
+        yield type(name, (Component,), {"styles": styles, "__module__": __name__})
+    finally:
+        COMPONENT_REGISTRY.pop(name, None)
 
 
 def get_page(*children: AnyChildren) -> Node:
@@ -284,7 +308,7 @@ def test_space_between_components() -> None:
     root = get_page(main(Box("One"), Box("Two")))
     assert get_gap(find(root, "div", 1)) == "0"
     root = get_page(main(h1("Title"), Cluster(Box("One"), Box("Two"))))
-    assert get_gap(find(root, "div", 1)) == ""
+    assert get_gap(find(root, "div", 1)) == "0"
     root = get_page(h1("Title"), div(p("One")), div(p("Two")))
     assert [get_gap(find(root, "div", index)) for index in range(2)] == [GAP] * 2
 
@@ -310,8 +334,8 @@ def test_nothing_changes_inside_of_components() -> None:
     for index in (1, 2):
         assert get_style(find(root, "div", index), "margin-block-start") in ("", "0")
         assert get_space(find(root, "div", index)) == "0"
-    assert get_style(find(root, "table"), "margin-block-start") == ""
-    assert get_style(find(root, "p", 1), "margin-block-start") == ""
+    assert get_gap(find(root, "table")) == "0"
+    assert get_gap(find(root, "p", 1)) == "0"
 
 
 def test_class_of_the_user_wins() -> None:
@@ -401,3 +425,261 @@ def test_wide_tables_scroll_on_phones() -> None:
 def test_module_of_values_has_no_components() -> None:
     """Importing the pages must not add styles of other components to every page."""
     assert not [x for x in vars(looks).values() if hasattr(x, "styles")]
+
+
+@pytest.mark.parametrize(
+    ("css", "found"),
+    [
+        ("p { color: red }", {}),
+        ("p { display: block } .flex { color: red }", {}),
+        (".a { flex: 1; grid-area: x; --display: flex }", {}),
+        (".a, .b > p { gap: 0; display: flex }", {(): [".a", ".b > p"]}),
+        (".a{display:inline-grid;gap:0}.b{DISPLAY:FLEX!important}", {(): [".a", ".b"]}),
+        ("/* .x { display: flex } */ .a /* { */ { display: grid }", {(): [".a"]}),
+        (".a { /* off: display: flex; */ color: red }", {}),
+        (".a { content: '} .x { display: flex'; display: flex }", {(): [".a"]}),
+        (".a { background: url(x;display:flex) } .b { display: flex }", {(): [".b"]}),
+        (".a:not(.b, .c), i { display: flex }", {(): [".a:not(.b, .c)", "i"]}),
+        (".a::before, .a:after { display: flex }", {}),
+        (".a { color: red; .b { display: flex } }", {(): [".a .b"]}),
+        (".a { &.b { color: red } display: flex }", {(): [".a"]}),
+        (
+            ".a, .b { .c, &.d { display: flex } }",
+            {(): [":is(.a, .b) .c", ":is(.a, .b).d"]},
+        ),
+        (".a { display: block; display: flex; display: grid }", {(): [".a"]}),
+        (
+            "@media print { .a { display: flex } } .b { display: flex }",
+            {("@media print",): [".a"], (): [".b"]},
+        ),
+        (
+            ".a { @media (width > 9em) { display: flex } }",
+            {("@media (width > 9em)",): [".a"]},
+        ),
+        (
+            "@supports (gap: 0) { @media print { .a { display: grid } } }",
+            {("@supports (gap: 0)", "@media print"): [".a"]},
+        ),
+        ("@layer base { .a { display: flex } }", {(): [".a"]}),
+        ("@layer a, b; .a { display: flex }", {(): [".a"]}),
+        ("@import 'x.css'; .a { display: flex }", {(): [".a"]}),
+        ("@keyframes x { from { display: flex } }", {}),
+        (".a { display: flex", {}),
+        ("} .a { display: flex }", {(): [".a"]}),
+    ],
+)
+def test_find_layouts(css: str, found: dict[tuple[str, ...], list[str]]) -> None:
+    assert {key: [*value] for key, value in find_layouts(css).items()} == found
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        "a, b {" * 30 + "display: flex" + "}" * 30,
+        "a, b { " + "&" * 30 + "{ display: flex } }",
+        "& & {" * 30 + "display: flex" + "}" * 30,
+        "@media print {" * 2000 + "a { display: flex }" + "}" * 2000,
+    ],
+)
+def test_layouts_of_hostile_styles(css: str) -> None:
+    """The selectors are never much longer than the text, which can be of a visitor."""
+    layouts = find_layouts(css)
+    assert sum(len(item) for found in layouts.values() for item in found) < 20_000
+    assert len(Head(style(css)).to_html()) < len(Head().to_html()) + 50_000
+
+
+@pytest.mark.parametrize(
+    "styles",
+    [
+        {".own": {"display": "flex", "gap": "1rem"}},
+        style.use(lambda theme: {".own": {"display": "grid", "gap": theme.sizes.m}}),
+    ],
+)
+def test_own_layout_of_a_component(styles: Any) -> None:
+    before = format_styles(from_components(*COMPONENTS))
+    with component(styles) as own:
+        css = format_styles(from_components(*COMPONENTS, own))
+        off = LightTheme(style_plain_elements=False)
+        without = format_styles(from_components(*COMPONENTS, own, theme=off))
+    longer = OWN_LAYOUTS.replace(") > *", ", .own) > *")
+    assert before.count(OWN_LAYOUTS) == css.count(longer) == 1
+    assert OWN_LAYOUTS not in css
+    # Nothing else is different, and the CSS of the user is as it was written
+    changed = css.replace(longer, OWN_LAYOUTS)
+    assert changed.startswith(before)
+    assert changed.removeprefix(before).strip().startswith(".own { display: ")
+    assert longer not in without
+
+
+def test_own_layout_in_a_media_query() -> None:
+    wide = "@media (min-width: 40em)"
+    with component(
+        {".own": {"color": "red", wide: {"display": "flex"}}, wide: {"p": {"gap": "0"}}}
+    ) as own:
+        css = format_styles(from_components(*COMPONENTS, own))
+    assert OWN_LAYOUTS in css
+    assert css.count(f"{wide} {{ :where(.own) > * {{ margin: 0; }} }}") == 1
+    assert css.index(":where(.own) > *") < css.index(".own {")
+
+
+def test_layouts_of_the_catalog_are_not_listed() -> None:
+    assert OWN_LAYOUTS in format_styles(from_components(*COMPONENTS))
+
+
+def test_only_the_space_between_elements_is_taken_away() -> None:
+    rules: Any = looks.get_plain_elements(LightTheme())
+    later = [*rules][[*rules].index(OWN_LAYOUTS) + 1 :]
+    margins = [
+        key
+        for key in later
+        if any("margin" in name and value != "0" for name, value in rules[key].items())
+    ]
+    # The space between a checkbox and its text
+    assert margins[0].startswith(f":where({looks._CHOICES}")
+    assert not [key for key in margins if "+" in key]
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        {"style": {"display": "flex", "gap": "1rem"}},
+        {"style": "gap: 0; display:grid"},
+        {"style": {"display": "inline-flex"}},
+        {"class_": "md:flex gap-4"},
+        {"class_": "grid"},
+    ],
+)
+def test_own_layout_in_attributes(own: Any) -> None:
+    children = p("One"), p("Two"), button("Three"), button("Four")
+    root = get_page(main(h1("Title"), div(*children, **own)))
+    assert get_gap(find(root, "p", 1)) == "0"
+    assert get_style(find(root, "button", 1), "margin-inline-start") in ("", "0")
+    # The container itself has the space around it, and so do others
+    if "style" in own:
+        assert get_gap(find(root, "div")) == GAP
+    root = get_page(main(h1("Title"), div(*children, style={"flex": "1"})))
+    assert get_gap(find(root, "p", 1)) == GAP
+
+
+OWN_CSS = ".own { display: flex; gap: 1rem; }"
+
+
+@pytest.mark.parametrize(
+    "child",
+    [
+        style({".own": {"display": "flex", "gap": "1rem"}}),
+        style(lambda theme: {".own": {"display": "flex", "gap": "1rem"}}),
+        style(OWN_CSS),
+        style(t".own {{ display: {'flex'}; gap: 1rem; }}"),
+        Blank(style(OWN_CSS)),
+    ],
+)
+def test_own_layout_in_the_head(child: Any) -> None:
+    html = Head(child).to_html()
+    rule = "<style>\n:where(.own) > * { margin: 0; }\n</style>"
+    assert html.count(rule) == 1
+    assert html.index(":where(table)") < html.index(rule) < html.index(child.to_html())
+    assert html.replace(rule, "").count(child.to_html()) == 1
+    assert rule not in Head(child, style_plain_elements=False).to_html()
+    without = LightTheme(style_plain_elements=False)
+    assert rule not in Head(child, theme=without).to_html()
+
+
+def test_own_layout_in_the_head_keeps_attributes() -> None:
+    html = Head(style(OWN_CSS, nonce="x", media="print", id="mine")).to_html()
+    [rule] = re.findall(r"<style([^>]*)>\s*:where\(.own\)", html)
+    assert sorted(rule.split()) == ['media="print"', 'nonce="x"']
+    assert ":where(.own)" not in Head(style("p { color: red }")).to_html()
+
+
+def test_no_rule_in_the_head_without_own_layouts() -> None:
+    before = Head().to_html().count("<style")
+    for child in (
+        style({"p": {"color": "red"}}),
+        style(lambda theme: {"p": {"display": "block"}}),
+        # Their containers are in the rule already
+        style(from_components(*COMPONENTS)),
+    ):
+        assert Head(child).to_html().count("<style") == before + 1
+
+
+def test_own_layout_in_the_head_without_other_styles() -> None:
+    assert "<style" not in Head(load_styles=False).to_html()
+    assert Head(style(OWN_CSS), load_styles=False).to_html().count("<style") == 1
+
+
+def test_definitions_have_no_space_in_a_grid() -> None:
+    children = dt("A"), dd("1"), dt("B"), dd("2")
+    root = get_page(dl(*children))
+    assert get_gap(find(root, "dt", 1)) not in ("", "0")
+    root = get_page(dl(*children, style={"display": "grid"}))
+    assert get_gap(find(root, "dt", 1)) == get_gap(find(root, "dd")) == "0"
+
+
+@pytest.mark.parametrize("own", [{}, {"class_": "mine"}])
+def test_form_has_the_space_in_every_component(own: Any) -> None:
+    fields = label("A ", input(name="a")), label("B ", input(name="b"))
+    for page in (
+        get_page(main(div(form(*fields), **own), div(fieldset(*fields), **own))),
+        get_page(main(form(*fields, **own), fieldset(*fields, **own))),
+    ):
+        for tag in ("form", "fieldset"):
+            assert get_gap(find(find(page, tag), "label", 1)) == GAP
+
+
+SEARCH = input(type="search", name="q", aria_label="Search")
+
+
+@pytest.mark.parametrize(
+    ("children", "is_row"),
+    [
+        ((SEARCH, button("Search")), True),
+        ((SEARCH, button("Search"), button("Clear")), True),
+        ((select(name="s"), input(type="submit", value="Go")), True),
+        ((input(type="hidden", name="t"), SEARCH, button("Search")), True),
+        ((SEARCH,), False),
+        ((button("Delete"),), False),
+        ((input(type="hidden", name="t"), button("Delete")), False),
+        ((textarea(name="t"), button("Send")), False),
+        ((SEARCH, select(name="s"), button("Search")), False),
+        ((label("Name", for_="n"), input(id="n"), button("Save")), False),
+        ((label("Name ", input(name="n")), button("Save")), False),
+        ((input(type="checkbox", name="c"), button("Save")), False),
+        ((SEARCH, span("Wrong"), button("Search")), False),
+    ],
+)
+def test_form_with_one_field_is_a_row(children: Any, is_row: bool) -> None:
+    root = get_page(main(h1("Title"), form(*children)))
+    node = find(root, "form")
+    assert (get_style(node, "display") == "flex") is is_row
+    assert (get_inherited(node, "--ludic-form-gap") == "0") is is_row
+
+
+def test_form_in_a_menu_or_a_cell_stays_as_it_was() -> None:
+    search = form(SEARCH, button("Search"))
+    for page in (get_page(nav(search)), get_page(table(tr(td(search))))):
+        assert get_inherited(find(page, "form"), "--ludic-form-gap") == ""
+
+
+def test_buttons_in_a_cell_can_wrap() -> None:
+    root = get_page(table(tr(td(button("Edit"), form(button("Delete"))))))
+    first = find(root, "button")
+    assert get_style(first, "margin-inline-end") not in ("", "0")
+    assert get_style(find(root, "form"), "margin-inline-start") == "0"
+    root = get_page(table(tr(td(button("Edit")))))
+    assert get_style(find(root, "button"), "margin-inline-end") in ("", "0")
+
+
+def test_buttons_of_the_catalog_stay_as_they_were() -> None:
+    root = get_page(Form(Button("Save"), Button("Cancel")))
+    assert get_style(find(root, "button", 1), "margin-inline-start") == "0"
+    root = get_page(table(tr(td(Button("Edit"), Button("Delete")))))
+    assert get_style(find(root, "button"), "margin-inline-end") in ("", "0")
+
+
+def test_fields_on_phones_are_as_wide_as_the_form() -> None:
+    for theme in THEMES:
+        css = format_styles(from_components(HtmlPage, theme=theme))
+        [narrow] = [x for x in css.splitlines() if "(max-width: 48em)" in x]
+        for tag in ("input", "select", "textarea"):
+            assert f" {tag} {{ max-inline-size: 100%; }}" in narrow
