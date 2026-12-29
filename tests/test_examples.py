@@ -47,6 +47,12 @@ class ExampleClient(TestClient):
         return response
 
 
+def test_every_example_is_in_the_table() -> None:
+    readme = (Path(__file__).parent.parent / "examples" / "README.md").read_text()
+    rows = re.findall(r"^\| \[`(\w+)\.py`\]\(\1\.py\) \| \w", readme, re.MULTILINE)
+    assert sorted(rows) == EXAMPLES, "Add the example to examples/README.md"
+
+
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_urls_do_not_depend_on_the_host_header(name: str) -> None:
     app = import_module(f"examples.{name}").app
