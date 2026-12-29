@@ -103,7 +103,10 @@ def test_declarations_without_a_selector() -> None:
         assert not get_messages({"@scope (.a)": {name: {"color": "red"}}})
     for name in ("@font-face", "@page", "@scope (.a)", "@property --x"):
         assert not get_messages({name: {"color": "red"}})
-    assert not get_messages({"color": None, "@layer a, b": ""})
+    assert not get_messages({"color": None, "@layer a, b": "", ("a", "b"): "top: 0"})
+    assert get_messages({"--x": "a: b"}) == [
+        "'--x' has no selector, so it has no effect. Write {'.name': {'--x': 'a: b'}}."
+    ]
 
 
 @pytest.mark.parametrize("classes", ["card", "card wide", ["card", "wide"]])

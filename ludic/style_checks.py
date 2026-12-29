@@ -85,7 +85,9 @@ def _check_top_level(styles: Mapping[Any, Any], class_name: str) -> Iterator[str
     """Check declarations where only rules belong, with one message for all of them."""
     loose: dict[str, Any] = {}
     for key, value in styles.items():
-        if isinstance(value, Mapping) or value is None or str(key).startswith("@"):
+        if isinstance(value, Mapping) or value is None:
+            continue
+        if not isinstance(key, str) or key.startswith("@"):
             continue
         if message := _get_text_message(key, value):
             yield message
@@ -123,12 +125,12 @@ def _check_declaration(
         yield f"{key!r} is not a property of CSS, browsers skip it. Write {right!r}."
 
 
-def _get_text_message(key: Any, value: Any) -> str | None:
+def _get_text_message(key: str, value: Any) -> str | None:
     """Get the message about a selector with a text instead of its declarations."""
-    if not isinstance(key, str) or key.startswith(("--", "@")):
-        return None
     name = to_css_property(key.strip())
-    if isinstance(value, str) and name not in CSSProperties.__annotations__:
+    if name.startswith("--") or name in CSSProperties.__annotations__:
+        return None
+    if isinstance(value, str):
         if _SELECTOR.search(name) or _DECLARATION.match(value):
             return (
                 f"{key!r} got the text {value!r:.80}, so browsers skip it. "
