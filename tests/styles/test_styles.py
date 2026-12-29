@@ -9,7 +9,7 @@ import pytest
 from ludic.attrs import Attrs
 from ludic.components import COMPONENT_REGISTRY, Component
 from ludic.html import style
-from ludic.styles import format_styles, from_loaded
+from ludic.styles import format_styles, from_components, from_loaded
 from ludic.styles.themes import Colors, DarkTheme, LightTheme, Theme
 from ludic.styles.types import Color, ColorRange, Size
 from ludic.types import AnyChildren
@@ -165,11 +165,106 @@ def test_styles_collection_merges_the_same_selectors() -> None:
     assert style.from_components(B, C, D, theme=FooTheme()).to_html() == (
         '<style type="text/css">\n'
         "a.test { color: green; text-decoration: none; }\n"
+        "@media (max-width: 40rem) { .content { padding: 0; } }\n"
         "@media (max-width: 40rem) { "
-        ".content { padding: 0; margin: 0; } "
+        ".content { margin: 0; } "
         ".sidebar { display: none; } "
         "}\n"
         "</style>"
+    )
+
+
+PHONE = "@media (max-width: 48em)"
+
+
+def create_card(name: str, **attrs: Any) -> Any:
+    """Create a component with other styles for phones."""
+    styles = {
+        f".{name}": {"padding": "2rem"},
+        PHONE: {f".{name}": {"padding": "1rem"}},
+    }
+    return type(name, (Component,), {"styles": styles, **attrs})
+
+
+@pytest.fixture
+def registry(monkeypatch: pytest.MonkeyPatch, empty_cache: dict[str, Any]) -> Any:
+    """Let the test create components that are gone after it."""
+    registry: dict[str, Any] = {}
+    monkeypatch.setattr("ludic.components.COMPONENT_REGISTRY", registry)
+    return registry
+
+
+@pytest.mark.usefixtures("registry")
+def test_at_rules_stay_after_the_styles_of_their_component() -> None:
+    cards = [create_card(name) for name in ("a", "b", "c")]
+    expected = (
+        ".a { padding: 2rem; }\n"
+        "@media (max-width: 48em) { .a { padding: 1rem; } }\n"
+        ".b { padding: 2rem; }\n"
+        "@media (max-width: 48em) { .b { padding: 1rem; } }\n"
+        ".c { padding: 2rem; }\n"
+        "@media (max-width: 48em) { .c { padding: 1rem; } }"
+    )
+    styles = from_components(*cards)
+    assert format_styles(styles) == expected
+    assert styles[PHONE] == {".a": {"padding": "1rem"}}
+    assert styles == from_components(*cards) != from_components(*cards[:2])
+    assert format_styles(copy.deepcopy(styles)) == expected
+    assert style(styles).to_html() == f"<style>\n{expected}\n</style>"
+
+    assert format_styles(from_loaded()) == expected
+    assert format_styles(from_loaded(cache=True)) == expected
+    assert from_loaded(cache=True) == from_loaded()
+
+
+@pytest.mark.usefixtures("registry")
+def test_inherited_at_rules_are_not_repeated() -> None:
+    parent = create_card("a")
+    child = type("Child", (parent,), {})
+    assert format_styles(from_components(parent, create_card("b"), child)) == (
+        ".a { padding: 2rem; }\n"
+        "@media (max-width: 48em) { .a { padding: 1rem; } }\n"
+        ".b { padding: 2rem; }\n"
+        "@media (max-width: 48em) { .b { padding: 1rem; } }"
+    )
+    assert from_components(child) == from_components(parent)
+
+
+@pytest.mark.usefixtures("registry")
+def test_at_rules_of_collected_styles() -> None:
+    cards = [create_card(name) for name in ("a", "b")]
+    styles = from_components(*cards)
+    collected = create_card("all", styles=styles)
+    assert from_components(collected) == styles
+    css = format_styles(from_components(cards[0], collected))
+    assert css.count(PHONE) == 3
+
+
+@pytest.mark.usefixtures("registry")
+def test_fonts_of_two_components() -> None:
+    fonts = [
+        create_card(name, styles={"@font-face": {"font-family": name, "src": "x"}})
+        for name in ("One", "Two")
+    ]
+    assert format_styles(from_components(*fonts)) == (
+        "@font-face { font-family: One; src: x; }\n"
+        "@font-face { font-family: Two; src: x; }"
+    )
+
+
+@pytest.mark.usefixtures("registry")
+def test_at_rules_in_one_key_of_two_components() -> None:
+    cards = [
+        create_card(name, styles={("p", "@media print", PHONE): {name: {"top": 0}}})
+        for name in ("a", "b")
+    ]
+    assert format_styles(from_components(*cards)) == (
+        "@media print { a { top: 0; } }\n"
+        "@media (max-width: 48em) { a { top: 0; } }\n"
+        "@media print { b { top: 0; } }\n"
+        "@media (max-width: 48em) { b { top: 0; } }\n"
+        "p a { top: 0; }\n"
+        "p b { top: 0; }"
     )
 
 

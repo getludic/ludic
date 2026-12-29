@@ -1,8 +1,11 @@
-from collections.abc import Mapping, MutableMapping
+from collections import Counter
+from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import fields, is_dataclass
 from functools import lru_cache
 from inspect import ismemberdescriptor
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple, Self, cast, override
+
+from typing_extensions import TypeIs
 
 from ludic.base import BaseElement
 from ludic.format import escape_css
@@ -51,8 +54,10 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
                             )
                         )
 
-        if content:
+        if content and parents:
             result.append(f"{" ".join(parents)} {{ {" ".join(content)} }}")
+        elif content:  # Inside of an at-rule without selectors, such as ``@font-face``
+            result.append(" ".join(content))
 
     return escape_css(separator.join(result))
 
@@ -151,6 +156,37 @@ def _find_entry(entries: tuple[_CacheEntry, ...], theme: Theme) -> _CacheEntry |
     return None
 
 
+class _RepeatedAtRule(str):
+    """An at-rule that an earlier component has too.
+
+    It has the same text, but a dictionary keeps both because of the number. The first
+    one is a normal text, so ``styles["@media print"]`` finds it.
+    """
+
+    number: int
+
+    def __new__(cls, text: str, number: int = 1) -> Self:
+        self = super().__new__(cls, text)
+        self.number = number
+        return self
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, _RepeatedAtRule)
+            and str(self) == str(other)
+            and self.number == other.number
+        )
+
+    @override
+    def __ne__(self, other: object) -> bool:  # The one of ``str`` compares the text
+        return not self == other
+
+    @override
+    def __hash__(self) -> int:
+        return hash((str(self), self.number))
+
+
 def from_components(
     *components: type["BaseElement"], theme: Theme | None = None
 ) -> GlobalStyles:
@@ -175,12 +211,15 @@ def from_components(
     This would render an HTML page containing the ``<style>`` element
     with the styles the given components.
 
-    When two components use the same selector or at-rule, e.g. the same
-    ``@media`` query, their declarations are merged. A property declared by
-    both takes the value of the later component, as it would in the cascade.
+    When two components use the same selector, their declarations are merged.
+    A property declared by both takes the value of the later component, as it
+    would in the cascade. At-rules such as ``@media`` stay after the styles of
+    their own component, so they are repeated if more components have them.
     """
     theme = theme or get_default_theme()
     all_styles: dict[str | tuple[str, ...], Any] = {}
+    at_rules: Counter[str] = Counter()
+    collected: dict[int, Any] = {}  # The objects are kept, so no other gets their id
 
     for component in components:
         styles = getattr(component, "styles", {})
@@ -190,11 +229,40 @@ def from_components(
         elif hasattr(styles, "context"):
             styles.context["theme"] = theme
 
-        for key, value in styles.items():
-            if isinstance(value, Mapping):
+        # A component inherits the styles of its parent, which has the at-rules
+        is_inherited = id(styles) in collected
+        collected[id(styles)] = styles
+
+        for key, value in _get_rules(styles):
+            if not _is_at_rule(key):
                 all_styles[key] = _merge(all_styles.get(key), value)
+            elif not is_inherited:
+                name = str(key)  # It can be a repeated one already
+                number = at_rules[name]
+                at_rules[name] += 1
+                all_styles[_RepeatedAtRule(name, number) if number else name] = _merge(
+                    None, value
+                )
 
     return all_styles
+
+
+def _is_at_rule(key: str | tuple[str, ...]) -> TypeIs[str]:
+    return isinstance(key, str) and key.startswith("@")
+
+
+def _get_rules(
+    styles: GlobalStyles,
+) -> Iterator[tuple[str | tuple[str, ...], Mapping[Any, Any]]]:
+    """Get the blocks of the styles, and every at-rule with a key of its own."""
+    for key, value in styles.items():
+        if not isinstance(value, Mapping):
+            continue
+        if isinstance(key, tuple) and any(map(_is_at_rule, key)):
+            for name in key:
+                yield name, value
+        else:
+            yield key, value
 
 
 def _merge(current: Any, new: Mapping[Any, Any]) -> dict[Any, Any]:
