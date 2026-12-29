@@ -9,8 +9,12 @@ import pytest
 from ludic.attrs import Attrs, GlobalAttrs, NoAttrs
 from ludic.base import BaseElement, call_with_context
 from ludic.catalog.buttons import Button
+from ludic.catalog.headers import H1
+from ludic.catalog.lists import List
+from ludic.catalog.navigation import NavItem
+from ludic.catalog.tables import Table
 from ludic.components import Blank, Block, Component
-from ludic.html import b, div, p, span
+from ludic.html import b, div, p, span, title
 from ludic.styles.themes import DarkTheme, LightTheme, Theme, get_default_theme
 from ludic.types import AnyChildren, NoChildren
 
@@ -412,3 +416,23 @@ def test_threads_set_different_context_in_one_component(cls: Any) -> None:
             assert " first</span>" in first.result()
             assert " second</span>" in second.result()
     assert shared.context == {}
+
+
+@pytest.mark.parametrize("key", ["data_item_id", "data-item-id"])
+def test_attrs_for_passes_data_attributes_like_dataset(key: str) -> None:
+    attrs: dict[str, Any] = {key: 1}
+    dataset: dict[str, Any] = {"dataset": {"item-id": 1}}
+    components: list[tuple[Any, dict[str, str]]] = [
+        (H1, {}),
+        (NavItem, {"to": "/"}),
+        (List, {}),
+        (Table, {}),
+    ]
+    for component, others in components:
+        expected = component("x", **dataset, **others).to_html()
+        html = component("x", **attrs, **others).to_html()
+        assert html.count('data-item-id="1"') == 1
+        assert sorted(html) == sorted(expected)  # Only the order differs
+
+    # The attributes of the element do not contain ``dataset``
+    assert Layout("x", **attrs).attrs_for(title) == {}
