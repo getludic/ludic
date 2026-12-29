@@ -85,6 +85,11 @@ def test_code_next_to_the_picture_fits() -> None:
     assert max(map(len, lines)) <= 56
 
 
+def test_picture_has_a_caption_that_does_not_wrap() -> None:
+    # Without it, GitHub makes the picture 0 px wide on a phone
+    assert re.search(r"<img [^>]*books\.png[^>]*>\n\n(\w+&nbsp;){5}\w+\n", README)
+
+
 def test_picture_exists() -> None:
     pictures = re.findall(r"ludic/main/(docs/assets/[\w.-]+)", README)
     assert "docs/assets/books.png" in pictures

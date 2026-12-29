@@ -44,6 +44,8 @@ def index() -> HtmlPage:
 
 <img width="400" src="https://raw.githubusercontent.com/getludic/ludic/main/docs/assets/books.png" alt="The page in a browser: the heading Books, a table with the titles and years of three books, and a form with the fields Title and Year and the button Add">
 
+The&nbsp;page&nbsp;that&nbsp;this&nbsp;function&nbsp;returns
+
 </td>
 </tr>
 </table>
