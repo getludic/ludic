@@ -257,6 +257,21 @@ def test_at_rules_of_collected_styles() -> None:
 
 
 @pytest.mark.usefixtures("registry")
+def test_keys_of_repeated_at_rules() -> None:
+    styles = from_components(create_card("a"), create_card("b"))
+    first, second = (key for key in styles if str(key).startswith("@"))
+    assert str(first) == str(second) == PHONE
+    assert first == PHONE != second
+    assert second != first
+
+
+@pytest.mark.usefixtures("registry")
+def test_declaration_without_a_selector_is_skipped() -> None:
+    card = create_card("a", styles={"color": "red", ".a": {"top": 0}})
+    assert from_components(card) == {".a": {"top": 0}}
+
+
+@pytest.mark.usefixtures("registry")
 def test_fonts_of_two_components() -> None:
     fonts = [
         create_card(name, styles={"@font-face": {"font-family": name, "src": "x"}})
