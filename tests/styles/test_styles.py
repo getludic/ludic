@@ -149,6 +149,83 @@ def test_nested_styles_of_several_selectors() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("parent", "selector", "expected"),
+    [
+        (".a", "p", ".a p"),
+        (".a", "> p", ".a > p"),
+        (".a", ":hover", ".a :hover"),
+        (".a", "&:hover", ".a:hover"),
+        (".a", "&.b", ".a.b"),
+        (".a", "& > p", ".a > p"),
+        (".a", ".dark &", ".dark .a"),
+        (".a", "& + &", ".a + .a"),
+        (".a", "&, p", ".a, .a p"),
+        (".a", ":not(&)", ":not(.a)"),
+        (".a", "p:not(& > p, b)", "p:not(.a > p, b)"),
+        (".a", "h2, h3", ".a h2, .a h3"),
+        (".a", "h2,\n  h3,", ".a h2, .a h3"),
+        (".a, .b", "p", ".a p, .b p"),
+        (".a, .b", "h2, h3", ".a h2, .b h2, .a h3, .b h3"),
+        (".a, .b", "&:hover", ".a:hover, .b:hover"),
+        (".a, .b", "& + &", ".a + .a, .a + .b, .b + .a, .b + .b"),
+        (".a, .b", ":not(&) p", ":not(:is(.a, .b)) p"),
+        # These are not a list and not the parent
+        (".a", ":is(h2, h3)", ".a :is(h2, h3)"),
+        (":is(.a, .b)", "p, b", ":is(.a, .b) p, :is(.a, .b) b"),
+        (".a", '[title="a, b"]', '.a [title="a, b"]'),
+        (".a", 'a[href*="x&y"]', '.a a[href*="x&y"]'),
+        (".a", "&[href='x&(,']", ".a[href='x&(,']"),
+        (".a", "[title='\\'&,']", ".a [title='\\'&,']"),
+        (".a", "[data-x=a&b]", ".a [data-x=a&b]"),
+        (".a", r".sm\,x, .\&y", r".a .sm\,x, .a .\&y"),
+        (".a", "p /* &, */, b", ".a p /* &, */, .a b"),
+    ],
+)
+def test_nested_selectors(parent: str, selector: str, expected: str) -> None:
+    styles: Any = {parent: {selector: {"top": 0}}}
+    assert format_styles(styles) == f"{expected} {{ top: 0; }}"
+    printed: Any = {"@media print": styles}
+    assert format_styles(printed) == (f"@media print {{ {expected} {{ top: 0; }} }}")
+    inside: Any = {parent: {"@media print": {selector: {"top": 0}}}}
+    assert format_styles(inside) == format_styles(printed)
+    # Every item of a tuple is a rule of its own
+    several: Any = {(parent, "i"): {selector: {"top": 0}}}
+    assert format_styles(several).startswith(f"{expected} {{ top: 0; }}\n")
+
+
+def test_selectors_without_a_parent_stay_as_they_are() -> None:
+    styles: Any = {
+        "th,td": {"top": 0},
+        "&:hover ,b": {"top": 0},
+        "@keyframes x": {"from, to": {"top": 0}},
+    }
+    assert format_styles(styles) == (
+        "th,td { top: 0; }\n"
+        "&:hover ,b { top: 0; }\n"
+        "@keyframes x { from, to { top: 0; } }"
+    )
+
+
+def test_deeply_nested_lists_of_selectors() -> None:
+    styles: Any = {".a": {"b, i": {"top": 1, "&:hover, u": {"top": 2}}}}
+    assert format_styles(styles) == (
+        ".a b, .a i { top: 1; }\n.a b:hover, .a i:hover, .a b u, .a i u { top: 2; }"
+    )
+
+
+def test_at_rules_that_do_not_depend_on_the_selector_around() -> None:
+    styles: Any = {
+        ".a": {
+            "@keyframes x": {"from, to": {"top": 0}},
+            "@font-face": {"font-family": "x"},
+        }
+    }
+    assert format_styles(styles) == (
+        "@keyframes x { from, to { top: 0; } }\n@font-face { font-family: x; }"
+    )
+
+
 def test_at_rule_inside_of_a_selector() -> None:
     styles: Any = {
         ("a", "b"): {

@@ -1275,4 +1275,16 @@ Example usage:
                 "background-color": "red",
             },
         }
+
+Rules can be nested as in SCSS and in CSS: a nested selector is for the elements inside
+of its parent, ``&`` is the parent itself, and commas separate selectors:
+
+        styles = {
+            ".card": {
+                "color": "black",
+                "h2, h3": {"color": "red"},  # .card h2, .card h3
+                "&:hover": {"color": "blue"},  # .card:hover
+                "@media print": {"color": "gray"},
+            },
+        }
 """
