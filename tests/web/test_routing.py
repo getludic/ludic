@@ -1,6 +1,7 @@
 from typing import override
 
 import pytest
+from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
 
 from ludic.attrs import NoAttrs
@@ -104,3 +105,55 @@ def test_endpoint_params() -> None:
 def test_invalid_signature() -> None:
     with TestClient(app) as client, pytest.raises(TypeError):
         client.get("/invalid-signature?bar=something")
+
+
+def test_endpoint_head_handler() -> None:
+    local_app = LudicApp()
+
+    @local_app.endpoint("/both")
+    class Both(Endpoint[NoAttrs]):
+        @classmethod
+        def get(cls) -> PlainTextResponse:
+            return PlainTextResponse("body", headers={"X-Handler": "get"})
+
+        @classmethod
+        def head(cls) -> PlainTextResponse:
+            return PlainTextResponse("", headers={"X-Handler": "head"})
+
+        @override
+        def render(self) -> div:
+            return div()
+
+    @local_app.endpoint("/head-only")
+    class HeadOnly(Endpoint[NoAttrs]):
+        @classmethod
+        def head(cls) -> PlainTextResponse:
+            return PlainTextResponse("", headers={"X-Handler": "head-only"})
+
+        @override
+        def render(self) -> div:
+            return div()
+
+    @local_app.endpoint("/get-only")
+    class GetOnly(Endpoint[NoAttrs]):
+        @classmethod
+        def get(cls) -> PlainTextResponse:
+            return PlainTextResponse("body", headers={"X-Handler": "get-only"})
+
+        @override
+        def render(self) -> div:
+            return div()
+
+    client = TestClient(local_app)
+
+    r_both = client.head("/both")
+    assert r_both.status_code == 200
+    assert r_both.headers["X-Handler"] == "head"
+
+    r_head_only = client.head("/head-only")
+    assert r_head_only.status_code == 200
+    assert r_head_only.headers["X-Handler"] == "head-only"
+
+    r_get_only = client.head("/get-only")
+    assert r_get_only.status_code == 200
+    assert r_get_only.headers["X-Handler"] == "get-only"
