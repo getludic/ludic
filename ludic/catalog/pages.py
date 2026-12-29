@@ -432,7 +432,7 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
                 "width": "100%",
             },
             # Nothing should be wider than a phone. Larger windows stay as they are.
-            "@media (max-width: 48em)": {
+            "@media screen and (max-width: 48em)": {
                 ("input", "select", "textarea", "iframe", "video", "canvas"): {
                     "max-inline-size": f"min(100%, {theme.measure})",
                 },
