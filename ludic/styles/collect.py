@@ -11,8 +11,15 @@ from typing import Any, Literal, NamedTuple, Self, TypeIs, cast, overload, overr
 from ludic.base import BaseElement
 from ludic.format import escape_css, format_css_template, to_css_property
 
+from .selectors import nest_selector
 from .themes import Theme, get_default_theme
 from .types import GlobalStyles
+
+# At-rules whose content has nothing to do with the selectors around them.
+_WITHOUT_SELECTORS = tuple(
+    "@keyframes @-webkit-keyframes @font-face @page @property @counter-style "
+    "@font-feature-values @font-palette-values @position-try".split()
+)
 
 # The number of loaded components and their styles per theme name. Themes with the same
 # name can have other values, so there can be more styles for one name.
@@ -29,7 +36,8 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
     """Format styles from all registered elements.
 
     The rules have the order of the source, as with nesting in CSS: a rule comes first,
-    then the rules nested in it, and then the next rule.
+    then the rules nested in it, and then the next rule. See ``GlobalStyles`` for the
+    selectors of nested rules.
 
     Args:
         styles (GlobalStyles): Styles to format.
@@ -43,7 +51,10 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
 def _write_rules(
     styles: Mapping[Any, Any], parents: Sequence[str], rules: list[str]
 ) -> None:
-    """Write the declarations for the parent selectors and then the nested rules."""
+    """Write the declarations for the parent selectors and then the nested rules.
+
+    A parent can be a list of selectors such as ``h2, h3``, which is one rule.
+    """
     declarations, nested = _split_rule(styles)
     if declarations:
         if parents:
@@ -56,11 +67,12 @@ def _write_rules(
         for name in (key,) if isinstance(key, str) else key:
             if name.startswith("@"):
                 # The selectors around an at-rule belong inside of it
+                inside = () if name.startswith(_WITHOUT_SELECTORS) else parents
                 content: list[str] = []
-                _write_rules(value, parents, content)
+                _write_rules(value, inside, content)
                 rules.append(f"{name} {{ {' '.join(content)} }}")
             elif parents:
-                selectors.extend(f"{parent} {name}" for parent in parents)
+                selectors.extend(nest_selector(parent, name) for parent in parents)
             else:
                 selectors.append(name)
         if selectors:
@@ -258,6 +270,11 @@ def from_components(
     at_rules: Counter[str] = Counter()
     collected: dict[int, Any] = {}  # The objects are kept, so no other gets their id
 
+    # They are on only during development, see ``ludic.checks``.
+    from ludic import checks
+
+    has_checks = BaseElement._init_element is not checks._init_element
+
     with _THEME_LOCK:
         for component in components:
             styles = getattr(component, "styles", {})
@@ -270,6 +287,10 @@ def from_components(
             # A component inherits the styles of its parent, which has the at-rules
             is_inherited = id(styles) in collected
             collected[id(styles)] = styles
+            if has_checks and not is_inherited:
+                from ludic.style_checks import check_component
+
+                check_component(component, styles)
 
             for key, value in _get_rules(styles):
                 if not _is_at_rule(key):
