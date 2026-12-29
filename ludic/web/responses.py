@@ -1,7 +1,23 @@
 import inspect
 from collections.abc import Callable
+from datetime import date, datetime, time
+from decimal import Decimal
+from enum import Enum
 from types import NoneType, UnionType
-from typing import Any, ParamSpec, TypeVar, get_args, get_origin, get_type_hints
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    NewType,
+    ParamSpec,
+    TypeAliasType,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
+from uuid import UUID
 
 from starlette._utils import is_async_callable
 from starlette.concurrency import run_in_threadpool
@@ -123,6 +139,25 @@ async def prepare_response(
     return response
 
 
+def _can_be_text(type_: Any) -> bool:
+    """Check if a text from the query can stand for a value of the type."""
+    if isinstance(type_, NewType):
+        return _can_be_text(type_.__supertype__)
+    if isinstance(type_, TypeAliasType):
+        try:
+            return _can_be_text(type_.__value__)
+        except Exception:  # For example a name that only type checkers know
+            return False
+    if get_origin(type_) is Annotated:
+        return _can_be_text(type_.__origin__)
+    if get_origin(type_) in (UnionType, Union):
+        return any(map(_can_be_text, get_args(type_)))
+    if isinstance(type_, type) and issubclass(type_, str | Enum):
+        return True
+    types = (int, float, bool, Decimal, date, datetime, time, UUID, Any, object)
+    return get_origin(type_) is Literal or type_ in types
+
+
 async def extract_from_request(  # noqa
     handler: Callable[..., Any],
     request: Request | WebSocket,
@@ -166,10 +201,12 @@ async def extract_from_request(  # noqa
                     )
                 # A path parameter wins. A missing query parameter is None unless the
                 # handler declares a default, which applies when nothing is passed.
+                is_text = _can_be_text(args[0])
+                value = request.query_params.get(name) if is_text else None
                 if name not in handler_kwargs and (
-                    name in request.query_params or param.default is param.empty
+                    value is not None or param.default is param.empty
                 ):
-                    handler_kwargs[name] = request.query_params.get(name)
+                    handler_kwargs[name] = value
             elif isinstance(annotation, type) and issubclass(annotation, FormData):
                 handler_kwargs[name] = await request.form()
             elif isinstance(annotation, type) and issubclass(annotation, Request):
