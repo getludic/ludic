@@ -16,7 +16,8 @@ from .base import (
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
 from .html import div, span
-from .styles import Theme, get_default_theme
+from .styles import Theme
+from .styles.themes import get_context_theme
 from .styles.types import GlobalStyles
 from .types import AnyChildren, Nested, TAttrs, TChildren, TChildrenArgs
 from .utils import get_element_attrs_annotations
@@ -51,11 +52,13 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
 
     @property
     def theme(self) -> Theme:
-        """Get the theme of the element."""
-        if context_theme := self.context.get("theme"):
-            if isinstance(context_theme, Theme):
-                return context_theme
-        return get_default_theme()
+        """Get the theme of the element.
+
+        It is the one of ``theme.use(...)`` for the element or for what it is in, then
+        the one of the :class:`ludic.catalog.pages.Head` in the page, and then the
+        default theme.
+        """
+        return get_context_theme(self.context)
 
     def __init_subclass__(cls) -> None:
         COMPONENT_REGISTRY.setdefault(cls.__name__, [])
