@@ -119,6 +119,13 @@ def _get_render_error(component: str, result: Any) -> Exception | None:
     return TypeError(f"{component}.render() returned {text}")
 
 
+_MAX_CACHED_CLASSES: Final = 500
+"""The length of classes to keep, enough for a long list of utilities of Tailwind.
+
+Classes can contain values of users, so a long text must not stay in the memory.
+"""
+
+
 def _are_plain(classes: list[Any]) -> bool:
     """Check if all classes are texts, so that they can be joined to one.
 
@@ -151,9 +158,11 @@ def _write_with_classes(
         and cls._format_attributes is BaseElement._format_attributes
     )
     if is_usual and not element.attrs and _are_plain(classes):
-        formatted = _format_classes(" ".join(classes))
-        _write_base_element(element, out, context, None, formatted)
-        return
+        text = " ".join(classes)
+        if len(text) <= _MAX_CACHED_CLASSES:
+            formatted = _format_classes(text)
+            _write_base_element(element, out, context, None, formatted)
+            return
 
     attrs = {**element.attrs}
     if "classes" in attrs:
