@@ -2,7 +2,7 @@ from copy import copy
 from string.templatelib import Template
 from typing import Literal, Never, Unpack, override
 
-from ludic.attrs import Attrs, AttrText, _GlobalAttrs
+from ludic.attrs import AttrText, _GlobalAttrs
 from ludic.components import Component, ComponentStrict
 from ludic.format import format_attr_value
 from ludic.html import a, div, h1, h2, h3, h4, style
@@ -11,7 +11,7 @@ from ludic.types import Nested
 from .utils import text_to_kebab
 
 
-class _AnchorAttrs[T: AttrText, N: Literal[None]](Attrs):
+class _AnchorAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N]):
     target: T
 
 
@@ -53,8 +53,10 @@ class Anchor(Component[str, AnchorAttrs]):
 
     @override
     def render(self) -> a:
-        target = format_attr_value("id", self.attrs["target"])
-        return a(*(self.children or ("#",)), href=f"#{target}")
+        attrs = self.attrs_for(a)
+        attrs.pop("target", None)  # Here, it is the id of the header
+        attrs["href"] = f"#{format_attr_value('id', self.attrs['target'])}"
+        return a(*(self.children or ("#",)), **attrs)
 
 
 class _WithAnchorAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):

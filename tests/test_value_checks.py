@@ -119,11 +119,50 @@ def test_messages() -> None:
         ("time", time(13, 45, tzinfo=UTC), "of the user and remove the zone."),
         ("time", time(1, 2, 3, 4), ": value.isoformat(timespec='milliseconds')."),
         ("date", NOW, "deletes the value. Write it as '2026-01-31'."),
-        ("range", "1,5", "use the middle of the range instead. Write it as '1234.5'."),
-        ("color", "ff0000", "Browsers show black instead. Write it as '#ff0000'."),
+        ("range", 1e999, "use the middle of the range instead. Write it as '1234.5'."),
     ]:
         (message,) = get_value_messages(type_, value)
         assert message.endswith(end)
+    # A text can come from a user, who cannot follow the advice
+    for type_, value, start in [
+        ("date", "15.1.2026", "deletes the value. Write it as '2026-01-31'."),
+        ("color", "ff0000", "Browsers show black instead. Write it as '#ff0000'."),
+    ]:
+        (message,) = get_value_messages(type_, value)
+        end = ' If a user sent it, show what is wrong and set aria_invalid="true".'
+        assert message.endswith(start + end)
+
+
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        *({"aria_invalid": value} for value in (True, "true", "grammar", "spelling")),
+        *({"aria-invalid": "true"}, {"attrs": {"aria-invalid": "true"}}),
+        {"aria_invalid": t"{'true'}"},
+    ],
+    ids=str,
+)
+def test_wrong_value_of_a_field_with_an_error(attrs: dict[str, Any]) -> None:
+    """The user typed it, and sees it again to repair it."""
+    attrs = {"type": "date", "value": "15.1.2026"} | attrs
+    assert get_messages(lambda: input(**attrs)) == []
+    if "aria-invalid" not in attrs:  # The catalog knows only the name in Python
+        assert get_messages(lambda: InputField(**attrs)) == []
+
+
+@pytest.mark.parametrize("value", [None, False, "false", ""])
+def test_field_that_is_not_wrong(value: Any) -> None:
+    attrs: dict[str, Any] = {"type": "date", "value": "15.1.2026"}
+    assert get_messages(lambda: input(**attrs, aria_invalid=value))
+    assert get_messages(lambda: input(**attrs, attrs={"aria-invalid": value}))
+
+
+def test_error_of_a_field_in_the_catalog() -> None:
+    def create(error: str | None) -> InputField:
+        return InputField(name="day", type="date", value="15.1.2026", error=error)
+
+    assert get_messages(lambda: create("Enter a date.")) == []
+    assert len(get_messages(lambda: create(None))) == 1
 
 
 class EventAttrs(Attrs):
