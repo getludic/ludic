@@ -18,7 +18,10 @@ from ludic.html import body, button, head, html, link, meta, script, span, style
 from ludic.styles.collect import from_loaded
 from ludic.styles.linked import get_styles_path
 from ludic.styles.themes import Theme, get_default_theme
+from ludic.styles.types import GlobalStyles
 from ludic.types import AnyChildren, JavaScript, Nested, Safe
+
+from . import looks
 
 DARK_STYLES_ID = "ludic-dark-styles"
 """The id of the element with the styles of the dark theme, see :class:`Head`."""
@@ -71,6 +74,7 @@ class _HtmlHeadAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     charset: T | N
     viewport: T | N
     load_styles: bool | N
+    style_plain_elements: bool | N
     styles_url: str | N  # changed as a text, so it cannot be a t-string
     htmx_config: dict[str, Any] | N
     theme: Theme | N
@@ -136,6 +140,11 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     or not. ``load_styles=False`` leaves them out, for a page with its own
     stylesheet. Catalog components have no styles then.
 
+    ``style_plain_elements=False`` turns only the look of plain elements off, see
+    :class:`HtmlPage`. Tables, forms, buttons and so on look then as in the browser,
+    and the texts have no space around them. For all pages, set it in the theme:
+    ``set_default_theme(LightTheme(style_plain_elements=False))``.
+
     The styles are rendered with ``theme``, or with the default theme. With
     ``dark_theme``, the head also renders the styles with the dark theme, which
     apply when the visitor's system is in dark mode. A
@@ -145,7 +154,8 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     Other elements and components take ``None`` like an attribute that is not given.
     Here, it leaves out what the attribute adds: ``charset=None``, ``viewport=None`` and
     ``htmx_config=None`` write no ``meta``, ``load_styles=None`` no styles, and
-    ``title=None`` leaves the title empty.
+    ``title=None`` leaves the title empty. ``style_plain_elements=None`` does what the
+    theme says.
 
     Inline styles computed from ``self.theme`` in a component use the default
     theme in both schemes.
@@ -214,7 +224,8 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
         if config := self.attrs.get("htmx_config", default_config):
             elements.append(meta(name="htmx-config", content=json.dumps(config)))
         if self.attrs.get("load_styles", True):
-            elements.append(self._styles(self.attrs.get("theme")))
+            theme = self.attrs.get("theme")
+            elements.append(self._styles(theme or get_default_theme()))
             if dark_theme := self.attrs.get("dark_theme"):
                 elements.append(
                     self._styles(
@@ -228,10 +239,11 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
         return head(*elements, *self.children)
 
     def _styles(
-        self, theme: Theme | None, **attrs: Unpack[_StylesAttrs]
+        self, theme: Theme, **attrs: Unpack[_StylesAttrs]
     ) -> style[Theme] | link:
+        if (styled := self.attrs.get("style_plain_elements")) is not None:
+            theme = theme.with_plain_elements(styled)
         if url := self.attrs.get("styles_url"):
-            theme = theme or get_default_theme()
             version = from_loaded(cache=True, theme=theme).version
             query = urlencode({"theme": theme.name, "v": version})
             url = f"{url}{'&' if '?' in url else '?'}{query}"
@@ -296,6 +308,29 @@ _LINKS_IN_TEXT = (
 _ROWS = ":where(.cluster, .navbar-content, .with-sidebar)"
 
 
+def _get_lists(theme: Theme) -> GlobalStyles:
+    lists: tuple[str, ...] = ("ul", "ol")
+    items: tuple[str, ...] = ("ul > li + li", "ol > li + li", "li > * + *")
+    if theme.style_plain_elements:
+        # Without specificity, because lists in menus look different
+        lists = (":where(ul, ol)",)
+        items = (
+            ":where(ul, ol) > :where(li) + :where(li)",
+            ":where(li) > :where(*) + :where(*)",
+        )
+    return {
+        lists: {
+            "padding-inline-start": theme.sizes.xl,
+        },
+        items: {
+            "margin-block-start": theme.sizes.xxs,
+        },
+        "ul > li::marker": {
+            "font-size": theme.fonts.size * 1.2,
+        },
+    }
+
+
 def _important(value: str) -> Any:
     """Mark a CSS value as important, which the types of the values do not allow."""
     return f"{value} !important"
@@ -307,6 +342,25 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     It has exactly two children, :class:`Head` with the title and the styles, and
     :class:`Body` with the content and htmx. It adds the basic styles of elements such
     as headings and links, and the utility classes such as ``text-align-center``.
+
+    Plain elements of :mod:`ludic.html` look like the catalog without a class: ``table``
+    like :class:`ludic.catalog.tables.Table`, ``input``, ``select`` and ``textarea``
+    like the fields of a :class:`ludic.catalog.forms.Form`, ``button`` like
+    :class:`ludic.catalog.buttons.Button`, and also ``fieldset``, ``blockquote``,
+    ``code``, ``pre``, ``details``, ``nav`` with a list and others. There is a space
+    between them and around the page. A text after a field with ``aria_invalid="true"``
+    looks like its error, and a wide table scrolls on a phone. These rules have no
+    specificity, so any rule of yours is stronger::
+
+        Body(
+            main(
+                h1("Orders"),
+                table(thead(tr(th("Number"))), tbody(tr(td("1129")))),
+            )
+        )
+
+    An element with a class of your own gets no space around it or between its children,
+    except for paragraphs. ``Head(style_plain_elements=False)`` turns all of this off.
 
     The attributes are passed to the ``html`` element. Set ``lang`` to the language
     of the page, so that screen readers pronounce it right. It has no default.
@@ -335,16 +389,24 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             "*": {
                 "box-sizing": "border-box",
                 "max-inline-size": theme.measure,
-                "font-family": theme.fonts.primary,
-                "font-size": theme.fonts.size,
-                "color": theme.colors.dark,
+                # Set for every element, so nothing would be inherited
+                **({} if theme.style_plain_elements else looks.get_texts(theme)),
                 "overflow-wrap": "break-word",
                 "margin": "0",
                 "padding": "0",
-                "line-height": theme.line_height,
+                **(
+                    {}
+                    if theme.style_plain_elements
+                    else {"line-height": theme.line_height}
+                ),
             },
             "html": {
                 "color-scheme": theme.color_scheme,
+                **(
+                    looks.get_texts(theme) | {"line-height": theme.line_height}
+                    if theme.style_plain_elements
+                    else {}
+                ),
             },
             "body": {
                 "background-color": theme.colors.white,
@@ -404,9 +466,8 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             ("code", "pre", "pre *"): {
                 "font-family": theme.fonts.monospace,
             },
-            "dl": {
-                "margin-block": "0",
-            },
+            # It is 0 for every element, and this would be stronger than the space
+            **({} if theme.style_plain_elements else {"dl": {"margin-block": "0"}}),
             "dl dd + dt": {
                 "margin-block-start": theme.sizes.xs,
             },
@@ -419,18 +480,12 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             "dd": {
                 "margin-left": "0",
             },
-            ("ul", "ol"): {
-                "padding-inline-start": theme.sizes.xl,
-            },
-            ("ul > li + li", "ol > li + li", "li > * + *"): {
-                "margin-block-start": theme.sizes.xxs,
-            },
-            "ul > li::marker": {
-                "font-size": theme.fonts.size * 1.2,
-            },
-            ("img", "svg"): {
-                "width": "100%",
-            },
+            **_get_lists(theme),
+            **(
+                looks.get_plain_elements(theme)
+                if theme.style_plain_elements
+                else {("img", "svg"): {"width": "100%"}}
+            ),
             # Nothing should be wider than a phone. Larger windows stay as they are.
             "@media screen and (max-width: 48em)": {
                 ("input", "select", "textarea", "iframe", "video", "canvas"): {
@@ -459,7 +514,13 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
                 f"{_ROWS} > :is(div, header, nav, main, footer)": {
                     "max-inline-size": "100%",
                 },
+                **looks.get_narrow_elements(theme),
             },
+            **(
+                {"@media print": looks.get_printed_elements()}
+                if theme.style_plain_elements
+                else {}
+            ),
             # utilities
             ".text-align-center": {
                 "text-align": _important("center"),

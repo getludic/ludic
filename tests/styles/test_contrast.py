@@ -58,20 +58,44 @@ from ludic.components import COMPONENT_REGISTRY
 from ludic.html import (
     a,
     b,
+    blockquote,
+    button,
     caption,
+    code,
     dd,
+    details,
     div,
     dl,
     dt,
+    fieldset,
     figcaption,
     figure,
     footer,
+    form,
+    h1,
     h3,
     header,
+    input,
+    kbd,
     label,
+    legend,
     li,
+    mark,
     nav,
+    option,
+    p,
+    pre,
+    select,
+    small,
+    span,
+    summary,
     table,
+    tbody,
+    td,
+    textarea,
+    th,
+    thead,
+    tr,
     ul,
 )
 from ludic.styles.collect import format_styles, from_components
@@ -123,7 +147,7 @@ def catalog_styles(theme: Theme) -> dict[str, dict[str, Any]]:
 
 def get_content() -> list[AnyChildren]:
     """Get the components of the catalog with a text."""
-    code = "@cache\ndef hello(name: str = 'x') -> int:\n    return 1  # text"
+    source = "@cache\ndef hello(name: str = 'x') -> int:\n    return 1  # text"
     title = ("Title ", b("bold"), " ", Link("link", to="#"), " ", Code("code"))
     messages = (Message, MessageSuccess, MessageInfo, MessageWarning, MessageDanger)
     buttons = (ButtonPrimary, ButtonSecondary, ButtonSuccess, ButtonInfo)
@@ -135,8 +159,8 @@ def get_content() -> list[AnyChildren]:
         *(create("Button") for create in (Button, *buttons)),
         *(create("Button") for create in (ButtonWarning, ButtonDanger)),
         ButtonLink("Button", to="#"),
-        CodeBlock(code),
-        CodeBlock(code, language="python", label="hello.py", copy_button=True),
+        CodeBlock(source),
+        CodeBlock(source, language="python", label="hello.py", copy_button=True),
         Card(h3("Title"), Paragraph(*title)),
         Item("Text ", Link("link", to="#")),
         dl(dt("Text ", Link("link", to="#")), dd("Text ", Link("link", to="#"))),
@@ -166,14 +190,43 @@ def get_content() -> list[AnyChildren]:
     ]
 
 
+def get_plain_content() -> list[AnyChildren]:
+    """Get elements without a class, which a page makes look like the catalog."""
+    link = a("link", href="#")
+    text = ("Text ", b("bold"), " ", link, " ", code("code"), kbd("K"), mark("mark"))
+    return [
+        h1("Title ", span("5"), small("small"), code("code")),
+        p(*text),
+        blockquote("Text ", link, code("code"), p(*text)),
+        pre("text ", code("code")),
+        table(
+            thead(tr(th("Text ", link, code("code"), mark("mark")))),
+            tbody(tr(td(*text, button("Button"), input(value="Text")))),
+        ),
+        form(
+            label("Label ", input(value="Text", placeholder="Placeholder")),
+            input(value="Text", aria_invalid="true"),
+            p("Error ", b("bold")),
+            textarea("Text", placeholder="Placeholder"),
+            select(option("Text")),
+            fieldset(legend("Text"), label(input(type="checkbox"), "Text")),
+            input(type="submit", value="Button"),
+            button("Button ", b("bold")),
+        ),
+        details(summary("Text"), p(*text)),
+        nav(ul(li(link))),
+    ]
+
+
 def get_page(theme: Theme, state: str) -> Page:
     boxes = [["transparent"], [], ["invert"]]
+    content = [*get_content(), *get_plain_content()]
     page = HtmlPage(
         Head(load_styles=False),
         Body(
-            *get_content(),
-            *(Box(*get_content(), classes=classes) for classes in boxes),
-            Box(Box(*get_content()), classes=["invert"]),
+            *content,
+            *(Box(*content, classes=classes) for classes in boxes),
+            Box(Box(*content), classes=["invert"]),
         ),
     )
     css = format_styles(from_components(*catalog_components(), theme=theme))
@@ -193,7 +246,7 @@ def test_catalog_contrast(theme: Theme, state: str) -> None:
             if ratio < 4.5:
                 failures[repr(node)] = round(ratio, 2)
 
-    assert count > 400
+    assert count > 700
     assert failures == {}
 
 

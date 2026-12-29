@@ -18,6 +18,7 @@ from ludic.types import (
 )
 from ludic.utils import get_spec_metadata
 
+from . import looks
 from .forms import FieldMeta, SelectField, select_current
 from .utils import attr_to_camel
 
@@ -168,23 +169,10 @@ class Table(ComponentStrict[THead, *tuple[TRow, ...], TableAttrs]):
             ".table > table": cast(
                 GlobalStyles,
                 {
-                    "inline-size": "100%",
-                    "border-collapse": "collapse",
-                    "thead": {
-                        "background-color": theme.colors.light,
-                    },
-                    "tr th": {
-                        "border": (
-                            f"{theme.borders.thin} solid {theme.colors.light.darken(1)}"
-                        ),
-                        "padding": f"{theme.sizes.xxs} {theme.sizes.xxxs}",
-                    },
-                    "tr td": {
-                        "border": (
-                            f"{theme.borders.thin} solid {theme.colors.light.darken(1)}"
-                        ),
-                        "padding": f"{theme.sizes.xxs} {theme.sizes.xxxs}",
-                    },
+                    **looks.get_table(),
+                    "thead": looks.get_table_head(theme),
+                    "tr th": looks.get_table_cell(theme),
+                    "tr td": looks.get_table_cell(theme),
                 },
             ),
             # On a phone, inputs would shrink to a few letters, so the table scrolls

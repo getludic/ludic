@@ -1,6 +1,7 @@
 from abc import ABCMeta, abstractmethod
+from copy import copy
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Self
 
 from ludic.base import BaseElement
 
@@ -243,6 +244,12 @@ class Theme(metaclass=ABCMeta):
     code: CodeBlock = field(default_factory=CodeBlock)
     buttons: Buttons = field(default_factory=Buttons)
 
+    style_plain_elements: bool = True
+    """Whether plain elements in a page look like components of the catalog.
+
+    See :class:`ludic.catalog.pages.Head`, which can turn it off for a page.
+    """
+
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Theme) and self.name == other.name
 
@@ -251,6 +258,14 @@ class Theme(metaclass=ABCMeta):
     def name(self) -> str:
         """Name of the theme."""
         raise NotImplementedError
+
+    def with_plain_elements(self, styled: bool) -> Self:
+        """Get this theme with or without the look of plain elements."""
+        if self.style_plain_elements == styled:
+            return self
+        theme = copy(self)
+        theme.style_plain_elements = styled
+        return theme
 
     def use[T: "BaseElement"](self, element: T) -> T:
         """Apply the theme to an element.
