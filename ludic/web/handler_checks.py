@@ -85,7 +85,7 @@ def check_path(
 
 
 def check_query(
-    handler: Callable[..., Any], filled: Container[str], query: Container[str]
+    handler: Callable[..., Any], filled: Mapping[str, Any], query: Container[str]
 ) -> None:
     """Warn if the query has a parameter that the handler takes, but does not get.
 
@@ -96,16 +96,20 @@ def check_query(
     if not inspect.isfunction(function):
         return
     for name, param in inspect.signature(handler).parameters.items():
-        if name in filled or name not in query:
+        if filled.get(name) is not None or name not in query:
             continue
         if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
             continue
         missing = param.default is param.empty
         result = "so the call fails" if missing else "so it has its default value"
+        advice = f"Write {name}: str | None = None and convert the text."
+        if isinstance(type_ := get_type_hints(handler).get(name), UnionType):
+            result = f"because a text cannot be {type_}"
+            advice = "If it should come from there, read it from params: QueryParams."
         _warn(
             function,
             f"{function.__name__}() does not get {name!r} from the query of the URL, "
-            f"{result}. Write {name}: str | None = None and convert the text.",
+            f"{result}. {advice}",
             UnfilledParameterWarning,
         )
 

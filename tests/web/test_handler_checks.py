@@ -88,6 +88,24 @@ def test_parameter_that_is_not_filled() -> None:
     assert item.lineno == number.__code__.co_firstlineno
 
 
+def test_type_that_a_text_cannot_be() -> None:
+    def show(page: list[str] | None = None, *, other: Request | None) -> p:
+        return p(repr((page, other)))
+
+    app = LudicApp()
+    app.get("/")(show)
+    with pytest.warns(UnfilledParameterWarning) as caught:
+        assert TestClient(app).get("/?page=2&other=3").text == "<p>(None, None)</p>"
+    messages = [str(item.message) for item in caught]
+    assert messages[0] == (
+        "show() does not get 'page' from the query of the URL, because a text cannot "
+        "be list[str] | None. If it should come from there, read it from params: "
+        "QueryParams."
+    )
+    assert messages[1].startswith("show() does not get 'other' from the query")
+    assert len(messages) == 2
+
+
 def test_method_of_an_endpoint() -> None:
     with pytest.warns(UnfilledParameterWarning, match=r"^get\(\) .* 'page'"):
         client.get("/endpoint?page=2")
