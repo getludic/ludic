@@ -152,8 +152,12 @@ def _write_base_element(
     out: list[str],
     context: Context,
     attrs: Mapping[str, Any] | None = None,
+    formatted_attrs: str | None = None,
 ) -> None:
-    """Write the HTML of an element, with other attributes than its own if given."""
+    """Write the HTML of an element, with other attributes than its own if given.
+
+    They can also be given as the text that is written in the tag.
+    """
     if element.html_header:
         out.append(f"{element.html_header}\n")
 
@@ -174,11 +178,11 @@ def _write_base_element(
         out.append("")
         write_children(element, out, context)
 
-    formatted_attrs = ""
-    if attrs:
-        formatted_attrs = format_html_attrs(attrs, name)
-    elif element.attrs:
-        formatted_attrs = element._format_attributes(is_html=True)
+    if formatted_attrs is None:
+        if attrs:
+            formatted_attrs = format_html_attrs(attrs, name)
+        elif element.attrs:
+            formatted_attrs = element._format_attributes(is_html=True)
     tag = f"<{name} {formatted_attrs}>" if formatted_attrs else f"<{name}>"
 
     if element.void_element:

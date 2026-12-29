@@ -90,7 +90,7 @@ class Pairs(Component[Key | Value, PairsAttrs]):
     def render(self) -> dl:
         from_items: list[Key | Value] = []
 
-        items = cast(Iterable[tuple[str, Any]], self.attrs.get("items") or ())
+        items = cast("Iterable[tuple[str, Any]]", self.attrs.get("items") or ())
         for key, value in items:
             from_items.append(Key(attr_to_camel(key)))
             from_items.append(Value(value))
