@@ -167,25 +167,44 @@ def get_code_block(theme: Theme) -> CSSProperties:
 # What a page is made of. A container with a class is a component that takes care of the
 # space in it, so only those without one are here. The layouts of the catalog leave the
 # space inside of their children to them.
+#
+# A page can have thousands of elements in one list, and htmx changes it all the time.
+# So no selector says ``X:has(...) > *``: for every child of X, browsers would read all
+# children of X again. ``:has`` belongs to the element that gets the style. If a child
+# has to know what is in its parent, the parent sets a variable, which is inherited.
 _LAYOUTS = (
     ".stack, .box, .center, .cover, .cluster, .grid, .switcher, .with-sidebar, "
     ".sidebar, .card, .message, .message > .content, .tabs, .tab-panel"
 )
-_COMPONENT = f"[class]:not(html, body, main, {_LAYOUTS})"
-_CONTAINERS = (
-    "body, main, .stack, "
-    ":where(header, footer, nav, section, article, aside, div):not([class])"
+_NOT_IN_COMPONENT = f":where(:not([class]:not(html, body, main, {_LAYOUTS}) *))"
+_PLAIN = (
+    ":where(:where(header, footer, nav, section, article, aside, div):not([class]))"
 )
-_NOT_CONTENT = (
-    "main, header, footer, nav, section, article, aside, div, dialog, script, style, "
-    "template, noscript, link"
+_GROUP = ":where(div, section, article, aside):where(:not([class]))"
+_CONTAINER = f":where(main, .stack, {_PLAIN})"
+_CONTENT = (
+    ":not(main, header, footer, nav, section, article, aside, div, dialog, script, "
+    "style, template, noscript, link, tbody, tr, td, th, li, dt, dd, option)"
 )
-# A container with something else than other containers inside, or only with a text. It
-# is the one that needs space around, a page of layouts from the catalog has its own.
-_AREA = (
-    f":where({_CONTAINERS}):where(:not({_COMPONENT} *))"
-    f":where(:has(> :not({_NOT_CONTENT})), :not(:has(*), :empty))"
+# There is something else than containers in it, at most three levels deep, or there is
+# only a text. A page of layouts from the catalog has its own space around.
+_IS_AREA = (
+    f":where(:has(> {_CONTENT}, > {_CONTAINER} > {_CONTENT}, "
+    f"> {_CONTAINER} > {_CONTAINER} > {_CONTENT}), :not(:has([class]), :empty))"
 )
+_BODY = f":where(body:where(:has(> {_CONTENT}), :not(:has(*), :empty)))"
+# An element around the whole page, such as div(header(...), main(...))
+_WRAPPER = (
+    f":where(body > div:not([class]):has(> main, > header, > footer)"
+    f":not(:has(> {_CONTENT})))"
+)
+# The parents of elements with a space between them
+_PARENT = (
+    ":where(body, main, :where(header, footer, section, article, aside, div)"
+    f":not([class])){_NOT_IN_COMPONENT}"
+)
+# The only parent with ``:has``, for elements that are seldom there
+_MIXED_PARENT = f":where({_PARENT}:where(:has(> {_CONTENT})), :where(main){_IS_AREA})"
 
 _BUTTON_TYPES = "[type=submit], [type=reset], [type=button]"
 _BUTTONS = (
@@ -193,6 +212,8 @@ _BUTTONS = (
     ":where(:not(.btn, .copy-button, .color-scheme-toggle))"
 )
 _CHOICES = ":where(input:where([type=checkbox], [type=radio]))"
+# A line with one of them
+_CHOICE = f":where(p, div, label):where(:has(> {_CHOICES}, > label > {_CHOICES}))"
 _FIELDS = (
     ":where(input:not([type=checkbox], [type=radio], [type=range], [type=image], "
     f"{_BUTTON_TYPES}), select, textarea)"
@@ -208,9 +229,9 @@ _ACTIONS = (
 )
 
 
-def _set_variable(name: str, value: str) -> Any:
-    """Set a CSS variable, which the types of the properties do not know."""
-    return {name: value}
+def _with_variables(rule: dict[str, str]) -> Any:
+    """Get a rule with CSS variables, which the types of the properties do not know."""
+    return rule
 
 
 def keep_own_colors(theme: Theme) -> str:
@@ -264,6 +285,13 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
     """
     gap = theme.sizes.xl
     small_gap = theme.sizes.xxs
+    space = f"{theme.sizes.l} {theme.sizes.xxl}"
+    in_space = {
+        "--ludic-center": "0px",
+        "--ludic-navbar": (
+            f"calc(-1 * {theme.sizes.l}) calc(-1 * {theme.sizes.xxl}) 0"
+        ),
+    }
     row: CSSProperties = {
         "display": "flex",
         "flex-wrap": "wrap",
@@ -278,16 +306,42 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
             "line-height": _INHERIT,
             "color": theme.colors.dark,
         },
-        # Space around the page. The outermost area uses it and what is in it does not,
-        # so there is never twice as much.
-        ":where(body)": _set_variable(
-            "--ludic-gutter", f"{theme.sizes.l} {theme.sizes.xxl}"
+        # Space around the page. Either the body has it, or what is directly in it, or
+        # in an element around the whole page. Variables are inherited, so the children
+        # know what the parent did. Only one rule has :has for many elements.
+        _BODY: _with_variables(
+            {
+                "padding": space,
+                "--ludic-space": "0",
+                "--ludic-body-gap": str(gap),
+                **in_space,
+            }
         ),
-        _AREA: {
-            "padding": "var(--ludic-gutter, 0)",
-        },
-        f":where({_AREA}, [class]:not(html, body, main)) > :where(*)": (
-            _set_variable("--ludic-gutter", "0")
+        f":where(body) > {_CONTAINER}": _with_variables(
+            {"--ludic-own-space": f"var(--ludic-space, {space})"}
+        ),
+        f":where(body > div:not([class])) > {_CONTAINER}": _with_variables(
+            {"--ludic-own-space": "var(--ludic-inner-space, 0)"}
+        ),
+        _PARENT: _with_variables({"--ludic-gap": "0"}),
+        f":where(body, body > div:not([class])) > {_CONTAINER}{_IS_AREA}": (
+            _with_variables(
+                {
+                    "padding": "var(--ludic-own-space)",
+                    "--ludic-gap": str(gap),
+                    **in_space,
+                }
+            )
+        ),
+        # After the rule above, because browsers are very slow with :has in :not
+        _WRAPPER: _with_variables(
+            {
+                "padding": "0",
+                "--ludic-inner-space": f"var(--ludic-space, {space})",
+                "--ludic-gap": "0",
+                "--ludic-center": "initial",
+                "--ludic-navbar": "initial",
+            }
         ),
         # Paragraphs in any component, except for layouts with columns
         (
@@ -296,40 +350,74 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
         ): {
             "margin-block-start": theme.sizes.m,
         },
-        # Space between elements, the same as in Stack
+        # Space between elements, the same as in Stack. It depends on the neighbours if
+        # there can be many of them.
         (
-            f":where(:where({_AREA}:not(nav), form:not(nav *), fieldset, "
-            ":where(blockquote, details):not([class])) > :where(* + *), "
-            ":where(div:not([class]) > div:not([class]) + div:not([class]))"
-            f":where(:not({_COMPONENT} *)))"
+            (
+                f"{_PARENT} > :where(* + {_CONTENT}, {_CONTENT} + :where(main, "
+                "header, footer, nav, section, article, aside, div))"
+            ),
+            f"{_PARENT}:where(:not(body)) > {_GROUP} + {_GROUP}",
+            f":where(form:not(nav *)){_NOT_IN_COMPONENT} > :where(*) + :where(*)",
+            f":where(fieldset){_NOT_IN_COMPONENT} > :where(*) + :where(*)",
+            (
+                f":where(blockquote:not([class])){_NOT_IN_COMPONENT} > :where(*) + "
+                ":where(*)"
+            ),
+            (
+                f":where(details:not([class])){_NOT_IN_COMPONENT} > :where(*) + "
+                ":where(*)"
+            ),
         ): {
+            "margin-block-start": gap,
+        },
+        # An element with a class can be a component next to other components, which has
+        # the space only if there is something else in the parent too. The parent says
+        # that with a property.
+        f"{_PARENT}:where(:has(> {_CONTENT}))": _with_variables(
+            {"--ludic-gap": str(gap)}
+        ),
+        f":where(body) > {_GROUP} + {_GROUP}": {
+            "margin-block-start": "var(--ludic-body-gap, 0)",
+        },
+        f"{_PARENT} > :where(*) + :where([class])": {
+            "margin-block-start": "var(--ludic-gap)",
+        },
+        # An element without a class can be such a parent itself, so its property is not
+        # the one of its parent. It is seldom next to a component.
+        f"{_MIXED_PARENT} > :where([class]) + {_PLAIN}": {
             "margin-block-start": gap,
         },
         # An inline element cannot have the space, so the one before it has it
         (
-            f":where({_AREA}:not(nav)) > "
-            ":where(h1, h2, h3, p, ul, ol, dl, table, form)"
+            f"{_PARENT} > :where(h1, h2, h3, p, ul, ol, dl, table, form)"
             ":where(:has(+ :where(a, span)))"
         ): {
             "margin-block-end": gap,
         },
         (
-            f":where(label + {_FIELDS}, {_CHOICES} + label, legend + *, "
-            "input[type=hidden] + *)"
+            f":where(label) + {_FIELDS}",
+            f"{_CHOICES} + :where(label)",
+            ":where(fieldset) > :where(legend) + :where(*)",
+            ":where(form) > :where(input[type=hidden]) + :where(*)",
         ): {
             "margin-block-start": "0",
         },
         (
-            f":where(label > {_FIELDS}, :where(label, br) + {_CHOICES}, "
-            f":where({_FIELDS}, label:has(> {_FIELDS})) + :where(p, small, span), "
-            ":where(figure, details):not([class]) > :where(figcaption, summary + *), "
-            f":has(> {_CHOICES}, > label > {_CHOICES})"
-            f" + :has(> {_CHOICES}, > label > {_CHOICES}):not(fieldset))"
+            f":where(label) > {_FIELDS}",
+            f":where(label, br) + {_CHOICES}",
+            f":where({_FIELDS}, label:has(> {_FIELDS})) + :where(p, small, span)",
+            ":where(figure:not([class])) > :where(figcaption)",
+            ":where(details:not([class])) > :where(summary) + :where(*)",
+            (
+                ":where(form, fieldset, :where(form, fieldset) > div) > "
+                f"{_CHOICE} + {_CHOICE}"
+            ),
         ): {
             "margin-block-start": small_gap,
         },
         # Forms
-        f":where(label:not([class], :has(> {_CHOICES}), {_CHOICES} + *, nav *))": (
+        f":where(label:not([class], :has(> {_CHOICES}), {_CHOICES} + label, nav *))": (
             get_label(theme)
         ),
         # The space is between the text and the field, and nothing is after the field
@@ -440,11 +528,13 @@ def get_plain_elements(theme: Theme) -> GlobalStyles:
         ":where(svg:not([width]))": {
             "width": "100%",
         },
-        # These go over the whole width also next to plain elements.
-        f"{_AREA} > :where(.navbar)": {
-            "margin": f"calc(-1 * {theme.sizes.l}) calc(-1 * {theme.sizes.xxl}) 0",
+        # It goes over the whole width also next to plain elements
+        ":where(body, main, .stack, :not([class])) > :where(.navbar)": {
+            "margin": "var(--ludic-navbar, 0)",
         },
-        f"{_AREA} > :where(.center)": _set_variable("--ludic-center", "0px"),
+        ":where([class]:not(html, body, main, .stack)) :where(.center)": (
+            _with_variables({"--ludic-center": "initial"})
+        ),
         # A display from above would show what the page hides
         ":where([hidden]:not([hidden=until-found]))": {
             "display": "none",

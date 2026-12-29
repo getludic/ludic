@@ -313,8 +313,11 @@ def _get_lists(theme: Theme) -> GlobalStyles:
     items: tuple[str, ...] = ("ul > li + li", "ol > li + li", "li > * + *")
     if theme.style_plain_elements:
         # Without specificity, because lists in menus look different
-        lists = (f":where({', '.join(lists)})",)
-        items = (f":where({', '.join(items)})",)
+        lists = (":where(ul, ol)",)
+        items = (
+            ":where(ul, ol) > :where(li) + :where(li)",
+            ":where(li) > :where(*) + :where(*)",
+        )
     return {
         lists: {
             "padding-inline-start": theme.sizes.xl,

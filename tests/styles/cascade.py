@@ -17,7 +17,7 @@ type Rule = tuple[str, dict[str, str]]
 type Specificity = tuple[int, int, int]
 type Part = tuple[re.Match[str], str]
 
-# The arguments in parentheses are added by _get_parts
+# The arguments in parentheses are added by get_parts
 COMPOUND = re.compile(
     r"(?P<tag>\*|[\w-]+)|\.(?P<cls>[\w-]+)|\[(?P<attr>[\w-]+)(?:=(?P<value>[\w-]+))?\]"
     r"|(?P<element>::[\w-]+)|:(?P<pseudo>[\w-]+)"
@@ -122,7 +122,7 @@ def _split(text: str, separators: str) -> list[str]:
 
 
 @cache
-def _split_selector(selector: str) -> list[tuple[str, str]]:
+def split_selector(selector: str) -> list[tuple[str, str]]:
     """Get pairs of a combinator and the compound selector after it."""
     result: list[tuple[str, str]] = []
     combinator = " "
@@ -141,12 +141,12 @@ def _split_selector(selector: str) -> list[tuple[str, str]]:
 
 
 @cache
-def _split_list(selectors: str) -> list[str]:
+def split_list(selectors: str) -> list[str]:
     return [item for item in _split(selectors, ",") if item != ","]
 
 
 @cache
-def _get_parts(compound: str) -> list[Part]:
+def get_parts(compound: str) -> list[Part]:
     """Get the parts of a compound selector with their arguments."""
     result: list[Part] = []
     position = 0
@@ -176,11 +176,11 @@ def _has(node: Node, selector: str, state: str) -> bool:
 def _match_pseudo(node: Node, name: str, args: str, state: str) -> bool:
     match name:
         case "not":
-            return not any(match(node, item, state) for item in _split_list(args))
+            return not any(match(node, item, state) for item in split_list(args))
         case "where":
-            return any(match(node, item, state) for item in _split_list(args))
+            return any(match(node, item, state) for item in split_list(args))
         case "has":
-            return any(_has(node, item, state) for item in _split_list(args))
+            return any(_has(node, item, state) for item in split_list(args))
         case "empty":
             return not node.children and not node.text
         case "checked" | "disabled":
@@ -191,7 +191,7 @@ def _match_pseudo(node: Node, name: str, args: str, state: str) -> bool:
 
 
 def _match_compound(node: Node, compound: str, state: str) -> bool:
-    for part, args in _get_parts(compound):
+    for part, args in get_parts(compound):
         if (tag := part["tag"]) and tag not in ("*", node.tag):
             return False
         if part["cls"] and part["cls"] not in node.attrs.get("class", "").split():
@@ -209,7 +209,7 @@ def _match_compound(node: Node, compound: str, state: str) -> bool:
 
 
 def match(node: Node, selector: str, state: str = "") -> bool:
-    return _match_parts(node, _split_selector(selector), state)
+    return _match_parts(node, split_selector(selector), state)
 
 
 def _match_parts(node: Node, parts: list[tuple[str, str]], state: str) -> bool:
@@ -236,10 +236,10 @@ def _match_parts(node: Node, parts: list[tuple[str, str]], state: str) -> bool:
 @cache
 def get_specificity(selector: str) -> Specificity:
     a = b = c = 0
-    for _, compound in _split_selector(selector):
-        for part, args in _get_parts(compound):
+    for _, compound in split_selector(selector):
+        for part, args in get_parts(compound):
             if part["pseudo"] in ("not", "has"):
-                items = [item.lstrip(">+ ") for item in _split_list(args)]
+                items = [item.lstrip(">+ ") for item in split_list(args)]
                 x, y, z = max(map(get_specificity, items))
                 a, b, c = a + x, b + y, c + z
             elif part["pseudo"] == "where" or part["tag"] == "*":

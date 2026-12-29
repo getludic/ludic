@@ -1,5 +1,8 @@
 """Plain elements in a page look like the catalog, and everything else is stronger."""
 
+import re
+from collections.abc import Iterator
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -18,8 +21,10 @@ from ludic.html import (
     button,
     div,
     fieldset,
+    footer,
     form,
     h1,
+    header,
     img,
     input,
     label,
@@ -39,7 +44,16 @@ from ludic.styles.collect import from_components
 from ludic.styles.themes import DarkTheme, LightTheme, Theme
 from ludic.types import AnyChildren
 
-from .cascade import Node, get_specificity, match, parse_declarations, parse_html
+from .cascade import (
+    Node,
+    get_parts,
+    get_specificity,
+    match,
+    parse_declarations,
+    parse_html,
+    split_list,
+    split_selector,
+)
 
 THEMES = [LightTheme(), DarkTheme()]
 COMPONENTS: list[type[BaseElement]] = [
@@ -96,20 +110,65 @@ def get_inherited(node: Node | None, name: str) -> str:
     return ""
 
 
-def get_space(node: Node) -> str:
-    """Get the space around the content of the element, without the variables."""
-    value = get_style(node, "padding")
-    if value.startswith("var(--ludic-gutter"):
-        return get_inherited(node, "--ludic-gutter")
+def get_value(node: Node, name: str) -> str:
+    """Get the value of a property, with the values of variables in it."""
+    value = get_style(node, name)
+    while found := re.fullmatch(r"var\((--[\w-]+)(?:, (.*))?\)", value):
+        value = get_inherited(node, found[1])
+        if value in ("", "initial"):
+            value = found[2] or ""
     return value
+
+
+def get_space(node: Node) -> str:
+    """Get the space around the content of the element."""
+    return get_value(node, "padding")
+
+
+def get_gap(node: Node) -> str:
+    return get_value(node, "margin-block-start")
+
+
+def get_selectors(theme: Theme) -> Iterator[str]:
+    for rules in (looks.get_plain_elements(theme), looks.get_narrow_elements(theme)):
+        for key in rules:
+            yield from (key,) if isinstance(key, str) else key
+
+
+def find_parents_with_has(selector: str) -> Iterator[str]:
+    """Find ``X:has(...)`` with a child or another descendant after it."""
+    parts = split_selector(selector)
+    for (_, compound), (combinator, child) in pairwise(parts):
+        is_parent = combinator in (" ", ">") and not child.startswith("::")
+        if ":has(" in compound and is_parent:
+            yield compound
+    for _, compound in parts:
+        for part, args in get_parts(compound):
+            if part["pseudo"] in ("where", "not"):
+                for item in split_list(args):
+                    yield from find_parents_with_has(item)
+
+
+def test_no_parent_has_a_condition_for_its_children() -> None:
+    """With ``X:has(...) > *``, a list of 3,000 elements would take seconds."""
+    assert [*find_parents_with_has(":where(a, b:has(> i)) > * + *")]
+    assert [*find_parents_with_has("p:not(b:where(:has(i)) *)")]
+    assert not [*find_parents_with_has("a > b:has(> i) + p")]
+
+    # An element without a class after one with a class is seldom in a long list
+    rare = f"{looks._MIXED_PARENT} > :where([class]) + {looks._PLAIN}"
+    selectors = [*get_selectors(LightTheme())]
+    assert rare in selectors
+    for selector in selectors:
+        if selector != rare:
+            assert not [*find_parents_with_has(selector)], selector
 
 
 @pytest.mark.parametrize("theme", THEMES, ids=lambda theme: theme.name)
 def test_rules_have_no_specificity(theme: Theme) -> None:
     rules: Any = looks.get_plain_elements(theme)
     assert len(rules) > 30
-    for selector in (*rules, *looks.get_narrow_elements(theme)):
-        assert isinstance(selector, str)
+    for selector in get_selectors(theme):
         before, colons, _ = selector.partition("::")
         assert get_specificity(selector) == (0, 0, 1 if colons else 0), selector
         # In parentheses, a browser would skip the whole rule
@@ -192,13 +251,38 @@ def test_mistakes_of_plain_pages() -> None:
 def test_space_is_only_once() -> None:
     root = get_page(main(section(p("One")), section(p("Two"))))
     assert get_style(find(root, "body"), "padding") == "0"
-    assert get_style(find(root, "main"), "padding") == "0"
-    assert get_space(find(root, "section")) == SPACE
+    assert get_space(find(root, "main")) == SPACE
+    assert get_space(find(root, "section")) == "0"
+    assert get_gap(find(root, "section", 1)) == GAP
 
     root = get_page(main(h1("Title"), section(p("One")), div(p("Two"))))
     assert get_space(find(root, "main")) == SPACE
     assert get_space(find(root, "section")) == "0"
     assert get_space(find(root, "div")) == "0"
+
+
+def test_space_of_an_element_around_the_page() -> None:
+    root = get_page(div(header(h1("Shop")), div(p("Text")), footer(p("End"))))
+    around, inner = find(root, "div"), find(root, "div", 1)
+    assert get_space(around) == "0"
+    assert get_space(find(root, "header")) == get_space(inner) == SPACE
+    assert get_space(find(root, "footer")) == SPACE
+
+    root = get_page(div(h1("Shop"), main(p("Text"))))
+    assert get_space(find(root, "div")) == SPACE
+    assert get_space(find(root, "main")) == "0"
+
+
+def test_space_between_components() -> None:
+    """Components have it only next to something else."""
+    root = get_page(main(h1("Title"), Box("One"), Box("Two"), div(p("Three"))))
+    assert [get_gap(find(root, "div", index)) for index in range(3)] == [GAP] * 3
+    root = get_page(main(Box("One"), Box("Two")))
+    assert get_gap(find(root, "div", 1)) == "0"
+    root = get_page(main(h1("Title"), Cluster(Box("One"), Box("Two"))))
+    assert get_gap(find(root, "div", 1)) == ""
+    root = get_page(h1("Title"), div(p("One")), div(p("Two")))
+    assert [get_gap(find(root, "div", index)) for index in range(2)] == [GAP] * 2
 
 
 def test_layouts_have_their_own_space() -> None:
