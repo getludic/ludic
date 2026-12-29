@@ -84,6 +84,13 @@ input(
     **strings,  # type: ignore[arg-type]
 )
 
+# Names with data_ have the values of dataset
+div(data_id=1, data_name="x", data_none=None)
+input(data_id=1, **attrs)
+div(data_id=[1])  # "list[int]"; expected "str | Template | int | bool | float | None"
+input(data_id=1, id=1)  # "int"; expected "str | Template | None"
+div(data_id=1, **integers)  # "**dict[str, int]"; declare it as "GlobalAttrs"
+
 # The rest of the call is still checked
 div(id=1, **strings)  # "int"; expected "str | Template | None" && "**dict[str, str]"; declare it as "GlobalAttrs"
 div(style={"color": "red"}, **strings, **integers)  # "**dict[str, str]"; declare it as "GlobalAttrs" && "**dict[str, int]"; declare it as "GlobalAttrs"

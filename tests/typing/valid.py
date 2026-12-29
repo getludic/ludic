@@ -66,6 +66,7 @@ from ludic.html import (
     label,
     legend,
     li,
+    meta,
     optgroup,
     option,
     output,
@@ -582,6 +583,14 @@ def merge(names: list[str], data: dict[str, str], **attrs: Unpack[GlobalAttrs]) 
     return div(li("x", classes=names, dataset=data, attrs=data), **merged)
 
 
+global_attrs: GlobalAttrs = {"class_": "x"}
+
+# Names with data_ have the values of dataset, which mypy knows only from the plugin
+div(data_id=1, data_name="x", data_text=t"{1}", data_on=True, data_none=None)
+div(data_id=1, **global_attrs)
+meta(data_id=1.5)
+Stack("x", data_id=1, id="x")
+PlainText("x", id="X", x_data="{}", data_id="x")
 plain_text = PlainText("x", id="X", x_data="{}")
 small_button = SmallButton("x", name="x")
 merged = merge(["x"], {"a": "b"}, id="x")

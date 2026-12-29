@@ -1,7 +1,8 @@
 """Warnings about unknown attributes during development, see ``check_attributes``.
 
 It also turns on the checks of whole pages in ``ludic.page_checks`` and of children in
-``ludic.child_checks``, and of the values of inputs in ``ludic.value_checks``.
+``ludic.child_checks``, of the values of inputs in ``ludic.value_checks``, and of
+styles in ``ludic.style_checks``.
 
 It replaces the method that every element calls when it is created, so it costs nothing
 when it is off.
@@ -58,7 +59,7 @@ class UnknownAttributeWarning(LudicWarning):
 
 
 class AccessibilityWarning(LudicWarning):
-    """A page does not work for people who use a screen reader."""
+    """A page does not work for people who use a screen reader or a phone."""
 
 
 class InputValueWarning(LudicWarning):
@@ -280,8 +281,17 @@ def _init_checked(
         from .value_checks import check_value
 
         check_value(self, attrs, sys._getframe(1))
-    if self.children and not self._is_component:
-        check_children(self, sys._getframe(1))
+    elif self.html_name == "style":
+        from .style_checks import check_style
+
+        check_style(self, sys._getframe(1))
+    if not self._is_component:
+        if isinstance(styles := attrs.get("style"), Mapping):
+            from .style_checks import check_attribute
+
+            check_attribute(self, styles, sys._getframe(1))
+        if self.children:
+            check_children(self, sys._getframe(1))
 
 
 def _get_caller(self: BaseElement, frame: FrameType | None) -> FrameType | None:
@@ -315,7 +325,8 @@ def check_attributes(enabled: bool = True) -> None:
     That is an ``UnknownAttributeWarning``. All warnings inherit from ``LudicWarning``.
 
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
-    reports a form field without a name for screen readers and a page without ``lang``.
+    reports a form field without a name for screen readers and a page without ``lang``
+    or without a ``viewport`` for phones.
     A ``ChildWarning`` reports a child that is in the page as something else than
     expected, for example a dictionary or a function that is not called. An
     ``InputValueWarning`` reports a value that browsers do not show, for example a
@@ -323,7 +334,9 @@ def check_attributes(enabled: bool = True) -> None:
     ``MissingFieldWarning`` reports that ``create_fields`` left out a field, and a
     ``FormEncodingWarning`` that a form sent only the name of a file. A
     ``PathValueWarning`` reports ``None`` or a query in a parameter of
-    ``url_path_for``.
+    ``url_path_for``. A ``StyleWarning`` reports styles that do something else than
+    expected, for example ``:hover`` instead of ``&:hover`` in a nested rule, or that
+    browsers skip, for example a number without a unit.
 
     About handlers, an ``UnfilledParameterWarning`` reports a query parameter that the
     handler does not get, and a ``PathParameterWarning`` a parameter of the path that

@@ -144,6 +144,27 @@ def test_dark_theme() -> None:
     assert html.index(DARK_STYLES_ID) < html.index("<script>")
 
 
+@pytest.mark.parametrize("theme", [None, DarkTheme()])
+def test_page_without_the_look_of_plain_elements(theme: Theme | None) -> None:
+    app = LudicApp()
+
+    @app.get("/{styled}")
+    def index(styled: str) -> HtmlPage:
+        return page(theme=theme, style_plain_elements=styled == "on")
+
+    with TestClient(app) as client:
+        [on], [off] = (stylesheets(client.get(x).text) for x in ("/on", "/off"))
+        with_look, without_look = client.get(on).text, client.get(off).text
+
+    default = theme or LightTheme()
+    assert with_look == format_styles(from_loaded(theme=default))
+    assert without_look == format_styles(
+        from_loaded(theme=default.with_plain_elements(False))
+    )
+    assert ":where(table)" in with_look
+    assert ":where(table)" not in without_look
+
+
 def test_only_pages_of_the_app_link_to_the_styles() -> None:
     fastapi, starlette = FastAPI(), Starlette()
     fastapi.router.route_class = LudicRoute

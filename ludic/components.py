@@ -65,16 +65,19 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
         """Get the attributes of this component that are defined in the given element.
 
         This is useful so that you can pass common attributes to an element
-        without having to pass them from a parent one by one.
+        without having to pass them from a parent one by one. Attributes such as
+        ``data_id`` are passed like ``dataset``.
 
         Args:
             cls (type[BaseElement]): The element to get the attributes of.
 
         """
+        known = get_element_attrs_annotations(cls)
         return {
             key: value
             for key, value in self.attrs.items()
-            if key in get_element_attrs_annotations(cls)
+            if key in known
+            or ("dataset" in known and key.startswith(("data_", "data-")))
         }
 
     def to_html(self) -> str:

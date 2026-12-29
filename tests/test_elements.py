@@ -228,7 +228,7 @@ def test_repr_and_str_and_to_string() -> None:
 
 
 def test_data_attributes() -> None:
-    dom = html.div("content", data_foo="1", data_bar="test")  # type: ignore[call-arg]
+    dom = html.div("content", data_foo="1", data_bar="test")
 
     assert dom.attrs == {"data_foo": "1", "data_bar": "test"}
     assert dom.to_html() == '<div data-foo="1" data-bar="test">content</div>'

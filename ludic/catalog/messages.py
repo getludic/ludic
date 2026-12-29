@@ -5,6 +5,8 @@ from ludic.components import Component
 from ludic.html import div, style
 from ludic.types import AnyChildren, Nested
 
+from . import looks
+
 
 class Title(Component[AnyChildren, GlobalAttrs]):
     classes = ["title"]
@@ -41,7 +43,7 @@ class Message(Component[AnyChildren, GlobalAttrs]):
             },
             # The color of the title is made for its background, so use it for elements
             # in the title too. Buttons and code have their own background.
-            ".message > .title :where(:not(.btn))": {
+            (f".message > .title :where(:not(.btn{looks.keep_own_colors(theme)}))"): {
                 "color": "inherit",
             },
             ".message > .title .code": {

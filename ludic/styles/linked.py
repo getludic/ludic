@@ -73,7 +73,10 @@ class StartupStyles:
 
     def __init__(self) -> None:
         self.components: Sequence[type[BaseElement]] = get_loaded_components()
-        self.themes = list(_get_themes())
+        themes = list(_get_themes())
+        # Every page can turn the look of plain elements off
+        others = [x.with_plain_elements(not x.style_plain_elements) for x in themes]
+        self.themes = themes + others
         self._styles: dict[str, dict[str, CachedStyles]] = {}
         # Now, because the default theme can be changed later in this process only
         self.default = self.get(_get_slug(self.themes[0]))
