@@ -9,7 +9,12 @@ from ludic.base import BaseElement
 from ludic.format import escape_css
 
 from .themes import Theme, get_default_theme
-from .types import GlobalStyles
+from .types import CSSProperties, GlobalStyles
+
+# Without those that are also names of elements, which can be selectors in a rule
+_PROPERTIES = CSSProperties.__annotations__.keys() - {
+    *("cursor", "filter", "font", "marker", "mask")
+}
 
 # The number of loaded components and their styles per theme name. Themes with the same
 # name can have other values, so there can be more styles for one name.
@@ -17,6 +22,20 @@ GLOBAL_STYLES_CACHE: MutableMapping[str, tuple[int, tuple["_CacheEntry", ...]]] 
 
 # The most themes with the same name to keep, because apps can create them in requests.
 _MAX_THEMES_PER_NAME = 64
+
+
+def _check_selector(key: Any) -> None:
+    """Check that the key of a dictionary inside of a rule is not a property.
+
+    The value can come from data, and its keys must not become selectors.
+    """
+    name = str(key).strip().lower()
+    if name.startswith("-") or name in _PROPERTIES:
+        raise TypeError(
+            f"{name!r} is a property of CSS, so its value cannot be a dictionary. "
+            "Write a text or a number. If it is the name of an element, "
+            "write the whole selector on the first level."
+        )
 
 
 def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
@@ -41,6 +60,8 @@ def format_styles(styles: GlobalStyles, separator: str = "\n") -> str:
                 if isinstance(value, str | int | float):
                     content.append(f"{key}: {value};")
                 elif isinstance(value, Mapping):
+                    if parents:
+                        _check_selector(key)
                     keys = (key,) if isinstance(key, str | int | float) else key
                     for key in keys:
                         nodes_to_parse.append(
