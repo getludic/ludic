@@ -401,6 +401,39 @@ def test_progress_bar_keeps_a_running_report() -> None:
         sleep.assert_not_called()
 
 
+def test_update_other_content(tmp_path: Path) -> None:
+    from examples import update_other_content as demo
+
+    report = tmp_path / "may"
+    with patch.object(demo, "REPORT", report):
+        with ExampleClient(demo.app) as client:
+            page = client.get("/").text
+            assert 'hx-post="/may"' in page
+            assert 'id="summary"' in page
+            assert "hx-swap-oob" not in page
+            client.get("/may")
+            demo.work()
+            assert not report.exists()
+
+            sent = client.post("/may")
+            # Even if the reply is lost, a read can recover both fragments.
+            waiting = client.get("/may").text
+            assert sent.status_code == 200 and sent.text == waiting
+            assert 'hx-get="/may"' in waiting
+            assert 'hx-swap="outerHTML"' in waiting
+            assert 'hx-swap-oob="true"' in waiting
+            assert 'id="summary"' in waiting
+            assert "Waiting for the worker" in waiting
+
+        demo.work()
+        with ExampleClient(demo.app) as client:
+            ready = client.get("/may").text
+            assert 'hx-swap-oob="true"' in ready
+            assert "Order 14 units" in ready
+            assert "Order 14 units" in client.get("/").text
+            assert client.post("/may").text == ready
+
+
 def test_value_select() -> None:
     from examples.value_select import app
 
