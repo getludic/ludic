@@ -9,7 +9,8 @@ from string.templatelib import Template
 from typing import Any, Literal, NamedTuple, Self, TypeIs, cast, overload, override
 
 from ludic.base import BaseElement
-from ludic.format import escape_css, format_css_template, to_css_property
+from ludic.contexts import format_css_name, format_css_value
+from ludic.format import escape_css, to_css_property
 
 from .own_layouts import (
     OWN_LAYOUTS,
@@ -71,7 +72,8 @@ def _write_rules(
 
     for key, value in nested:
         selectors: list[str] = []
-        for name in (key,) if isinstance(key, str) else key:
+        keys = (key,) if isinstance(key, str | Template) else key
+        for name in map(format_css_name, keys):
             if name.startswith("@"):
                 # The selectors around an at-rule belong inside of it
                 inside = () if name.startswith(_WITHOUT_SELECTORS) else parents
@@ -79,11 +81,24 @@ def _write_rules(
                 _write_rules(value, inside, content)
                 rules.append(f"{name} {{ {' '.join(content)} }}")
             elif parents:
-                selectors.extend(nest_selector(parent, name) for parent in parents)
+                selectors.extend(_join(parent, name) for parent in parents)
             else:
                 selectors.append(name)
         if selectors:
             _write_rules(value, selectors, rules)
+
+
+def _join(parent: str, selector: str) -> str:
+    """Get the nested selector, which has to be only a selector again.
+
+    Both parts are, but ``/`` and ``*`` together start a comment. A part that was not
+    one before is code of the developer, who marked it as ``Safe``, so it stays.
+    """
+    joined = nest_selector(parent, selector)
+    if (formatted := format_css_name(joined)) != joined:
+        if all(format_css_name(str(part)) == part for part in (parent, selector)):
+            return str(formatted)
+    return joined
 
 
 def _split_rule(
@@ -93,10 +108,9 @@ def _split_rule(
     declarations: list[str] = []
     nested: list[tuple[Any, Mapping[Any, Any]]] = []
     for key, value in styles.items():
-        if isinstance(value, Template):
-            value = format_css_template(value)
-        if isinstance(value, str | int | float):
-            declarations.append(f"{to_css_property(key)}: {value};")
+        if isinstance(value, str | int | float | Template):
+            name = format_css_name(to_css_property(key))
+            declarations.append(f"{name}: {format_css_value(name, value)};")
         elif isinstance(value, Mapping):
             nested.append((key, value))
     return " ".join(declarations), nested

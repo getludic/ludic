@@ -84,6 +84,38 @@ def test_styles_in_the_page() -> None:
     assert changed == before
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "}}html{color:red}",
+        "'}}html{color:red}",
+        ")}}html{color:red}",
+        "}@layer utilities{html{color:red}}",
+        "",
+        "/*",
+        "\\",
+        "</style>",
+    ],
+)
+def test_values_stay_in_their_rule_and_layer(value: str) -> None:
+    def get_children(value: str) -> list[Any]:
+        flex: Any = {"display": "flex", "color": value, "--c": value}
+        text = t".u-{value} {{ display: flex; color: {value}; content: '{value}' }}"
+        styles: Any = {t".u-{value}": {**flex, t"&-{value}": flex}}
+        return [style(text), style(styles)]
+
+    def get_shape(html: str) -> str:
+        """Get only the signs outside of texts, comments and escapes."""
+        html = re.sub(r"\\(?:[0-9a-f]{1,6} ?|.)|/\*.*?\*/", "", html, flags=re.S)
+        return re.sub(r"'[^']*'|\"[^\"]*\"|[^{}@;<>]", "", html)
+
+    html = Head(*get_children(value), tailwind=True).to_html()
+    harmless = Head(*get_children("a"), tailwind=True).to_html()
+    assert get_shape(html) == get_shape(harmless)
+    # The rules without space for both styles are in the layer too
+    assert html.count("@layer components {\n:where(.u-") == 2
+
+
 def test_dark_styles() -> None:
     html = Head(dark_theme=DarkTheme(), tailwind=True).to_html()
     dark = format_styles(from_loaded(theme=DarkTheme()))

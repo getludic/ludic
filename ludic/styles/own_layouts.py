@@ -12,7 +12,9 @@ from functools import lru_cache
 from string.templatelib import Template
 from typing import Any, Final
 
-from .selectors import nest_selector, split_selectors
+from ludic.contexts import format_css_name
+
+from .selectors import nest_selector, split_selectors, strip_selector
 from .types import GlobalStyles
 
 type AtRules = tuple[str, ...]
@@ -38,15 +40,23 @@ _IN_ELEMENTS: Final = (
 # They have no elements, or they are for a state that does not last
 _WITHOUT_ELEMENTS: Final = ("@keyframes", "@-", "@font-", "@page", "@property")
 
+_NOT_A_RULE: Final[tuple[str, AtRules]] = ("", ("@-",))
 _MAX_AT_RULES: Final = 20
 _MAX_CACHED: Final = 100_000  # Characters, enough for the whole CSS of Tailwind
 
 _DISPLAY: Final = re.compile(r"display\s*:[^;]*\b(?:flex|grid)\b", re.IGNORECASE)
 _PSEUDO_ELEMENT: Final = re.compile(r"::|:(?:before|after|first-l)", re.IGNORECASE)
-_COMMENT: Final = re.compile(r"/\*.*?(?:\*/|\Z)", re.DOTALL)
-_TOKEN: Final = re.compile(
-    r"""\\. | "(?:[^"\\]|\\.)*" | '(?:[^'\\]|\\.)*' | [(){};]""", re.VERBOSE | re.DOTALL
+# Where the signs of CSS have no meaning. An escape can end with a space.
+_TEXT: Final = r"""
+    \\(?:[0-9a-f]{1,6}[ \t\r\n\f]?|.) | "(?:[^"\\]|\\.)*" | '(?:[^'\\]|\\.)*'
+    | (?<![\w\x80-\U0010ffff-])url\((?:[^"'()\\]|\\.)*\)
+"""
+_FLAGS: Final = re.VERBOSE | re.DOTALL | re.IGNORECASE
+_SPACE: Final = re.compile(
+    rf"(?P<text>{_TEXT}) | (?:[ \t\r\n\f]|/\*.*?(?:\*/|\Z))+", _FLAGS
 )
+_TOKEN: Final = re.compile(rf"{_TEXT} | [(){{}};]", _FLAGS)
+_CUSTOM_PROPERTY: Final = re.compile(r"--[^:]*:")
 
 
 def _get_selector(selectors: Iterable[str]) -> str:
@@ -70,7 +80,7 @@ def _find_layouts(css: str) -> Layouts:
     lower = css.lower()
     if "display" not in lower or ("flex" not in lower and "grid" not in lower):
         return {}
-    css = _COMMENT.sub(" ", css)
+    css = _SPACE.sub(lambda match: match["text"] or " ", css)
     found: dict[AtRules, dict[str, None]] = {}
     # A value from a visitor can be in the text. A few nested lists would give millions
     # of selectors, so the reading ends when they are much longer than the text.
@@ -79,12 +89,13 @@ def _find_layouts(css: str) -> Layouts:
     # The selector and the at-rules of the blocks around the current position
     blocks: list[tuple[str, AtRules]] = [("", ())]
     start = depth = 0
+    is_custom = False  # The values of custom properties have blocks, which are no rules
     for match in _TOKEN.finditer(css):
         sign = match[0]
         if sign in "()":
             depth = max(depth + (1 if sign == "(" else -1), 0)
         elif sign in "{};" and (depth == 0 or sign != ";"):
-            text = css[start : match.start()].strip()
+            text = strip_selector(css[start : match.start()])
             start, depth = match.end(), 0
             selector, at_rules = blocks[-1]
             if sign == "{":
@@ -92,12 +103,17 @@ def _find_layouts(css: str) -> Layouts:
                 room -= len(selector) * copies + len(at_rules)
                 if room < 0 or len(at_rules) > _MAX_AT_RULES:
                     break
-                blocks.append(_enter(selector, at_rules, text))
+                if is_custom or _CUSTOM_PROPERTY.match(text):
+                    blocks.append(_NOT_A_RULE)
+                else:
+                    blocks.append(_enter(selector, at_rules, text))
+                is_custom = False
                 continue
             if selector and _has_elements(at_rules) and _DISPLAY.match(text):
                 found.setdefault(at_rules, {})[selector] = None
+            is_custom = False
             if sign == "}" and len(blocks) > 1:
-                blocks.pop()
+                is_custom = blocks.pop() is _NOT_A_RULE
     return {
         at_rules: items
         for at_rules, selectors in found.items()
@@ -106,14 +122,20 @@ def _find_layouts(css: str) -> Layouts:
 
 
 def _split(selectors: Iterable[str]) -> dict[str, None]:
-    """Get the single selectors with elements, each of them once."""
+    """Get the single selectors with elements, each of them once.
+
+    One that is not valid would end the rule for all of them.
+    """
     items = (item for selector in selectors for item in split_selectors(selector))
-    return dict.fromkeys(item for item in items if not _PSEUDO_ELEMENT.search(item))
+    return dict.fromkeys(
+        item
+        for item in items
+        if not _PSEUDO_ELEMENT.search(item) and format_css_name(item) == item
+    )
 
 
 def _enter(selector: str, at_rules: AtRules, name: str) -> tuple[str, AtRules]:
     """Get the selector and the at-rules inside of a block with the given name."""
-    name = " ".join(name.split())
     if not name.startswith("@"):
         # The parents stay together, otherwise there would be every combination
         if "," in selector:
@@ -126,7 +148,10 @@ def _enter(selector: str, at_rules: AtRules, name: str) -> tuple[str, AtRules]:
 
 
 def _has_elements(at_rules: AtRules) -> bool:
-    return not any(name.startswith(_WITHOUT_ELEMENTS) for name in at_rules)
+    return not any(
+        name.startswith(_WITHOUT_ELEMENTS) or format_css_name(name) != name
+        for name in at_rules
+    )
 
 
 def has_layouts(styles: Mapping[Any, Any]) -> bool:

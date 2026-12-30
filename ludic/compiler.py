@@ -397,6 +397,10 @@ class _Compiler(ast.NodeTransformer):
             return "it has its own to_html()"
         if scope in self.locals:
             return f"{scope} is also a local name"
+        if cls is elements.script and not all(
+            isinstance(arg, ast.Constant | ast.JoinedStr) for arg in node.args
+        ):
+            return "a t-string in it is JavaScript and not a text"
         if cls.void_element and node.args:
             return "it cannot have children"
         if not all(keyword.arg for keyword in node.keywords):

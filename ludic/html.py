@@ -1,7 +1,8 @@
+import re
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from string.templatelib import Template
-from typing import Any, Generic, Self, Unpack
+from typing import Any, Final, Generic, Self, Unpack
 
 from .attrs import (
     AreaAttrs,
@@ -112,8 +113,9 @@ from .attrs import (
     _VideoAttrs,
 )
 from .base import BaseElement
+from .contexts import JSFormatter, format_css
 from .elements import Element, ElementStrict
-from .format import escape_css, format_css_template
+from .format import escape_css, format_element, get_attr_text, is_expanded
 from .styles import (
     format_styles,
     from_components,
@@ -127,6 +129,7 @@ from .types import (
     ComplexChildren,
     CSSProperties,
     GlobalStyles,
+    JavaScript,
     Nested,
     NoChildren,
     PrimitiveChildren,
@@ -851,8 +854,6 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         theme: TTheme | None = None,
         **attrs: Unpack[_StyleAttrs[AttrText, None]],
     ) -> None:
-        if isinstance(styles, Template):
-            styles = format_css_template(styles)
         super().__init__(styles, **attrs)
 
         if isinstance(theme, Mapping):
@@ -862,6 +863,10 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
             warn_caller(message, StyleWarning)
         if theme:
             self.context["theme"] = theme
+
+    def _expand_children(self, children: tuple[Any, ...]) -> tuple[Any, ...]:
+        (styles,) = children
+        return (format_css(styles) if type(styles) is Template else styles,)
 
     @classmethod
     def use(cls, styles: GlobalStyles | Callable[[TTheme], GlobalStyles]) -> Self:
@@ -948,15 +953,74 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         )  # fmt: off
 
 
-class script(Element[PrimitiveChildren, ScriptAttrs]):
+# The types of scripts with a template for a library, in which values are texts.
+# Unknown types are code, also "text/plain": sites that ask for a consent give this type
+# to scripts and run them later.
+_HTML_SCRIPT_RE: Final = re.compile(
+    "html|template|handlebars|mustache|tmpl|markdown", re.IGNORECASE
+)
+_JS_SCRIPT_RE: Final = re.compile(
+    r"(module|(text|application)/(x-)?(java|ecma|j|live)script[\d.]*)?\s*(;.*)?",
+    re.IGNORECASE,
+)
+
+
+class script(Element[PrimitiveChildren | Template, ScriptAttrs]):
+    """A script. Write code with values as a t-string.
+
+    ``script(t"greet({name})")`` calls the function with a string, whatever the name
+    is. Lists and dictionaries are written as JSON. Constant code can be also in
+    ``JavaScript``, never put a value into it. Other texts are escaped for HTML, which
+    does not make them safe here.
+
+    With a type such as ``text/template``, it has HTML and the values are texts.
+    """
+
     html_name = "script"
 
     def __init__(
         self,
-        *children: Nested[PrimitiveChildren | None],
+        *children: Nested[PrimitiveChildren | Template | None],
         **attrs: Unpack[_ScriptAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
+
+    def has_code(self) -> bool:
+        """Check if it has JavaScript or JSON, which it does unless the type is HTML."""
+        return not _HTML_SCRIPT_RE.search(get_attr_text(self.attrs, "type"))
+
+    def has_json(self) -> bool:
+        """Check if it has data, which do not run."""
+        return "json" in get_attr_text(self.attrs, "type").lower()
+
+    def get_formatter(self, report: Callable[[str], None] | None = None) -> JSFormatter:
+        """Get what writes the values in all children, which are one script."""
+        is_json = self.has_json()
+        is_known = is_json or _JS_SCRIPT_RE.fullmatch(get_attr_text(self.attrs, "type"))
+        return JSFormatter(is_json, report, has_other_language=not is_known)
+
+    def _expand_children(self, children: tuple[Any, ...]) -> tuple[Any, ...]:
+        if not self.has_code():
+            return super()._expand_children(children)
+
+        formatter = self.get_formatter()
+
+        def expand_child(child: Any) -> Any:
+            if type(child) is Template:
+                return JavaScript(formatter.format(child))
+            # The name map is an element in this module.
+            if is_expanded(type(child)):
+                return [expand_child(item) for item in child]
+            # The next value can be inside of a text that starts here.
+            if isinstance(child, str | int | float):
+                formatter.read(format_element(child))
+            elif child is not None:
+                formatter.reader.has_guessed = True
+            return child
+
+        return super()._expand_children(
+            tuple([expand_child(item) for item in children])
+        )
 
 
 class noscript(Element[AnyChildren, GlobalAttrs]):

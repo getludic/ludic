@@ -255,6 +255,8 @@ def test_outputs() -> list[str]:
         "tests/test_mypy_plugin.py",
         # These use functions that other versions do not have.
         "tests/test_checks.py",
+        "tests/test_code_checks.py",
+        "tests/test_contexts.py",
         "tests/test_compiler.py",
         "tests/test_rendering.py",
     )

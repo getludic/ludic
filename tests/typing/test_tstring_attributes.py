@@ -12,8 +12,9 @@ from ludic.catalog.headers import H1
 from ludic.catalog.navigation import NavHeader
 from ludic.catalog.pages import Body, Head
 from ludic.catalog.tables import TableHead
-from ludic.checks import _get_known
+from ludic.checks import _get_html_name, _get_known
 from ludic.components import BaseComponent, Component
+from ludic.contexts import get_language
 from ludic.html import body, div, head
 from ludic.types import AnyChildren
 from ludic.utils import get_element_attrs_annotations
@@ -82,7 +83,8 @@ def test_tstring_renders_like_text(name: str) -> None:
         expected, result = (
             cls(*children, **(required | {key: value})).to_html() for value in values
         )
-        assert result == expected, key
+        if not get_language(_get_html_name(key)):  # The values in code are literals
+            assert result == expected, key
         assert "Template(" not in result, key
         tested += 1
     assert tested or not hints

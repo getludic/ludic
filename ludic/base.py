@@ -225,14 +225,17 @@ class BaseElement(metaclass=ABCMeta):
         self.attrs = attrs
         for child in children:
             if type(child) not in PLAIN:
-                wrap_in = self.template_wrap_in
-                if len(children) == 1 and type(child) is Template:  # The most common
-                    self.children = process_template(child, wrap_in, True)
-                else:
-                    self.children = tuple(expand(children, wrap_in, self._keeps_lists))
+                self.children = self._expand_children(children)
                 break
         else:
             self.children = children
+
+    def _expand_children(self, children: tuple[Any, ...]) -> tuple[Any, ...]:
+        """Replace t-strings and lists in the children with their parts and items."""
+        wrap_in = self.template_wrap_in
+        if len(children) == 1 and type(children[0]) is Template:  # The most common
+            return process_template(children[0], wrap_in, True)
+        return tuple(expand(children, wrap_in, self._keeps_lists))
 
     @property
     def context(self) -> dict[str, Any]:
