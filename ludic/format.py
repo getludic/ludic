@@ -3,7 +3,7 @@ import json
 import re
 from bisect import bisect_right
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from functools import lru_cache
 from itertools import count, cycle, repeat
 from string.templatelib import Template as Template
@@ -28,6 +28,8 @@ from .contexts import (
     runs_in_htmx,
     starts_url,
 )
+
+_JS_TYPE_RE: Final = re.compile(r"(java|ecma|j|live)script")
 
 # Characters that end an attribute name or are not allowed in one.
 _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'<>/=]")
@@ -614,7 +616,18 @@ def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
     )
 
 
-class ElementHTML(str):
+class RenderedHTML(str):
+    """The HTML from ``to_html()``, which is a string anywhere else.
+
+    The responses tell it by this type from a text, which they escape. It has no
+    ``__html__``, because templates would write it as it is then, also in an
+    attribute, where its quotes would end the value.
+    """
+
+    __slots__ = ()
+
+
+class ElementHTML(RenderedHTML):
     """The HTML of an element converted by ``str()``, which is a string anywhere else.
 
     Django templates call ``str()`` on a value before they look for ``__html__``, so the
@@ -751,6 +764,44 @@ def expand(
         else:
             result.append(tuple(child) if hasattr(child, "__next__") else child)
     return result
+
+
+def _get_items(content: Any) -> Iterator[Any]:
+    """Get the items of lists in the content, but not the parts of a t-string."""
+    if is_expanded(type(content)) and not isinstance(content, Template):
+        for item in content:
+            yield from _get_items(item)
+    elif content is not None:
+        yield content
+
+
+def get_source_language(content_type: str) -> str | None:
+    """Get the language of a response, or None if it is not JavaScript, JSON or CSS."""
+    name = content_type.partition(";")[0].strip().lower()
+    if "json" in name:
+        return "json"
+    if _JS_TYPE_RE.search(name):
+        return "js"
+    return "css" if name == "text/css" else None
+
+
+def format_source(content: Any, content_type: str) -> str | None:
+    """Format a t-string or a list for a response with JavaScript, JSON or CSS.
+
+    Returns None for other content types.
+    """
+    language = get_source_language(content_type)
+    if language in ("js", "json"):
+        formatter = JSFormatter(is_json=language == "json")
+        return "".join([formatter.write(item) for item in _get_items(content)])
+    if language == "css":
+        return "".join(
+            [
+                format_css(item) if isinstance(item, Template) else str(item)
+                for item in _get_items(content)
+            ]
+        )
+    return None
 
 
 def process_template(

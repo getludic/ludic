@@ -3,6 +3,7 @@
 import functools
 import inspect
 from collections.abc import Callable
+from string.templatelib import Template
 from typing import Annotated, Any
 
 import pytest
@@ -217,3 +218,52 @@ def test_file_of_fastapi_next_to_a_parser() -> None:
     response = client.post("/", data=data | {"year": "x"}, files=files)
     assert response.status_code == 422
     assert response.text == "<p>Enter a whole number.</p>"
+
+
+class JSResponse(Response):
+    media_type = "text/javascript"
+
+
+def greet(data: Parser[Book]) -> Template:
+    return t"greet({data.validate()['title']}, '{data.validate()['title']}')"
+
+
+def greet_with_header(data: Parser[Book]) -> tuple[Template, dict[str, str]]:
+    return greet(data), {"Content-Type": "text/javascript"}
+
+
+def greet_with_response(data: Parser[Book], response: Response) -> Template:
+    response.headers["Content-Type"] = "text/javascript"
+    return greet(data)
+
+
+async def greet_async(response: Response, data: Parser[Book]) -> Any:
+    return greet_with_response(data, response)
+
+
+@pytest.mark.parametrize("is_nested", [False, True])
+@pytest.mark.parametrize(
+    ("handler", "options"),
+    [
+        (greet, {"response_class": JSResponse}),
+        (greet_with_header, {}),
+        (greet_with_response, {}),
+        (greet_async, {}),
+        (decorate(greet_with_response), {}),
+    ],
+)
+def test_values_of_a_form_in_javascript(
+    handler: Callable[..., Any], options: dict[str, Any], is_nested: bool
+) -> None:
+    app, router = FastAPI(), APIRouter(route_class=LudicRoute)
+    router.post("/", **options)(handler)
+    if is_nested:
+        outer = APIRouter(route_class=LudicRoute)
+        outer.include_router(router)
+        router = outer
+    app.include_router(router, prefix="/greet")
+
+    form = {"title": "'<", "year": "1"}
+    response = TestClient(app).post("/greet/", data=form)
+    assert response.headers["content-type"].startswith("text/javascript")
+    assert response.text == "greet(\"\\u0027\\u003c\", '\\u0027\\u003c')"

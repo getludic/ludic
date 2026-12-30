@@ -449,6 +449,9 @@ REDIRECT = RedirectResponse("/a", 303)
         (Any, (t"{p('x')}", 201), 201, "<p>x</p>"),
         (Safe, Safe("<b>x</b>"), 200, "<b>x</b>"),
         (Any, (Safe("<b>x</b>"), 201), 201, "<b>x</b>"),
+        (str, p("<").to_html(), 200, "<p>&lt;</p>"),
+        (Any, p("<").to_html(), 200, "<p>&lt;</p>"),
+        (Any, (p("<").to_html(), 201), 201, "<p>&lt;</p>"),
         # These stay JSON
         (div | dict[str, int], {"a": 1}, 200, '{"a":1}'),
         (div | Item, Item(name="x"), 200, '{"name":"x"}'),
@@ -458,6 +461,7 @@ REDIRECT = RedirectResponse("/a", 303)
         (list[int], [], 200, "[]"),
         (Any, [], 200, "[]"),
         (str, "<b>", 200, '"<b>"'),
+        (str, p("x").to_html() + "<", 200, '"<p>x</p><"'),
         (Any, [1, "a"], 200, '[1,"a"]'),
         (Any, ([], 201), 200, "[[],201]"),
         (None, None, 200, "null"),
@@ -479,6 +483,175 @@ def test_return_types(annotation: Any, result: Any, status: int, text: str) -> N
         media_type = "text/html; charset=utf-8" if is_html else "application/json"
         assert response.headers["content-type"] == media_type
     assert app.openapi()
+
+
+@pytest.mark.parametrize("place", ["handler", "dependency", "nested", "tuple"])
+@pytest.mark.parametrize(
+    ("content_type", "text"),
+    [
+        ("text/javascript", 'f("\\u0027\\u003c")'),
+        ("text/javascript; charset=utf-8", 'f("\\u0027\\u003c")'),
+        ("Text/JavaScript", 'f("\\u0027\\u003c")'),
+        ("application/json", 'f("\\u0027\\u003c")'),
+        ("APPLICATION/JSON; charset=utf-8", 'f("\\u0027\\u003c")'),
+        ("text/css", "f(\\27 \\3c )"),
+        ("TEXT/CSS; charset=utf-8", "f(\\27 \\3c )"),
+        # In the others, a t-string is a text as in HTML
+        ("image/svg+xml", "f('&lt;)"),
+        ("text/plain", "f('&lt;)"),
+    ],
+)
+def test_template_with_the_type_in_the_parameter_response(
+    place: str, content_type: str, text: str
+) -> None:
+    def set_type(response: Response) -> None:
+        response.headers["Content-Type"] = content_type
+
+    def handler(response: Response) -> Any:
+        if place == "handler":
+            set_type(response)
+        if place == "tuple":
+            response.headers["Content-Type"] = "text/html"
+            return t"f({"'<"})", {"content-type": content_type}
+        return t"f({"'<"})"
+
+    app = FastAPI()
+    outer = APIRouter(route_class=LudicRoute)
+    inner = APIRouter(route_class=LudicRoute)
+    if place == "nested":
+        outer.dependencies.append(Depends(set_type))
+    depends = [Depends(set_type)] if place == "dependency" else []
+    inner.get("/", dependencies=depends)(handler)
+    outer.include_router(inner, prefix="/inner")
+    app.include_router(outer, prefix="/outer")
+
+    response = TestClient(app).get("/outer/inner/")
+    assert response.text == text
+    assert response.headers.get_list("content-type") == [content_type]
+
+
+class JSResponse(Response):
+    media_type = "text/javascript"
+
+
+class CSSResponse(Response):
+    media_type = "Text/CSS"
+
+
+class JSONLikeResponse(JSONResponse):
+    media_type = "application/problem+json"
+
+
+@pytest.mark.parametrize("place", ["route", "router", "include", "outer", "app"])
+@pytest.mark.parametrize(
+    ("cls", "content_type", "text"),
+    [
+        (JSResponse, "text/javascript; charset=utf-8", 'f("\\u0027\\u003c")'),
+        (CSSResponse, "Text/CSS", "f(\\27 \\3c )"),
+        # With these, a t-string is HTML
+        (JSONLikeResponse, "text/html; charset=utf-8", "f('&lt;)"),
+        (PlainTextResponse, "text/html; charset=utf-8", "f('&lt;)"),
+        (HTMLResponse, "text/html; charset=utf-8", "f('&lt;)"),
+    ],
+)
+def test_template_with_a_response_class(
+    place: str, cls: type[Response], content_type: str, text: str
+) -> None:
+    def default(name: str) -> dict[str, Any]:
+        return {"default_response_class": cls} if place == name else {}
+
+    app = FastAPI(**default("app"))
+    outer = APIRouter(route_class=LudicRoute, **default("outer"))
+    inner = APIRouter(route_class=LudicRoute, **default("router"))
+    options: dict[str, Any] = {"response_class": cls} if place == "route" else {}
+    inner.get("/", **options)(lambda: t"f({"'<"})")
+    inner.get("/list", **options)(lambda: ([t"f({"'<"})"], 201))
+    inner.get("/element", **options)(lambda: p("'<"))
+    inner.get("/elements", **options)(lambda: [p("'<")])
+    inner.get("/safe", **options)(lambda: Safe("<b>"))
+    outer.include_router(inner, prefix="/inner", **default("include"))
+    app.include_router(outer, prefix="/outer")
+
+    client = TestClient(app)
+    for path in ("/", "/list"):
+        response = client.get(f"/outer/inner{path}")
+        assert response.text == text
+        assert response.headers.get_list("content-type") == [content_type]
+    for path, html in (("/element", "<p>'&lt;</p>"), ("/safe", "<b>")):
+        response = client.get(f"/outer/inner{path}")
+        assert response.text == html
+        assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert client.get("/outer/inner/elements").text == "<p>'&lt;</p>"
+
+
+def test_nosniff_for_templates() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+    name = "X-Content-Type-Options"
+
+    @app.get("/{result}")
+    def handler(result: str, response: Response, own: bool = False) -> Any:
+        if own:
+            response.headers[name] = "own"
+        if result == "tuple":
+            return t"{'a'}", {name: "tuple"}
+        if result == "js":
+            response.headers["Content-Type"] = "text/javascript"
+        return p("a") if result == "element" else t"{'a'}"
+
+    @app.get("/class/json", response_class=JSONResponse)
+    def json_class() -> Template:
+        return t"{'a'}"
+
+    client = TestClient(app)
+    for path, expected in (
+        ("/template", ["nosniff"]),
+        ("/template?own=1", ["own"]),
+        ("/tuple", ["tuple"]),
+        ("/tuple?own=1", ["tuple"]),
+        ("/js", []),
+        ("/js?own=1", ["own"]),
+        ("/element", []),
+        ("/element?own=1", ["own"]),
+        ("/class/json", ["nosniff"]),
+    ):
+        assert client.get(path).headers.get_list(name) == expected, path
+
+
+def test_types_that_win_over_the_response_class() -> None:
+    app = FastAPI(default_response_class=JSResponse)
+    app.router.route_class = LudicRoute
+
+    @app.get("/")
+    def handler(response: Response, in_tuple: bool = False) -> Any:
+        response.headers["Content-Type"] = "text/css"
+        if in_tuple:
+            return t"f({"'"})", {"Content-Type": "text/html"}
+        return t"f({"'"})"
+
+    @app.get("/own", response_class=HTMLResponse)
+    def own() -> Template:
+        return t"f({"'"})"
+
+    client = TestClient(app)
+    for path, content_type, text in (
+        ("/", "text/css", "f(\\27 )"),
+        ("/?in_tuple=1", "text/html", "f(')"),
+        ("/own", "text/html; charset=utf-8", "f(')"),
+    ):
+        response = client.get(path)
+        assert (response.headers["content-type"], response.text) == (content_type, text)
+
+
+def test_template_with_javascript() -> None:
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    @app.get("/")
+    def handler() -> tuple[Template, dict[str, str]]:
+        return t"greet('{"'"}')", {"Content-Type": "text/javascript"}
+
+    assert TestClient(app).get("/").text == "greet('\\u0027')"
 
 
 def test_returned_generators() -> None:

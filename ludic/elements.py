@@ -2,6 +2,7 @@ from typing import Any, ClassVar, Generic
 
 from .attrs import NoAttrs
 from .base import WRITERS, BaseElement, write_children
+from .format import RenderedHTML
 from .types import Nested, TAttrs, TChildren, TChildrenArgs
 
 
@@ -67,7 +68,7 @@ class Blank(Element[TChildren, NoAttrs]):
         self._init_element(children, {})
 
     def to_html(self) -> str:
-        return self._format_children()
+        return RenderedHTML(self._format_children())
 
 
 WRITERS[Blank.to_html] = write_children

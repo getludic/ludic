@@ -115,7 +115,13 @@ from .attrs import (
 from .base import BaseElement
 from .contexts import JSFormatter, format_css
 from .elements import Element, ElementStrict
-from .format import escape_css, format_element, get_attr_text, is_expanded
+from .format import (
+    RenderedHTML,
+    escape_css,
+    format_element,
+    get_attr_text,
+    is_expanded,
+)
 from .styles import (
     format_styles,
     from_components,
@@ -946,7 +952,7 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         else:
             css_styles = format_styles(styles)
 
-        return (
+        return RenderedHTML(
             f"<{self.html_name}{attributes}>\n"
             f"{css_styles}\n"
             f"</{self.html_name}>"

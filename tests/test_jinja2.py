@@ -59,11 +59,13 @@ def test_template_escapes_text_with_element() -> None:
 
     assert render("{{ text }}", text=f"{element} text") == f"{escaped} text"
     assert render("{{ text }}", text=element.to_html()) == escaped
+    evil = b('" onfocus="alert(1)').to_html()
+    assert render('<i title="{{ text }}">', text=evil).count('"') == 2
     assert render("{{ text }}", text=f"{element}{PAYLOAD}") == (
         f"{escaped}&lt;script&gt;"
     )
     # The way to write the source of an element, e.g. in an attribute
-    for value in (element, str(element)):
+    for value in (element, str(element), element.to_html()):
         assert render("{{ value|forceescape }}", value=value) == escaped
 
 

@@ -132,6 +132,29 @@ def test_status_without_its_own_exception() -> None:
         assert response.text == "<p>Name already taken</p>"
 
 
+def test_finished_html() -> None:
+    app = LudicApp()
+
+    @app.exception_handler(404)
+    def not_found() -> str:
+        return p("<").to_html()
+
+    @app.exception_handler(405)
+    def not_allowed() -> str:
+        return p("a").to_html() + "<"
+
+    @app.get("/get")
+    def index() -> p:
+        return p("a")
+
+    response = TestClient(app).get("/")
+    assert (response.status_code, response.text) == (404, "<p>&lt;</p>")
+    assert response.headers["content-type"].startswith("text/html")
+    response = TestClient(app).post("/get")
+    assert (response.status_code, response.text) == (405, "<p>a</p><")
+    assert response.headers["content-type"].startswith("text/plain")
+
+
 class ConflictError(Exception):
     pass
 
