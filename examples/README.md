@@ -23,6 +23,7 @@ Most of the others are the [examples from htmx.org](https://htmx.org/examples/) 
 | [`progress_bar.py`](progress_bar.py) | Show the progress of a job on the server | [Open](https://getludic.dev/examples/progress-bar) |
 | [`value_select.py`](value_select.py) | A select that depends on another one | |
 | [`browser_dialogs.py`](browser_dialogs.py) | Ask with the dialogs of the browser | |
+| [`update_other_content.py`](update_other_content.py) | One response replaces a button and updates a text elsewhere | |
 | [`fastapi_example.py`](fastapi_example.py) | The two selects in an app with FastAPI | [Open](https://getludic.dev/examples/cascading-selects) |
 | [`server_sent_events.py`](server_sent_events.py) | The server updates an open page | |
 
