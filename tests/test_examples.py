@@ -1,5 +1,6 @@
 import asyncio
 import re
+from collections.abc import Iterator
 from html import unescape
 from importlib import import_module
 from pathlib import Path
@@ -11,6 +12,8 @@ import pytest
 from httpx import Response
 from starlette.testclient import TestClient
 
+from ludic.base import BaseElement
+from ludic.checks import check_attributes
 from ludic.html import div
 
 from .forms import submitted_data
@@ -25,6 +28,15 @@ EXAMPLES = sorted(
 )
 FOREIGN_HOST = "foreign.example"
 FOLLOWED_URL = re.compile(r'\b(?:hx-get|href|src)="([^"]+)"')
+
+
+@pytest.fixture(autouse=True)
+def checks() -> Iterator[None]:
+    """Check also the examples without ``LudicApp(debug=True)``."""
+    was_enabled = BaseElement._init_element.__name__ == "_init_checked"
+    check_attributes()
+    yield
+    check_attributes(was_enabled)
 
 
 def test_type_checkers_are_never_turned_off() -> None:
@@ -53,6 +65,12 @@ class ExampleClient(TestClient):
         return response
 
 
+def test_every_example_is_in_the_table() -> None:
+    readme = (Path(__file__).parent.parent / "examples" / "README.md").read_text()
+    rows = re.findall(r"^\| \[`(\w+)\.py`\]\(\1\.py\) \| \w", readme, re.MULTILINE)
+    assert sorted(rows) == EXAMPLES, "Add the example to examples/README.md"
+
+
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_urls_do_not_depend_on_the_host_header(name: str) -> None:
     app = import_module(f"examples.{name}").app
@@ -70,6 +88,18 @@ def test_urls_do_not_depend_on_the_host_header(name: str) -> None:
                 target = urljoin(url, unescape(match))
                 if not urlsplit(target).netloc:
                     queue.append(target)
+
+
+def test_books() -> None:
+    from examples.books import app, books
+
+    with patch("examples.books.books", [*books]), ExampleClient(app) as client:
+        assert "<td>Dracula</td><td>1897</td>" in client.get("/").text
+
+        book = {"title": "<Ulysses>", "year": "1922"}
+        row = "<tr><td>&lt;Ulysses&gt;</td><td>1922</td></tr>"
+        assert client.post("/books", data=book).text == row
+        assert f"{row}</tbody>" in client.get("/").text
 
 
 def test_browser_dialogs() -> None:
