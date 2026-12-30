@@ -105,7 +105,9 @@ def test_skill_example_runs(
 
 
 def test_skill_application_works() -> None:
-    code = next(code for _, code in (b.values for b in BLOCKS) if "add_book" in code)
+    # Windows sorts the names of files without regard to capital letters.
+    blocks = (block.values for block in BLOCKS)
+    code = next(x for name, x in blocks if "SKILL.md" in name and "add_book" in x)
     namespace: dict[str, Any] = {"__name__": "skill_example"}
     exec(compile(code, "SKILL.md", "exec"), namespace)  # noqa: S102
     client = TestClient(namespace["app"])
