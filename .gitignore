@@ -143,3 +143,6 @@ uv.lock
 
 # Results of claude plugin eval
 evals/results/
+
+# Files of examples/update_other_content.py
+.ludic-may-restock/

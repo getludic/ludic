@@ -86,9 +86,11 @@ class Failing(Component[Any, Any]):
 
 ELEMENTS: list[Any] = [
     cls
-    for _, cls in sorted(inspect.getmembers(ludic.html, inspect.isclass))
+    # The list must be the same for both versions, wherever they define an element.
+    for name, cls in sorted(inspect.getmembers(ludic.html, inspect.isclass))
     if issubclass(cls, BaseElement)
-    and cls.__module__ == "ludic.html"
+    and cls.__module__ in ("ludic.html", "ludic.svg")
+    and not name.startswith("_")
     and cls is not ludic.html.style
 ]
 COMPONENTS: list[Any] = [

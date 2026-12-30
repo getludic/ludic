@@ -1,3 +1,5 @@
+from urllib.parse import unquote
+
 from examples import Page
 
 from ludic.catalog.buttons import ButtonPrimary
@@ -34,5 +36,6 @@ async def index(request: Request) -> Page:
 
 @app.post("/greet/")
 async def greet(request: Request) -> Paragraph:
-    name = request.headers.get("HX-Prompt", "").strip() or "guest"
+    # Headers have no letters such as "ž", so htmx encodes a name with one
+    name = unquote(request.headers.get("HX-Prompt", "")).strip() or "guest"
     return Paragraph(t"Hello, {strong(name)}!")

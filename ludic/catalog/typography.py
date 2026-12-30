@@ -15,17 +15,16 @@ from ludic.attrs import (
     _GlobalAttrs,
     _LinkedAttrs,
 )
-from ludic.components import Component, ComponentStrict
+from ludic.components import Component
 from ludic.format import format_attr_value
 from ludic.html import a, button, code, div, p, pre, span, style
 from ludic.types import (
     AnyChildren,
     Nested,
-    PrimitiveChildren,
     Safe,
 )
 
-from . import looks
+from . import shared
 from .utils import add_line_numbers, remove_whitespaces
 
 
@@ -42,16 +41,13 @@ class LinkAttrs(LinkAttrsOf[str]):
     pass
 
 
-class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
+class Link(Component[AnyChildren, LinkAttrs]):
     """Simple component simulating a link.
 
     The main difference between :class:`Link` and :class:`a` is that this component
     automatically adds the ``target="_blank"`` attribute to the link if the link
     points to an external resource. This can be overridden by setting the
     ``external`` attribute to ``False``, or with your own ``target``.
-
-    Another difference between :class:`Link` and :class:`a` is that this component
-    expects only one primitive child, so it cannot contain any nested elements.
 
     Example usage:
 
@@ -63,7 +59,7 @@ class Link(ComponentStrict[PrimitiveChildren, LinkAttrs]):
 
     def __init__(
         self,
-        *children: *tuple[PrimitiveChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_LinkAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
@@ -90,7 +86,7 @@ class Paragraph(Component[AnyChildren, GlobalAttrs]):
 
     Example usage:
 
-        Paragraph(f"Hello, {b("World")}!")
+        Paragraph(t"Hello, {b("World")}!")
     """
 
     def __init__(
@@ -116,7 +112,7 @@ class Code(Component[str, GlobalAttrs]):
     classes = ["code"]
     styles = style.use(
         lambda theme: {
-            ".code": looks.get_code(theme),
+            ".code": shared.get_code(theme),
         }
     )
 
@@ -178,7 +174,7 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
     classes = ["code-block"]
     styles = style.use(
         lambda theme: {
-            ".code-block": looks.get_code_block(theme),
+            ".code-block": shared.get_code_block(theme),
             "div.code-block": {
                 "position": "relative",
                 "padding": "0",
@@ -187,10 +183,22 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
                 "padding-block": theme.sizes.m,
                 "padding-inline": theme.sizes.l,
                 "color": "inherit",
-                "max-inline-size": "none",
+                "flex": "auto",
             },
-            "div.code-block:has(> .copy-button) > pre": {
-                "padding-inline-end": theme.sizes.xxxxl * 1.6,
+            # A place for the button next to the code. If the longest line needs it, the
+            # place wraps and is above the code, so no letter can get below the button.
+            # Only the browser knows it, because it depends on the font and the place.
+            "div.code-block:has(> pre:first-child + .copy-button)": {
+                "display": "flex",
+                "flex-wrap": "wrap-reverse",
+            },
+            "div.code-block:has(> pre:first-child + .copy-button)::after": {
+                "content": "''",
+                "inline-size": f"calc({theme.sizes.xxxxl * 1.6} - {theme.sizes.l})",
+                "block-size": (
+                    f"calc(1.3em + {theme.sizes.xxs} + 2 * {theme.sizes.xxxxs}"
+                    f" - {theme.sizes.m})"
+                ),
             },
             ".code-block > .code-block-label": {
                 "padding-block": theme.sizes.xxs,
@@ -201,7 +209,10 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
                 ),
                 "color": theme.code.line_number_color,
                 "font-family": theme.fonts.monospace,
-                "font-size": theme.fonts.size * 0.8,
+                "font-size": "0.8em",
+            },
+            ".code-block > .code-block-label:has(~ .copy-button)": {
+                "padding-inline-end": theme.sizes.xxxxl * 1.6,
             },
             ".code-block > .copy-button": {
                 "position": "absolute",
@@ -216,7 +227,7 @@ class CodeBlock(Component[str, CodeBlockAttrs]):
                 "background-color": theme.code.background_color,
                 "color": theme.code.color,
                 "font-family": theme.fonts.primary,
-                "font-size": theme.fonts.size * 0.75,
+                "font-size": "0.75em",
                 "line-height": 1.4,
                 "cursor": "pointer",
                 "opacity": "0.75",

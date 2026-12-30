@@ -18,14 +18,18 @@ import ludic.checks
 import ludic.html as h
 from ludic import Attrs, Block, Component, ComponentStrict, GlobalAttrs, compiled
 from ludic.base import BaseElement
-from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import SelectField, TextAreaField
+from ludic.catalog import cards
+from ludic.catalog.buttons import Button, ButtonLink, ButtonPrimary
+from ludic.catalog.forms import Fields, Form, SelectField, TextAreaField
+from ludic.catalog.layouts import Band, Box, Hero
+from ludic.catalog.messages import Message, Title
 from ludic.catalog.typography import Link
 from ludic.checks import (
     _ARIA_NAMES,
     AccessibilityWarning,
     ChildWarning,
     LudicWarning,
+    StyleWarning,
     UnknownAttributeWarning,
     _get_known,
     check_attributes,
@@ -160,6 +164,8 @@ this: Any = sys.modules[__name__]
 any_badge: Any = Badge
 any_card: Any = Card
 any_link: Any = Link
+any_box: Any = Box
+any_button: Any = Button
 any_classes: Any = OnlyClasses
 any_select_field: Any = SelectField
 any_text_area_field: Any = TextAreaField
@@ -243,6 +249,19 @@ def test_mistakes(create: Callable[[], object], name: str, match: str | None) ->
             "Link got an unknown attribute 'href'. Did you mean 'to'?",
         ),
         (
+            lambda: any_button("x", href="/"),
+            "Button got an unknown attribute 'href'. Use ButtonLink.",
+        ),
+        (
+            lambda: any_button("x", to="/"),
+            "Button got an unknown attribute 'to'. Use ButtonLink.",
+        ),
+        (
+            lambda: any_box("x", kind="primary"),
+            "Box got an unknown attribute 'kind'. It has no color of its own, but for "
+            "example Card and Band do.",
+        ),
+        (
             lambda: any_classes(class_="x"),
             "OnlyClasses got an unknown attribute 'class_'. Write classes=[...].",
         ),
@@ -302,6 +321,56 @@ def test_events_that_htmx_never_runs(
     assert message.endswith(
         f" got an unknown attribute {name!r}. Did you mean {match!r}?"
     )
+
+
+def test_attributes_of_fields() -> None:
+    field: Any = Fields({"a": "x"})
+    known = "InputField got an unknown attribute"
+    assert get_messages(lambda: field("a", hint="x")) == [f"{known} 'hint'."]
+    assert get_messages(lambda: field("a", type="email", requierd=True)) == [
+        f"{known} 'requierd'. Did you mean 'required'?"
+    ]
+
+    def create(name: str, **attrs: Any) -> object:
+        return field(name, **attrs)  # Checked where the names are written
+
+    def create_all() -> None:
+        """Fields can have all of these."""
+        field("a", label="A", value="x", error="No", placeholder="x", hx_get="/")
+        field("a", type="checkbox", checked=True, attrs={"hint": "x"})
+        field("a", type="textarea", value="x", rows=4)
+        field("a", type="hidden", value="x")
+        for type_ in ("select", "radio"):
+            field("a", type=type_, options=["x"], value="x", placeholder="x")
+            field("a", type=type_, options=["x"], required=True, label=None)
+        create("a", hint="x")
+
+    assert get_messages(create_all) == []
+    check_attributes(False)
+    assert get_messages(lambda: field("a", hint="x")) == []
+
+
+def test_title_is_no_heading() -> None:
+    first = {Band: "h2", Hero: "h1", cards.Card: "h2", Message: "Title"}
+    for cls, heading in first.items():
+        name = cls.__name__
+        assert get_messages(lambda cls=cls: cls("x", title="Hello")) == [  # type: ignore[misc]
+            f"{name}(title=...) is only a tooltip. Write a heading as "
+            f"{name}({heading}('...'), ...), or attrs={{'title': ...}} for a tooltip."
+        ]
+
+    class OwnCard(cards.Card):
+        pass
+
+    def create_all() -> None:
+        html = cards.Card("x", attrs={"title": "Hello"}).to_html()
+        assert 'title="Hello"' in html
+        cards.Card("x", title=None)
+        Message(Title("Hello"), "x")
+        OwnCard("x", title="Hello")
+        Box("x", title="Hello")
+
+    assert get_messages(create_all) == []
 
 
 def test_all_names_of_wai_aria() -> None:
@@ -561,4 +630,118 @@ def test_all_warnings_are_in_one_module() -> None:
     for cls in found:
         assert getattr(ludic.checks, cls.__name__, None) is cls
         assert cls.__module__ == "ludic.checks"
-        assert f"``{cls.__name__}``" in str(check_attributes.__doc__)
+        is_old = cls is ludic.checks.PathParameterWarning  # Nothing gives it any more
+        assert is_old or f"``{cls.__name__}``" in str(check_attributes.__doc__)
+
+
+def test_empty_address() -> None:
+    def get(create: Any) -> list[str]:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            create().to_html()
+        assert all(item.filename == __file__ for item in caught)
+        return [str(item.message) for item in caught]
+
+    create_div: Any = h.div
+    end = ", which is left out. Write the path of the page, or None for nothing."
+    for name in ("hx_get", "hx_post", "hx_put", "hx_patch", "hx_delete"):
+        attrs: Any = {name: ""}
+        assert get(lambda attrs=attrs: h.div(**attrs)) == [f"div got {name}=''{end}"]
+        for value in (None, "/", "#", "?"):
+            assert get(lambda name=name, x=value: create_div(**{name: x})) == []
+    assert get(lambda: h.a("Home", href="")) == [f"a got href=''{end}"]
+    assert get(lambda: Form(hx_post="")) == [f"Form got hx_post=''{end}"]
+    # Python shows the same message for the same line only once
+    found = {*get(lambda: ButtonLink("x", to=""))}
+    assert found == {f"ButtonLink got href=''{end}"}
+    assert get(lambda: h.div(id="", hx_vals="", class_="")) == []
+    assert get(lambda: h.a("Home", href=None)) == []
+    assert get(lambda: h.link(rel="stylesheet", href="")) == []
+
+
+def test_kinds_of_bands_are_known() -> None:
+    assert get_messages(lambda: Hero(Band("x", kind="primary"), kind="danger")) == []
+
+
+def get_picture(parent: Any = h.a, **values: Any) -> Any:
+    """Create a new class, because every class is reported only once."""
+    styles = h.style.use({".picture": {"display": "block"}})
+    values = values or {"classes": ["picture"], "styles": styles}
+    return type("Picture", (parent,), {"__module__": __name__, **values})
+
+
+def get_style_warnings(function: Callable[[], object]) -> list[str]:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        function()
+    assert all(item.category is StyleWarning for item in caught)
+    return [str(item.message) for item in caught]
+
+
+def test_styles_of_an_element() -> None:
+    line = sys._getframe().f_lineno + 2
+
+    class Picture(h.a):
+        classes = ["picture"]
+        styles = h.style.use({".picture": {"display": "block"}})
+
+    with pytest.warns(StyleWarning) as caught:
+        assert Picture("x").to_html() == "<a>x</a>"
+    assert [(item.filename, item.lineno) for item in caught] == [(__file__, line)]
+    assert str(caught[0].message) == (
+        "Picture is an element and not a component, so its classes and styles do "
+        "nothing. Write a Component whose render() returns a(...). If a class is "
+        "enough, write class_= where the element is used."
+    )
+    assert not get_style_warnings(lambda: Picture("x"))
+
+
+@pytest.mark.parametrize(
+    ("parent", "values", "text"),
+    [
+        (h.a, {"classes": ["x"]}, "its classes do nothing"),
+        (h.a, {"styles": {".x": {"color": "red"}}}, "its styles do nothing"),
+        (Element, {"html_name": "x-y", "classes": ["x"]}, "returns Picture(...)"),
+    ],
+)
+def test_one_of_them_in_an_element(parent: Any, values: Any, text: str) -> None:
+    (message,) = get_style_warnings(get_picture(parent, **values))
+    assert text in message
+
+
+def test_styles_of_a_parent_are_reported_once() -> None:
+    picture = get_picture()
+    small, large = (type(name, (picture,), {}) for name in ("Small", "Large"))
+    (message,) = get_style_warnings(lambda: (small(), large(), picture()))
+    assert message.startswith("Picture is an element")
+
+
+def test_styles_that_can_be_used_are_silent() -> None:
+    class Photo(Component[AnyChildren, GlobalAttrs]):
+        classes = ["photo"]
+        styles = h.style.use({".photo": {"display": "block"}})
+
+        @override
+        def render(self) -> h.a:
+            return h.a(*self.children)
+
+    class Own(h.a):
+        @override
+        def to_html(self) -> str:
+            return f"<a class={' '.join(getattr(self, 'classes', []))}></a>"
+
+    collected = get_picture()
+    h.style.from_components(collected).to_html()
+    assert not get_style_warnings(lambda: Photo("x").to_html())
+    assert not get_style_warnings(get_picture(Photo))
+    assert not get_style_warnings(get_picture(Own))
+    assert not get_style_warnings(lambda: get_picture()(class_="picture"))
+    assert not get_style_warnings(collected)
+
+
+def test_styles_of_an_element_without_checks() -> None:
+    picture = get_picture()
+    check_attributes(False)
+    assert not get_style_warnings(picture)
+    check_attributes()
+    assert len(get_style_warnings(picture)) == 1

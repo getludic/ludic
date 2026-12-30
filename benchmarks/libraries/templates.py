@@ -53,9 +53,9 @@ Delete</button></td></tr>
 <div class="box"><div class="box"><div class="stack"><dl>
 <dt>Owner</dt><dd>{{ card.owner }}</dd>
 <dt>Open Tasks</dt><dd>{{ card.tasks }}</dd>
-</dl><span class="cluster">
+</dl><div class="cluster">
 <button hx-post="{{ card.url }}" class="btn primary">Join</button>
-<a href="{{ card.url }}" class="btn">Detail</a></span></div></div></div></div>
+<a href="{{ card.url }}" class="btn">Detail</a></div></div></div></div></div>
 {% endfor %}
 </div></div>
 """,

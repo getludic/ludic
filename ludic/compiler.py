@@ -1,6 +1,7 @@
 """The decorator ``compiled``, which writes the constant HTML of a function only once.
 
-It changes the calls of the elements of :mod:`ludic.html` in its source::
+It changes the calls of the elements of :mod:`ludic.html` and :mod:`ludic.svg` in its
+source::
 
     return tr(td(name), td(b("Role: "), role))
     return fill(tr, td, name, b, role)  # Simplified
@@ -24,6 +25,7 @@ from types import CodeType, FunctionType, ModuleType
 from typing import Any, Final
 
 from . import html as elements
+from . import svg
 from .base import (
     _INHERITED,
     WRITERS,
@@ -396,7 +398,8 @@ class _Compiler(ast.NodeTransformer):
 
     def get_reason(self, node: ast.Call, cls: Any, scope: str) -> str | None:
         """Get the reason why the call has to stay as it is."""
-        if getattr(elements, cls.__name__, None) != cls:
+        name = cls.__name__
+        if cls not in (getattr(elements, name, None), getattr(svg, name, None)):
             return "it is not an element of ludic.html"
         writer = WRITERS.get(cls.to_html)
         # The checks during development wrap the writers of some elements.
@@ -597,8 +600,9 @@ def compiled[**P, T: BaseElement](function: Callable[P, T]) -> Callable[P, T]:
 
     The function returns the same HTML as without the decorator, because everything
     that is not a constant in its source is evaluated in every call. Only elements of
-    :mod:`ludic.html` are compiled. Components are rendered as usual. The ``render`` of
-    a component with ``classes`` gets slower, because they are added to its element.
+    :mod:`ludic.html` and :mod:`ludic.svg` are compiled. Components are rendered as
+    usual. The ``render`` of a component with ``classes`` gets slower, because they are
+    added to its element.
 
     Write attributes with values as f-strings. A t-string there gives the same HTML, but
     the normal renderer writes the element, which is slower.

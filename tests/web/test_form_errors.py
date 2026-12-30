@@ -1,6 +1,7 @@
 """A form that is not valid is shown again with the data and with all errors."""
 
 import re
+import traceback
 import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -109,8 +110,14 @@ def get_error(spec: Any, *data: tuple[str, Any]) -> ValidationError:
 
 def test_all_errors_at_once() -> None:
     error = get_error(OrderAttrs, ("email", "ann"), ("amount", "x"), ("tags", "lake"))
-    # The first one in the order in which it was always found
-    assert error.detail == "Enter an email address."
+    assert error.detail == (
+        "amount: Enter a whole number.\n"
+        "price: Enter a number.\n"
+        "email: Enter an email address.\n"
+        "color: Choose one of the options.\n"
+        "tags: Choose one of the options.\n"
+        "photo: Choose a file."
+    )
     assert list(error.errors.items()) == [
         ("amount", "Enter a whole number."),
         ("price", "Enter a number."),
@@ -141,7 +148,7 @@ def test_message_for_people(type_: Any, message: str) -> None:
 
     error = get_error(Spec, ("x", "y"))
     assert error.errors == {"x": message}
-    assert error.detail != message
+    assert error.detail == f"x: {message}"
     if type_ != list[int]:
         for data in ([("x", "")], []):
             assert get_error(Spec, *data).errors == {"x": message}
@@ -167,7 +174,7 @@ def test_message_for_other_values() -> None:
     }
     assert get_error(Spec).errors["text"] == "Fill in this field."
     error = get_error(Spec, ("file", "x.jpg"))
-    assert 'It needs enctype="multipart/form-data".' in error.detail
+    assert 'It needs enctype="multipart/form-data".' in error.__notes__[0]
 
 
 def test_optional_keys_have_no_error() -> None:
@@ -179,13 +186,15 @@ def test_optional_keys_have_no_error() -> None:
 
     assert get_error(Spec, ("count", "x"), ("day", "")).errors.keys() == {"count"}
     error = get_error(Spec)
-    assert "Invalid attributes" in error.detail
+    [note] = error.__notes__
+    assert "Invalid attributes" in note and "'count' is missing" in note
     assert error.errors.keys() == {"count", "day"}
 
 
 def test_own_errors() -> None:
     error = ValidationError(errors={"email": "Already used.", "form": "Sorry."})
-    assert (error.status_code, error.detail) == (400, "Already used.")
+    text = "email: Already used.\nform: Sorry."
+    assert (error.status_code, error.detail) == (400, text)
     assert error.errors == {"email": "Already used.", "form": "Sorry."}
     assert ValidationError("Wrong").errors == {}
     assert ValidationError("Wrong", errors={"x": "y"}).detail == "Wrong"
@@ -219,6 +228,45 @@ def test_function_keeps_its_own_error() -> None:
         "email": "Shared"
     }
     assert shared.errors == {}
+
+
+def test_text_of_the_response() -> None:
+    def fail(text: str) -> str:
+        raise ValidationError("Own text")
+
+    def fail_with_errors(text: str) -> str:
+        raise ValidationError("Own text", errors={"a": "First", "b": "Second"})
+
+    class Spec(Attrs):
+        a: Annotated[str, fail]
+        b: int
+
+    class Pair(Attrs):
+        a: Annotated[str, fail_with_errors]
+
+    # A single error of a function keeps its text, others are all there
+    assert get_error(Spec, ("a", "x"), ("b", "1")).detail == "Own text"
+    error = get_error(Spec, ("a", "x"), ("b", "secret"))
+    assert error.detail == "a: Own text\nb: Enter a whole number."
+    assert get_error(Pair, ("a", "x")).detail == "Own text"
+
+    # Developers find the rest in the traceback, and visitors do not see it
+    text = "".join(traceback.format_exception(error))
+    assert "Could not convert 'secret' in 'b' to int." in text
+    assert 'raise ValidationError("Own text")' in text
+    assert "secret" not in str(error)
+
+
+@pytest.mark.parametrize("data", [{"a:b:x": "x"}, {"b:_id:1": "x"}, {"a:_id:1": "x"}])
+def test_text_of_the_response_for_rows(data: dict[str, str]) -> None:
+    class Spec(Attrs):
+        a: str
+        b: int
+
+    with pytest.raises(ValidationError) as info:
+        ListParser[Spec](FormData(data)).validate()
+    assert info.value.detail == "b: Enter a whole number."
+    assert info.value.__notes__
 
 
 def test_parse_stops_at_the_first_error() -> None:
@@ -464,7 +512,7 @@ def test_select_does_not_choose_for_people() -> None:
 
         return render(create_fields({"x": value}, spec=Spec, all_fields=True))
 
-    empty = '<option value="" label=" " selected="selected"></option>'
+    empty = '<option value="" selected="selected">–</option>'
     for value in (None, ""):
         assert f">{empty}<option value=" in render_select(value)
         assert submitted_data(render_select(value)) == {"x": ""}
@@ -593,7 +641,9 @@ def test_error_message() -> None:
     data = [("count", "x"), ("color", ""), ("email", "ann"), ("size", "x")]
     error = get_error(Spec, *data)
     assert error.errors == messages | {"email": "Enter an email address."}
-    assert "Could not convert 'x' in 'count'" in get_error(Spec, data[0]).detail
+    error = get_error(Spec, data[0])
+    assert error.detail.startswith("count: Zadejte číslo.\ncolor: Vyberte barvu.\n")
+    assert "Could not convert 'x' in 'count'" in error.__notes__[0]
 
 
 # Files
@@ -632,7 +682,7 @@ def test_warning_about_a_text_instead_of_a_file(checks: None) -> None:
     with pytest.warns(FormEncodingWarning, match="enctype=") as caught:
         error = get_error(Spec, ("photo", "x.jpg"))
     assert caught[0].filename == __file__
-    assert str(caught[0].message) == error.detail
+    assert error.__notes__ == [str(caught[0].message)]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         get_error(Spec)  # Only missing

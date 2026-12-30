@@ -1,7 +1,8 @@
 import json
 import re
-from collections.abc import Iterable, Iterator
-from typing import Any, Literal, Never, Unpack, override
+from collections.abc import Iterable, Iterator, Mapping
+from copy import copy
+from typing import Any, Final, Literal, Never, Unpack, cast, get_args, override
 from urllib.parse import urlencode
 
 from ludic.attrs import (
@@ -13,12 +14,25 @@ from ludic.attrs import (
     _HtmlTagAttrs,
 )
 from ludic.base import BaseElement
-from ludic.components import Blank, Component, ComponentStrict
+from ludic.components import Blank, Component, ComponentStrict, _get_list
 from ludic.format import format_attr_value
 from ludic.html import body, button, head, html, link, meta, script, span, style, title
+from ludic.styles import linked
 from ludic.styles.collect import CollectedStyles, format_styles, from_loaded
-from ludic.styles.linked import get_styles_path
-from ludic.styles.own_layouts import find_layouts, has_layouts, take_space_away
+from ludic.styles.linked import (
+    RESTORE_COLOR_SCHEME,
+    get_script_path,
+    get_styles_path,
+)
+from ludic.styles.own_layouts import (
+    NARROW,
+    find_fixed_tables,
+    find_layouts,
+    has_fixed_tables,
+    has_layouts,
+    let_found_tables_fit,
+    take_space_away,
+)
 from ludic.styles.tailwind import (
     LAYERS,
     has_tailwind,
@@ -26,39 +40,27 @@ from ludic.styles.tailwind import (
     is_tailwind,
     put_in_layer,
 )
-from ludic.styles.themes import PAGE_THEME, Theme
+from ludic.styles.themes import (
+    PAGE_THEME,
+    Look,
+    Theme,
+    get_default_theme,
+    load_look,
+)
 from ludic.styles.types import GlobalStyles
-from ludic.types import AnyChildren, JavaScript, Nested, Safe
+from ludic.styles.variables import name_value
+from ludic.types import AnyChildren, Nested, Safe
 
-from . import looks
+from . import shared
 
-DARK_STYLES_ID = "ludic-dark-styles"
-"""The id of the element with the styles of the dark theme, see :class:`Head`."""
+# Applications import them from here
+DARK_STYLES_ID = linked.DARK_STYLES_ID
+COLOR_SCHEME_KEY = linked.COLOR_SCHEME_KEY
 
-COLOR_SCHEME_KEY = "ludic-color-scheme"
-"""The localStorage key that remembers the color scheme picked by the visitor."""
+# With more, a link to the complete styles is better than the changes in every page
+_MAX_CHANGES = 10_000
 
-_VIEWPORT = re.compile(r"""<meta\s[^>]*\bname\s*=\s*["']?\s*viewport\b""", re.I)
-
-_RESTORE_COLOR_SCHEME = JavaScript(
-    "(() => {"
-    f"const styles = document.getElementById({json.dumps(DARK_STYLES_ID)});"
-    "let scheme = null;"
-    f"try {{ scheme = localStorage.getItem({json.dumps(COLOR_SCHEME_KEY)}); }}"
-    " catch {}"
-    'if (styles && scheme) styles.media = scheme === "dark" ? "all" : "not all";'
-    "})();"
-)
-
-_TOGGLE_COLOR_SCHEME = (
-    f"const styles = document.getElementById({json.dumps(DARK_STYLES_ID)});"
-    "if (!styles) return;"
-    'const dark = styles.media === "all" || (styles.media !== "not all"'
-    ' && matchMedia("(prefers-color-scheme: dark)").matches);'
-    'styles.media = dark ? "not all" : "all";'
-    f"try {{ localStorage.setItem({json.dumps(COLOR_SCHEME_KEY)},"
-    ' dark ? "light" : "dark"); } catch {}'
-)
+_VIEWPORT = re.compile(r"""<meta\s[^<>]*\bname\s*=\s*["']?\s*viewport\b""", re.I)
 
 _MOON_ICON = Safe(
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" '
@@ -77,8 +79,15 @@ _SUN_ICON = Safe(
 )
 
 
-class _HtmlHeadAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
+class _HtmxAttrs[N: Literal[None]](Attrs, total=False):
+    htmx_path: str | N
+    htmx_enabled: bool | N
+    htmx_version: str | N
+
+
+class _HtmlHeadAttrs[T: AttrText, N: Literal[None]](_HtmxAttrs[N], total=False):
     title: T | N
+    description: T | N
     favicon: T | N
     charset: T | N
     viewport: T | N
@@ -104,10 +113,10 @@ class _StylesAttrs(Attrs, total=False):
     media: str
 
 
-class _HtmlBodyAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
-    htmx_path: str | N
-    htmx_enabled: bool | N
-    htmx_version: str | N
+class _HtmlBodyAttrs[T: AttrText, N: Literal[None]](
+    _GlobalAttrs[T, N], _HtmxAttrs[N], total=False
+):
+    compact: bool | N
 
 
 class HtmlBodyAttrsOf[T: AttrText](_HtmlBodyAttrs[T, Never], total=False):
@@ -118,54 +127,94 @@ class HtmlBodyAttrs(HtmlBodyAttrsOf[str], total=False):
     pass
 
 
+class _HtmlPageAttrs[T: AttrText, N: Literal[None]](
+    _HtmlTagAttrs[T, N], _HtmlHeadAttrs[T, N], _HtmlBodyAttrs[T, N], total=False
+):
+    pass
+
+
+class HtmlPageAttrs(_HtmlPageAttrs[str, Never], total=False):
+    pass
+
+
+# A page loads htmx at the end of its body, unless its own head has these
+_HTMX_ATTRS = _HtmxAttrs.__optional_keys__
+_HEAD_ATTRS = HtmlHeadAttrs.__optional_keys__ - _HTMX_ATTRS
+_BODY_ATTRS = HtmlBodyAttrs.__optional_keys__ - HtmlTagAttrs.__optional_keys__
+
+
+# A part of the path that is only dots would lead to another package
+_HTMX_VERSION = re.compile(r"[\^~]?[a-zA-Z0-9.-]+(/(?!\.+(/|$))[a-zA-Z0-9._-]+)*")
+
+
+def _load_htmx(attrs: Mapping[str, Any]) -> Iterator[script]:
+    """Get the script of htmx if the attributes of a head or a body ask for it."""
+    version, is_enabled = attrs.get("htmx_version"), attrs.get("htmx_enabled")
+    if path := attrs.get("htmx_path"):
+        yield script(src=path)
+    elif version is not None if is_enabled is None else is_enabled:
+        version = "2" if version is None else version
+        if not _HTMX_VERSION.fullmatch(str(version)):
+            raise ValueError(
+                f"htmx_version={version!r} is not a version. It can have letters, "
+                'digits, dots and hyphens, such as "2.0.10", "^" or "~" before it, and '
+                'the path of a file after it, such as "2.0.10/dist/htmx.js".'
+            )
+        yield script(src=f"https://unpkg.com/htmx.org@{version}")
+
+
+def _find(children: Iterable[Any], *types: Any) -> Iterator[Any]:
+    """Get the children of these types, also from inside of ``Blank``."""
+    for child in children:
+        if isinstance(child, types):
+            yield child
+        elif isinstance(child, Blank):
+            yield from _find(child.children, *types)
+
+
 def _has_viewport(children: Iterable[Any]) -> bool:
     """Check if there is a ``meta`` with the name "viewport", in any case of letters."""
-    for child in children:
-        if isinstance(child, meta):
-            if str(child.attrs.get("name")).strip().lower() == "viewport":
-                return True
-        elif isinstance(child, Safe):
-            if _VIEWPORT.search(child):
-                return True
-        elif isinstance(child, Blank) and _has_viewport(child.children):
-            return True
-    return False
+    return any(
+        _VIEWPORT.search(child)
+        if isinstance(child, Safe)
+        else str(child.attrs.get("name")).strip().lower() == "viewport"
+        for child in _find(children, meta, Safe)
+    )
 
 
 def _has_tailwind(children: Iterable[Any]) -> bool:
     """Check if there is the script of Tailwind 4, which has its rules in layers."""
-    for child in children:
-        if isinstance(child, script):
-            src = child.attrs.get("src")
-            if src is not None and is_tailwind(format_attr_value("src", src)):
-                return True
-        elif isinstance(child, Safe):
-            if has_tailwind(child):
-                return True
-        elif isinstance(child, Blank) and _has_tailwind(child.children):
-            return True
-    return False
+    return any(
+        has_tailwind(child)
+        if isinstance(child, Safe)
+        else is_tailwind(format_attr_value("src", child.attrs.get("src") or ""))
+        for child in _find(children, script, Safe)
+    )
 
 
-def _find_styles(children: Iterable[Any]) -> Iterator[style[Any]]:
-    for child in children:
-        if isinstance(child, style):
-            yield child
-        elif isinstance(child, Blank):
-            yield from _find_styles(child.children)
+def _check_themes(attrs: Mapping[str, Any]) -> None:
+    for name, cls in (("theme", "LightTheme"), ("dark_theme", "DarkTheme")):
+        theme = attrs.get(name)
+        if theme is not None and not isinstance(theme, Theme):
+            look = f"look={theme!r}" if theme in get_args(Look.__value__) else ""
+            raise TypeError(
+                f"Head got {name}={theme!r:.80}. It needs an object of a theme, such "
+                f"as {name}={cls}({look})."
+            )
 
 
 def _get_css(element: style[Any], theme: Theme) -> str:
-    """Get the CSS of the element if it can have ``display: flex`` or ``grid``."""
+    """Get the CSS of the element if it can have a layout, see ``own_layouts.py``."""
     styles: Any = element.children[0]
     if isinstance(styles, str):
         return styles
     if callable(styles):
         styles = styles(element.context.get("theme") or theme)
     # The collected ones have it already
-    if isinstance(styles, CollectedStyles) or not has_layouts(styles):
+    if isinstance(styles, CollectedStyles):
         return ""
-    return format_styles(styles)
+    has_any = has_layouts(styles) or has_fixed_tables(styles)
+    return format_styles(styles) if has_any else ""
 
 
 class Head(Component[AnyChildren, HtmlHeadAttrs]):
@@ -174,6 +223,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     It contains, in this order:
 
     - ``title``, by default "Ludic App"
+    - ``description``, which search engines show below the title, if there is one
     - a link to the ``favicon``, if there is one
     - ``charset``, by default "utf-8"
     - ``viewport``, by default "width=device-width, initial-scale=1", so that phones
@@ -182,9 +232,12 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     - ``htmx_config``. By default, htmx replaces the whole target (``outerHTML``) if an
       element has no ``hx_swap``. ``htmx_config={}`` leaves it out.
     - the styles
-    - with ``dark_theme``, its styles and a script that restores the color scheme
-      which the visitor picked. There is no other script.
-    - the children, for example ``meta(name="description", content="...")``
+    - with ``dark_theme``, its styles and a script that changes the color scheme with a
+      :class:`ColorSchemeToggle` and remembers what the visitor picked
+    - htmx, if ``htmx_version``, ``htmx_enabled`` or ``htmx_path`` ask for it. They mean
+      the same as in :class:`Body`. If the body of the page has one of them too, only
+      the body decides. There is no other script.
+    - the children, for example ``link(rel="canonical", href="...")``
 
     The styles of every imported component are included, whether the page uses it
     or not. ``load_styles=False`` leaves them out, for a page with its own
@@ -205,8 +258,12 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     ``@tailwindcss/browser`` is among the children. With a compiled file, write it:
     ``Head(link(rel="stylesheet", href="/static/tailwind.css"), tailwind=True)``.
 
-    With ``dark_theme``, the head also renders the styles with the dark theme, which
-    apply when the visitor's system is in dark mode. A
+    The values of the theme are CSS variables with the names of its fields, such as
+    ``var(--ludic-colors-primary)`` for ``theme.colors.primary`` and
+    ``var(--ludic-sizes-m)`` for ``theme.sizes.m``. Your own CSS can use them too.
+
+    With ``dark_theme``, the head also contains what is different in the dark theme,
+    mostly these values. It applies when the visitor's system is in dark mode. A
     :class:`ColorSchemeToggle` lets the visitor switch the scheme by hand,
     and the choice is remembered in the browser.
 
@@ -223,15 +280,15 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
 
         Head(title="My App", theme=LightTheme(), dark_theme=DarkTheme())
 
-    Themes created once, e.g. as constants, are faster than new ones in every request,
-    because the values of a new theme are compared to find its cached styles.
-
     In a page returned from a handler of :class:`ludic.web.LudicApp`, the head links
     to the styles instead of containing them, so the browser downloads them once and
-    not with every page. ``styles_url=""`` keeps them in the page.
+    not with every page. FastAPI and Starlette need :class:`ludic.web.LinkedStyles` for
+    it, and Django ``ludic.contrib.django.LinkedStyles``. ``styles_url=""`` keeps
+    them in the page. What is different in the dark theme and the script have links too.
+    A theme created in the handler, for example with a color of a customer, adds its
+    values to the page.
 
-    Other apps, e.g. in FastAPI or Django, can set ``styles_url`` and serve the styles
-    on that URL:
+    Other frameworks can set ``styles_url`` and serve the styles on that URL:
 
         THEMES = {"light": LightTheme(), "dark": DarkTheme()}
 
@@ -250,14 +307,7 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     the styles in ``v``, so a change of the styles changes the URL. ``THEMES`` must
     contain every theme that the pages use, and their names must be different.
     With ``cache=True``, the styles are collected again only when more components
-    are imported. In a mounted app or behind a proxy with a path prefix, use
-    ``styles_url=request.url_for("styles").path``, or ``styles_url=reverse("styles")``
-    in Django. A view in Django returns ``HttpResponse`` with ``content_type`` instead
-    of ``media_type``.
-
-    In a browser without support for ``blocking="render"``, a visitor who switched to
-    the dark theme while the system is in light mode can see the light one for a
-    moment, until the browser downloads the linked dark styles.
+    are imported.
     """
 
     def __init__(
@@ -267,12 +317,17 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
     ) -> None:
         self._init_element(children, attrs)
 
+    def _about(self) -> Iterator[BaseElement]:
+        """Get what tabs of a browser and search engines show."""
+        yield title(self.attrs.get("title", "Ludic App"))
+        if description := self.attrs.get("description"):
+            yield meta(name="description", content=description)
+        if favicon := self.attrs.get("favicon"):
+            yield link(rel="icon", href=favicon, type="image/x-icon")
+
     @override
     def render(self) -> head:
-        elements: list[BaseElement] = [title(self.attrs.get("title", "Ludic App"))]
-
-        if favicon := self.attrs.get("favicon"):
-            elements.append(link(rel="icon", href=favicon, type="image/x-icon"))
+        elements: list[BaseElement] = [*self._about()]
         if charset := self.attrs.get("charset", "utf-8"):
             elements.append(meta(charset=charset))
         viewport = self.attrs.get("viewport", "width=device-width, initial-scale=1")
@@ -283,70 +338,126 @@ class Head(Component[AnyChildren, HtmlHeadAttrs]):
         if config := self.attrs.get("htmx_config", default_config):
             elements.append(meta(name="htmx-config", content=json.dumps(config)))
         if self.attrs.get("load_styles", True):
+            _check_themes(self.attrs)
             if (tailwind := self.attrs.get("tailwind")) is None:
                 tailwind = _has_tailwind(self.children)
             if tailwind:
                 elements.append(style(LAYERS))
-            elements.append(
-                self._styles(self.attrs.get("theme") or self.theme, tailwind)
-            )
+            theme = self._with_plain_elements(self.attrs.get("theme") or self.theme)
+            elements.extend(self._styles(theme, tailwind))
             if dark_theme := self.attrs.get("dark_theme"):
                 elements.append(
-                    self._styles(
-                        dark_theme,
+                    self._dark_styles(
+                        self._with_plain_elements(dark_theme),
+                        theme,
                         tailwind,
                         media="(prefers-color-scheme: dark)",
                         id=DARK_STYLES_ID,
                     )
                 )
-                elements.append(script(_RESTORE_COLOR_SCHEME))
-            elements.extend(
-                self._own_layouts(self.attrs.get("theme") or self.theme, tailwind)
-            )
+                if self.attrs.get("styles_url") is None and (url := get_script_path()):
+                    elements.append(script(src=url))
+                else:
+                    elements.append(script(RESTORE_COLOR_SCHEME))
+            elements.extend(self._own_layouts(theme, tailwind))
+        elements.extend(_load_htmx(self.attrs))
 
         return head(*elements, *self.children)
 
     def _own_layouts(self, theme: Theme, tailwind: bool) -> Iterator[style[Any]]:
-        """Get rules for flex and grid in the children, see ``own_layouts.py``.
+        """Get rules for the layouts in the children, see ``own_layouts.py``.
 
         They are after the styles of Ludic and before those of the application.
         """
-        styled = self.attrs.get("style_plain_elements")
-        if not (theme.style_plain_elements if styled is None else styled):
+        if not theme.style_plain_elements:
             return
-        for element in _find_styles(self.children):
-            if rules := take_space_away(find_layouts(_get_css(element, theme))):
+        for element in _find(self.children, style):
+            css = _get_css(element, theme)
+            rules: Any = take_space_away(find_layouts(css))
+            if theme.look != "1.6":
+                rules |= dict(let_found_tables_fit(find_fixed_tables(css)))
+            if rules:
                 attrs: Any = {
                     name: value
                     for name in ("media", "nonce")
                     if (value := element.attrs.get(name)) is not None
                 }
-                yield style(
-                    put_in_layer(format_styles(rules)) if tailwind else rules, **attrs
-                )
+                yield _write_css(format_styles(rules), tailwind, **attrs)
 
-    def _styles(
-        self, theme: Theme, tailwind: bool, **attrs: Unpack[_StylesAttrs]
-    ) -> style[Theme] | link:
-        if (styled := self.attrs.get("style_plain_elements")) is not None:
-            theme = theme.with_plain_elements(styled)
-        if url := self.attrs.get("styles_url"):
-            version = from_loaded(cache=True, theme=theme).version
-            query = urlencode({"theme": theme.name, "v": version})
-            url = f"{url}{'&' if '?' in url else '?'}{query}"
-        elif url is None:
-            url = get_styles_path(theme)
+    def _with_plain_elements(self, theme: Theme) -> Theme:
+        styled = self.attrs.get("style_plain_elements")
+        return theme if styled is None else theme.with_plain_elements(styled)
 
+    def _styles(self, theme: Theme, tailwind: bool) -> Iterator[style[Any] | link]:
+        if not (url := self._get_url(theme)):
+            # A theme created in a handler can use the file of the default one
+            base = get_default_theme().with_plain_elements(theme.style_plain_elements)
+            if path := self._get_url(base):
+                if (changes := _get_changes(theme, base)) is not None:
+                    yield _link_css(path, tailwind)
+                    if changes:
+                        yield _write_css(changes, tailwind, type="text/css")
+                    return
+        yield self._complete_styles(theme, url, tailwind)
+
+    def _dark_styles(
+        self,
+        theme: Theme,
+        light_theme: Theme,
+        tailwind: bool,
+        **attrs: Unpack[_StylesAttrs],
+    ) -> style[Any] | link:
+        styles_url = self.attrs.get("styles_url")
+        if styles_url is None and (url := get_styles_path(theme, light_theme)):
+            return _link_css(url, tailwind, **attrs)
+        both = theme._with_styles_of(light_theme)
+        if styles_url and both is theme:
+            return self._complete_styles(theme, self._get_url(theme), tailwind, **attrs)
+        # The application makes the CSS on its own address without the ``styles`` of the
+        # light theme, so with them, it is in the page
+        if (changes := _get_changes(both, light_theme)) is not None:
+            return _write_css(changes, tailwind, **attrs, type="text/css")
+        return self._complete_styles(both, None, tailwind, **attrs)
+
+    def _complete_styles(
+        self,
+        theme: Theme,
+        url: str | None,
+        tailwind: bool,
+        **attrs: Unpack[_StylesAttrs],
+    ) -> style[Any] | link:
+        if url:
+            return _link_css(url, tailwind, **attrs)
+        css = from_loaded(cache=True, theme=theme).css
+        return _write_css(css, tailwind, **attrs, type="text/css")
+
+    def _get_url(self, theme: Theme) -> str | None:
+        if (url := self.attrs.get("styles_url")) is None:
+            return get_styles_path(theme)
         if not url:
-            if tailwind:
-                css = from_loaded(cache=True, theme=theme).css
-                return style(put_in_layer(css), type="text/css", **attrs)
-            return style.load(cache=True, theme=theme, **attrs)
-        if tailwind:
-            return style(import_in_layer(url), blocking="render", **attrs)
-        # When the script switches to the dark styles, the browser waits for them
-        # instead of showing the light ones first.
-        return link(rel="stylesheet", href=url, blocking="render", **attrs)
+            return None
+        version = from_loaded(cache=True, theme=theme).version
+        query = urlencode({"theme": theme.name, "v": version})
+        return f"{url}{'&' if '?' in url else '?'}{query}"
+
+
+def _get_changes(theme: Theme, base: Theme) -> str | None:
+    """Get the CSS that is enough after the styles of the base, if it is short."""
+    styles = from_loaded(cache=True, theme=theme)
+    changes = styles.get_changes(from_loaded(cache=True, theme=base))
+    return None if changes is None or len(changes) > _MAX_CHANGES else changes
+
+
+def _write_css(css: str, tailwind: bool, **attrs: Any) -> style[Any]:
+    return style(put_in_layer(css) if tailwind else css, **attrs)
+
+
+def _link_css(url: str, tailwind: bool, **attrs: Any) -> style[Any] | link:
+    if tailwind:
+        return style(import_in_layer(url), blocking="render", **attrs)
+    # When the script switches to the dark styles, the browser waits for them instead of
+    # showing the light ones first
+    return link(rel="stylesheet", href=url, blocking="render", **attrs)
 
 
 class Body(Component[AnyChildren, HtmlBodyAttrs]):
@@ -354,10 +465,15 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
 
     Without attributes, there is no script. One of these adds htmx after the children:
 
-    - ``htmx_version="2.0.4"`` loads this version from unpkg.com.
+    - ``htmx_version="2.0.4"`` loads this version from unpkg.com, and
+      ``"2.0.4/dist/htmx.js"`` one of its files.
     - ``htmx_enabled=True`` loads the newest htmx 2 from there. With ``htmx_version``,
       ``htmx_enabled=False`` turns it off.
     - ``htmx_path="/static/htmx.js"`` loads your own file and wins over the others.
+
+    ``compact=True`` is for a tool that people work with: the spaces and headings are
+    smaller, but not the text, and an ``Item`` is one line in a wide list. The class
+    ``compact`` does it for a part of a page.
 
     Other scripts are children: ``Body(..., script(src="/static/app.js"))``. All other
     attributes go to the ``body`` element, for example ``hx_boost=True``.
@@ -372,18 +488,10 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
 
     @override
     def render(self) -> body:
-        scripts = []
-        htmx_version = self.attrs.get("htmx_version")
-        htmx_enabled = self.attrs.get("htmx_enabled")
-        if htmx_enabled is None:
-            htmx_enabled = htmx_version is not None
-
-        if htmx_path := self.attrs.get("htmx_path"):
-            scripts.append(script(src=htmx_path))
-        elif htmx_enabled:
-            htmx_version = "2" if htmx_version is None else htmx_version
-            scripts.append(script(src=f"https://unpkg.com/htmx.org@{htmx_version}"))
-        return body(*self.children, *scripts, **self.attrs_for(body))
+        attrs = self.attrs_for(body)
+        if self.attrs.get("compact"):
+            attrs["classes"] = [*_get_list(attrs.get("classes")), "compact"]
+        return body(*self.children, *_load_htmx(self.attrs), **attrs)
 
 
 # Links which are a part of a text. They differ from it only a little in the color, so
@@ -392,34 +500,68 @@ class Body(Component[AnyChildren, HtmlBodyAttrs]):
 _LINKS_IN_TEXT = (
     "a:where([href])"
     ":where(p *, li *, dt *, dd *, th *, td *, caption *, figcaption *, blockquote *, "
-    "label *, .message *, .quote *)"
+    "label *, .message *, .quote *, .badge *)"
     ":where(:not(nav *, header *, footer *, [role=navigation] *, [role=menu] *), "
     ".quote *)"  # Its source is in a footer
+)
+
+# Only these are not wider than the measure, everything else fills its place. A list
+# with a class or a style can be a grid of cards. Stack stretches buttons, and the frame
+# of a fieldset ends where the other fields do.
+_TEXTS = (
+    ":where(p, h1, h2, h3, h4, h5, h6, dt, dd, figcaption, label, button, .btn, "
+    "form fieldset, :where(ul, ol):not([class], [style], nav *), blockquote)"
 )
 
 # The components whose children are in a row
 _ROWS = ":where(.cluster, .navbar-content, .with-sidebar)"
 
 
+# Classes such as ``justify-center``, with the property and the values of each group
+_UTILITIES: Final = {
+    "text-align": ("text-align", "center right left"),
+    "justify": (
+        "justify-content",
+        "space-between space-around space-evenly center end start",
+    ),
+    "align": ("align-items", "center end start stretch baseline"),
+}
+# Classes such as ``no-margin``, with the property that is 0
+_NONE: Final = {
+    "padding": "padding",
+    "inline-padding": "padding-inline",
+    "margin": "margin",
+    "inline-margin": "margin-inline",
+    "block-margin": "margin-block",
+    "block-padding": "padding-block",
+    "border-radius": "border-radius",
+}
+
+
+def _get_plain(theme: Theme) -> Any:
+    """Get the module with the rules of plain elements, which one look has too."""
+    return load_look("1.6") if theme.look == "1.6" else shared
+
+
 def _get_lists(theme: Theme) -> GlobalStyles:
     lists: tuple[str, ...] = ("ul", "ol")
-    items: tuple[str, ...] = ("ul > li + li", "ol > li + li", "li > * + *")
+    items: tuple[str, ...] = ("ul > li + li", "ol > li + li")
+    in_items = "li > * + *"
     if theme.style_plain_elements:
-        # Without specificity, because lists in menus look different
+        # Without specificity, because lists in menus look different. With ``li + li``,
+        # browsers would look at the whole list again for every new item.
         lists = (":where(ul, ol)",)
-        items = (
-            ":where(ul, ol) > :where(li) + :where(li)",
-            ":where(li) > :where(*) + :where(*)",
-        )
+        items = (":where(ul, ol) > :where(li:not(:first-child))",)
+        in_items = ":where(li) > :where(*) + :where(*)"
     return {
         lists: {
             "padding-inline-start": theme.sizes.xl,
         },
         items: {
-            "margin-block-start": theme.sizes.xxs,
+            "margin-block-start": theme.sizes.xxxxs,
         },
-        "ul > li::marker": {
-            "font-size": theme.fonts.size * 1.2,
+        in_items: {
+            "margin-block-start": theme.sizes.xxs,
         },
     }
 
@@ -429,12 +571,47 @@ def _important(value: str) -> Any:
     return f"{value} !important"
 
 
-class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
+def _get_own(part: BaseElement) -> dict[str, Any]:
+    """Get the attributes with a value. In a head, ``None`` is one, see ``Head``."""
+    return {
+        name: value
+        for name, value in part.attrs.items()
+        if value is not None or (isinstance(part, Head) and name in _HEAD_ATTRS)
+    }
+
+
+def _has_htmx(part: BaseElement) -> bool:
+    """Check if the head or the body says if it loads htmx."""
+    return any(part.attrs.get(name) is not None for name in _HTMX_ATTRS)
+
+
+def _remove_htmx[T: BaseElement](part: T) -> T:
+    """Get a copy that does not load htmx, because the head can be in another page."""
+    part = copy(part)
+    attrs = {key: part.attrs[key] for key in part.attrs if key not in _HTMX_ATTRS}
+    part.attrs = cast(Any, attrs)
+    return part
+
+
+class HtmlPage(ComponentStrict[Head, Body, HtmlPageAttrs]):
     """A whole HTML page, starting with the doctype.
 
-    It has exactly two children, :class:`Head` with the title and the styles, and
-    :class:`Body` with the content and htmx. It adds the basic styles of elements such
-    as headings and links, and the utility classes such as ``text-align-center``.
+    Example:
+
+        menu = header(nav(ul(li(a("Orders", href="/orders")))))
+        content = main(h1("Orders"), orders)
+
+        HtmlPage(menu, content, title="Orders", htmx_version="2.0.11", lang="en")
+
+    The children are the content. The attributes of :class:`Head`, such as ``title``,
+    ``description`` and ``theme``, and those of :class:`Body` for htmx go there, all
+    others to the ``html`` element. If the head needs more elements, write it as a
+    child: ``HtmlPage(Head(style(...), title="Orders"), menu, content, lang="en")``. You
+    can write :class:`Body` too, for example for its attributes. The page gives them its
+    attributes that they do not have.
+
+    It adds the basic styles of elements such as headings and links, and the utility
+    classes such as ``text-align-center``.
 
     Plain elements of :mod:`ludic.html` look like the catalog without a class: ``table``
     like :class:`ludic.catalog.tables.Table`, ``input``, ``select`` and ``textarea``
@@ -443,22 +620,17 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
     ``code``, ``pre``, ``details``, ``nav`` with a list and others. There is a space
     between them and around the page. A text after a field with ``aria_invalid="true"``
     looks like its error, and a wide table scrolls on a phone. These rules have no
-    specificity, so any rule of yours is stronger::
+    specificity, so any rule of yours is stronger.
 
-        Body(
-            main(
-                h1("Orders"),
-                table(thead(tr(th("Number"))), tbody(tr(td("1129")))),
-            )
-        )
-
-    Texts, fields and forms are not wider than ``theme.measure``, so that they can be
-    read well. A table is wider if its content needs it, and containers such as ``div``,
-    ``section`` or :class:`ludic.catalog.layouts.Cluster` fill the place they have.
+    Paragraphs, headings, lists, quotes, captions and the fields of a form are not
+    wider than ``theme.measure``, so that they can be read well. Everything else fills
+    its place.
 
     A form with one ``input`` or ``select`` without a label and a button after it is a
-    row. An element with a class of your own gets no space around it or between its
-    children, except for paragraphs and the content of a ``form`` or ``fieldset``.
+    row. In every form, the first button that sends it looks like ``ButtonPrimary``.
+    The page is as wide as ``theme.page_width``, and a background of a ``header`` or
+    ``footer`` goes to the edges. Texts, lists and tables have a space between them also
+    in an element with a class of your own, other elements there do not.
     ``Head(style_plain_elements=False)`` turns all of this off.
 
     Where you use ``display: flex`` or ``grid``, there is only your ``gap`` between the
@@ -470,14 +642,11 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
         .toolbar { display: flex; gap: 1rem }
         .toolbar > * { margin: 0 }
 
-    The attributes are passed to the ``html`` element. Set ``lang`` to the language
-    of the page, so that screen readers pronounce it right. It has no default.
+    Set ``lang`` to the language of the page, so that screen readers pronounce it
+    right. It has no default.
 
-    Example usage:
-
-        HtmlPage(Head(title="My App"), Body("Hello!"), lang="en")
-
-    With ``load_styles=False`` in the head, this is all of its HTML:
+    With ``HtmlPage("Hello!", title="My App", lang="en", load_styles=False)``, this is
+    all of its HTML:
 
         <!doctype html>
         <html lang="en">
@@ -496,9 +665,8 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             # global styling
             "*": {
                 "box-sizing": "border-box",
-                "max-inline-size": theme.measure,
                 # Set for every element, so nothing would be inherited
-                **({} if theme.style_plain_elements else looks.get_texts(theme)),
+                **({} if theme.style_plain_elements else shared.get_texts(theme)),
                 "overflow-wrap": "break-word",
                 "margin": "0",
                 "padding": "0",
@@ -511,63 +679,33 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             "html": {
                 "color-scheme": theme.color_scheme,
                 **(
-                    looks.get_texts(theme) | {"line-height": theme.line_height}
+                    shared.get_texts(theme)
+                    | {
+                        "line-height": theme.line_height,
+                        "text-wrap": "pretty",  # No word alone in the last line
+                        "accent-color": shared.get_accent(theme),
+                    }
                     if theme.style_plain_elements
                     else {}
                 ),
             },
             "body": {
-                "background-color": theme.colors.white,
+                "background-color": theme.colors.background,
             },
-            ("html", "body", "div", "header", "nav", "main", "footer"): {
-                "max-inline-size": "none",
+            _TEXTS: {
+                "max-inline-size": theme.measure,
             },
-            # Containers too, and a list with a class or a style can be a grid of cards
-            **(
-                {
-                    ":where(section, article, aside, ul[class], ul[style], .cluster)": {
-                        "max-inline-size": "none",
-                    },
-                }
-                if theme.style_plain_elements
-                else {}
-            ),
             # elements styling
-            "h1": {
-                "font-size": theme.headers.h1.size,
-                "font-family": theme.fonts.secondary,
-                "line-height": round(theme.line_height * 0.9, 2),
+            **{
+                name: shared.get_heading(theme, getattr(theme.headers, name).size)
+                for name in ("h1", "h2", "h3", "h4", "h5", "h6")
             },
-            "h2": {
-                "font-size": theme.headers.h2.size,
-                "font-family": theme.fonts.secondary,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            "h3": {
-                "font-size": theme.headers.h3.size,
-                "font-family": theme.fonts.secondary,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            "h4": {
-                "font-size": theme.headers.h4.size,
-                "font-family": theme.fonts.secondary,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            "h5": {
-                "font-size": theme.headers.h5.size,
-                "font-family": theme.fonts.secondary,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            "h6": {
-                "font-size": theme.headers.h6.size,
-                "font-family": theme.fonts.secondary,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            "a": {
+            # Without specificity, because menus of plain elements look different
+            (":where(a)" if theme.style_plain_elements else "a"): {
                 "color": theme.colors.primary.text,
                 "text-decoration": "none",
             },
-            "a:hover": {
+            (":where(a:hover)" if theme.style_plain_elements else "a:hover"): {
                 "text-decoration": "underline",
             },
             _LINKS_IN_TEXT: {
@@ -586,13 +724,14 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             },
             # It is 0 for every element, and this would be stronger than the space
             **({} if theme.style_plain_elements else {"dl": {"margin-block": "0"}}),
-            # Without specificity, so that a grid of the application has no space here
-            (":where(dl dd + dt)" if theme.style_plain_elements else "dl dd + dt"): {
-                "margin-block-start": theme.sizes.xs,
-            },
-            (":where(dl dt + dd)" if theme.style_plain_elements else "dl dt + dd"): {
-                "margin-block-start": theme.sizes.xxxxs,
-            },
+            **(
+                {}
+                if theme.style_plain_elements
+                else {
+                    "dl dd + dt": {"margin-block-start": theme.sizes.xs},
+                    "dl dt + dd": {"margin-block-start": theme.sizes.xxxxs},
+                }
+            ),
             "dt": {
                 "font-weight": "bold",
             },
@@ -601,36 +740,22 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
             },
             **_get_lists(theme),
             **(
-                looks.get_plain_elements(theme)
+                _get_plain(theme).get_plain_elements(theme)
                 if theme.style_plain_elements
-                else {("img", "svg"): {"width": "100%"}}
+                else _get_plain(theme).get_unstyled_elements(theme)
             ),
             # Nothing should be wider than a phone. Larger windows stay as they are.
-            "@media screen and (max-width: 48em)": {
-                **(
-                    {
-                        ("input", "select", "textarea"): {"max-inline-size": "100%"},
-                        ("iframe", "video", "canvas"): {
-                            "max-inline-size": f"min(100%, {theme.measure})",
-                        },
-                    }
-                    if theme.style_plain_elements
-                    else {
-                        (
-                            *("input", "select", "textarea"),
-                            *("iframe", "video", "canvas"),
-                        ): {
-                            "max-inline-size": f"min(100%, {theme.measure})",
-                        },
-                    }
-                ),
+            NARROW: {
+                ("input", "select", "textarea", "iframe", "video", "canvas"): {
+                    "max-inline-size": "100%",
+                },
                 # A percentage in a cell would make its column too narrow
                 (
                     ":where(td, th) input",
                     ":where(td, th) select",
                     ":where(td, th) textarea",
                 ): {
-                    "max-inline-size": theme.measure,
+                    "max-inline-size": "none",
                 },
                 # Otherwise, it would keep its height and get empty bands
                 "video:where([width][height])": {
@@ -642,107 +767,106 @@ class HtmlPage(ComponentStrict[Head, Body, HtmlTagAttrs]):
                 # Long words break. With ``min-inline-size: 0``, they would too, but
                 # buttons and icons would shrink in a row that does not wrap.
                 f"{_ROWS} > *": {
-                    "max-inline-size": f"min(100%, {theme.measure})",
-                },
-                f"{_ROWS} > :is(div, header, nav, main, footer)": {
                     "max-inline-size": "100%",
                 },
-                **looks.get_narrow_elements(theme),
+                **_get_plain(theme).get_narrow_elements(theme),
+                **_get_plain(theme).get_narrow_rows(theme),
             },
             "@media print": {
                 # Paper cannot scroll
                 "pre": {
                     "white-space": "pre-wrap",
                 },
-                **(looks.get_printed_elements() if theme.style_plain_elements else {}),
+                **(shared.get_printed_elements() if theme.style_plain_elements else {}),
             },
+            **shared.get_large_texts(theme),
+            **shared.get_compact(theme),
             # utilities
-            ".text-align-center": {
-                "text-align": _important("center"),
+            **{
+                f".{group}-{value}": {name: _important(value)}
+                for group, (name, values) in _UTILITIES.items()
+                for value in values.split()
             },
-            ".text-align-right": {
-                "text-align": _important("right"),
+            # No line between a number and its unit
+            ":where(td, th).text-align-right": {
+                "white-space": "nowrap",
             },
-            ".text-align-left": {
-                "text-align": _important("left"),
-            },
-            ".justify-space-between": {
-                "justify-content": _important("space-between"),
-            },
-            ".justify-space-around": {
-                "justify-content": _important("space-around"),
-            },
-            ".justify-space-evenly": {
-                "justify-content": _important("space-evenly"),
-            },
-            ".justify-center": {
-                "justify-content": _important("center"),
-            },
-            ".justify-end": {
-                "justify-content": _important("end"),
-            },
-            ".justify-start": {
-                "justify-content": _important("start"),
-            },
-            ".align-center": {
-                "align-items": _important("center"),
-            },
-            ".align-end": {
-                "align-items": _important("end"),
-            },
-            ".align-start": {
-                "align-items": _important("start"),
-            },
-            ".no-padding": {
-                "padding": "0 !important",
-            },
-            ".no-inline-padding": {
-                "padding-inline": "0 !important",
-            },
-            ".no-margin": {
-                "margin": "0 !important",
-            },
-            ".no-inline-margin": {
-                "margin-inline": "0 !important",
-            },
-            ".no-block-margin": {
-                "margin-block": "0 !important",
-            },
-            ".no-block-padding": {
-                "padding-block": "0 !important",
-            },
+            **{f".no-{key}": {name: _important("0")} for key, name in _NONE.items()},
             ".no-border": {
-                "border": "none !important",
-                "border-radius": "0 !important",
-            },
-            ".no-border-radius": {
-                "border-radius": "0 !important",
+                "border": _important("none"),
+                "border-radius": _important("0"),
             },
         }
     )
 
     def __init__(
         self,
-        *children: *tuple[Head, Body],
-        **attrs: Unpack[_HtmlTagAttrs[AttrText, None]],
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_HtmlPageAttrs[AttrText, None]],
     ) -> None:
-        self._init_element(children, attrs)
+        self._init_element(self._create_parts(children, attrs), attrs)
+
+    @staticmethod
+    def _create_parts(children: Any, attrs: Any) -> tuple[BaseElement, ...]:
+        """Get the head and the body, and give them their attributes of the page."""
+        kinds = (Head | head, _HEAD_ATTRS), (Body | body, _BODY_ATTRS)
+        heads, bodies = ([x for x in children if isinstance(x, y)] for y, _ in kinds)
+        content = [x for x in children if not isinstance(x, Head | head | Body | body)]
+        has_both = len(heads) == len(bodies) == 1
+        if heads and _has_htmx(heads[0]):  # Not twice
+            for name in _HTMX_ATTRS:
+                attrs.pop(name, None)
+            if bodies and _has_htmx(bodies[0]):
+                heads[0] = _remove_htmx(heads[0])
+
+        parts: list[BaseElement] = []
+        for cls, given, (_, names), inside in (
+            (Head, heads, kinds[0], []),
+            (Body, bodies, kinds[1], content),
+        ):
+            is_component = all(isinstance(x, cls) for x in given)
+            own: Any = {name: attrs[name] for name in attrs if name in names}
+            is_wrong = len(given) > 1 or any(x is not None for x in inside)
+            if given and (is_wrong or not is_component and own and not has_both):
+                what = ", ".join(own) or "the rest of the content"
+                raise TypeError(
+                    f"HtmlPage() has its own {cls.__name__}, so write {what} there."
+                )
+            if not is_component:  # An element, which cannot have them
+                parts += given
+                continue
+            for name in own:
+                del attrs[name]
+            part = given[0] if given else cls(*inside)
+            if own:
+                part = copy(part)  # It can be in another page too
+                part.attrs = cast(Any, {**own, **_get_own(part)})
+            parts.append(part)
+        return tuple(parts)
 
     @override
     def render(self) -> html:
         children: Any = self.children  # The components render the head and the body
-        page = html(*children, **self.attrs)
+        attrs: Any = self.attrs  # Those of the head and the body are there
+        page = html(*children, **attrs)
         if theme := self.children[0].attrs.get("theme"):
             # Not in the context of this element, which can be used again
             page.context[PAGE_THEME] = theme
         return page
 
 
+def _get_display(theme: Theme, scheme: str) -> Any:
+    """Get the ``display`` of the icon for the color scheme."""
+    display = "inline-flex" if theme.color_scheme == scheme else "none"
+    return name_value(theme, f"color-scheme-toggle-{scheme}", display)
+
+
 class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
     """A button switching between the light and the dark theme of the page.
 
-    It works with a :class:`Head` that has a ``dark_theme``. Without children,
-    the button shows a moon in the light theme and a sun in the dark one.
+    It works with a :class:`Head` that has a ``dark_theme``, whose script listens to it.
+    Your own ``on_click`` replaces that. Without children, the button shows a moon in
+    the light theme and a sun in the dark one. It is hidden without JavaScript.
 
     Example usage:
 
@@ -760,21 +884,28 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
                 "border": "none",
                 "border-radius": theme.rounding.normal,
                 "background": "none",
-                "color": theme.colors.dark,
+                # It can be in a bar with a color
+                "color": "inherit",
                 "cursor": "pointer",
             },
             ".color-scheme-toggle:hover": {
-                "background-color": theme.colors.light,
+                "background-color": "color-mix(in srgb, currentcolor 14%, transparent)",
+            },
+            "@media print": {
+                ".color-scheme-toggle": {"display": "none"},
+            },
+            "@media (scripting: none)": {
+                ".color-scheme-toggle": {"display": "none"},
             },
             ".color-scheme-toggle svg": {
                 "width": "1.25em",
                 "height": "1.25em",
             },
             ".color-scheme-toggle .when-light": {
-                "display": "inline-flex" if theme.color_scheme == "light" else "none",
+                "display": _get_display(theme, "light"),
             },
             ".color-scheme-toggle .when-dark": {
-                "display": "inline-flex" if theme.color_scheme == "dark" else "none",
+                "display": _get_display(theme, "dark"),
             },
         }
     )
@@ -796,7 +927,4 @@ class ColorSchemeToggle(Component[AnyChildren, GlobalAttrs]):
             span(_MOON_ICON, classes=["when-light"]),
             span(_SUN_ICON, classes=["when-dark"]),
         )
-        attrs: GlobalAttrs = {"on_click": _TOGGLE_COLOR_SCHEME, **self.attrs}
-        if attrs["on_click"] is None:
-            attrs["on_click"] = _TOGGLE_COLOR_SCHEME
-        return button(*content, type="button", **attrs)
+        return button(*content, type="button", **self.attrs)

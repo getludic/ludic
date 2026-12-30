@@ -114,25 +114,20 @@ async def index() -> Page:
 @app.endpoint("/search/")
 class Search(Endpoint[SearchAttrs]):
     @classmethod
-    async def get(cls, search: str | None = None) -> Self:
-        return cls(contacts=search_contacts(search or ""))
+    async def get(cls, search: str = "") -> Self:
+        return cls(contacts=search_contacts(search))
 
     @override
     def render(self) -> div:
-        if not self.attrs["contacts"]:
-            return div(Paragraph("No matching contacts."), id="search-results")
-
+        rows = (
+            TableRow(contact["first_name"], contact["last_name"], contact["email"])
+            for contact in self.attrs["contacts"]
+        )
         return div(
-            Table[TableHead, TableRow](
+            Table(
                 TableHead("First Name", "Last Name", "Email"),
-                *(
-                    TableRow(
-                        contact["first_name"],
-                        contact["last_name"],
-                        contact["email"],
-                    )
-                    for contact in self.attrs["contacts"]
-                ),
+                *rows,
+                empty=Paragraph("No matching contacts."),
             ),
             id="search-results",
         )

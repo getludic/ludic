@@ -11,7 +11,7 @@ from ludic.catalog.layouts import Box, Cluster, Stack
 from ludic.catalog.quotes import Quote
 from ludic.web import Endpoint, LudicApp
 from ludic.web.exceptions import NotFoundError
-from ludic.web.parsers import Parser, ValidationError
+from ludic.web.parsers import Parser, ValidationError, not_empty
 
 db = init_db()
 app = LudicApp(debug=True)
@@ -25,7 +25,7 @@ def email_validator(email: str) -> str:
 
 class ContactAttrs(Attrs):
     id: NotRequired[str]
-    first_name: Annotated[str, FieldMeta(label="First Name")]
+    first_name: Annotated[str, not_empty, FieldMeta(label="First Name")]
     last_name: Annotated[str, FieldMeta(label="Last Name")]
     email: Annotated[
         str, FieldMeta(label="Email", type="email", parser=email_validator)
@@ -86,10 +86,10 @@ class Contact(Endpoint[ContactAttrs]):
                 Button(
                     "Click To Edit",
                     hx_get=self.url_for(ContactForm).path,
+                    hx_target="closest .stack",
+                    hx_swap="outerHTML",
                 ),
             ),
-            hx_target="this",
-            hx_swap="outerHTML",
         )
 
 
@@ -110,7 +110,12 @@ class ContactForm(Endpoint[ContactAttrs]):
             *create_fields(self.attrs, spec=ContactAttrs),
             Cluster(
                 ButtonPrimary("Submit"),
-                ButtonDanger("Cancel", hx_get=self.url_for(Contact).path),
+                ButtonDanger(
+                    "Cancel",
+                    hx_get=self.url_for(Contact).path,
+                    hx_target="closest form",
+                    hx_swap="outerHTML",
+                ),
             ),
             hx_put=self.url_for(Contact).path,
             hx_target="this",

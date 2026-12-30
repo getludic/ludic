@@ -8,13 +8,11 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Host
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from ludic import checks
 from ludic.attrs import Attrs
-from ludic.base import BaseElement
 
 from .endpoints import METHODS, Endpoint, HTTPEndpoint, get_handler
 from .requests import Request
-from .responses import prepare_response
+from .responses import check_functions, prepare_response
 
 __all__ = (
     "Host",
@@ -85,6 +83,21 @@ class _EndpointHandler:
         return make_response
 
 
+def _get_handlers(endpoint: Any, methods: Collection[str]) -> list[Any]:
+    """Get what a route with these methods calls with parameters from the request."""
+    if inspect.isfunction(endpoint) or inspect.ismethod(endpoint):
+        return [endpoint]
+    if not inspect.isclass(endpoint) or not issubclass(
+        endpoint, (Endpoint, HTTPEndpoint)
+    ):
+        return []
+    if issubclass(endpoint, HTTPEndpoint):
+        if endpoint.dispatch is not HTTPEndpoint.dispatch:
+            return []
+        endpoint = object.__new__(endpoint)  # Its methods without a request
+    return [*filter(None, (get_handler(endpoint, method) for method in methods))]
+
+
 class Route(routing.Route):
     def __init__(
         self,
@@ -104,27 +117,8 @@ class Route(routing.Route):
         if getattr(endpoint, "route", None) is None and not is_method:
             endpoint.route = self  # type: ignore
         super().__init__(path, wrapped_route, name=name, **kwargs)
-
-        # They are on only during development, see ``ludic.checks``.
-        if (
-            self.param_convertors
-            and BaseElement._init_element is not checks._init_element
-        ):
-            self._check_handlers(endpoint)
-
-    def _check_handlers(self, endpoint: Any) -> None:
-        from .handler_checks import check_path
-
-        handlers: list[Any] = [endpoint]
-        if inspect.isclass(endpoint):
-            if not issubclass(endpoint, Endpoint | HTTPEndpoint):
-                return
-            names = map(str.lower, METHODS)
-            handlers = [
-                getattr(endpoint, name) for name in names if hasattr(endpoint, name)
-            ]
-        for handler in handlers:
-            check_path(handler, self.path, self.param_convertors)
+        for handler in _get_handlers(endpoint, self.methods or METHODS):
+            check_functions(handler, self.param_convertors)
 
 
 class Router(routing.Router):

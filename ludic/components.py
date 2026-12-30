@@ -25,6 +25,8 @@ from .types import AnyChildren, Nested, TAttrs, TChildren, TChildrenArgs
 from .utils import get_element_attrs_annotations
 
 COMPONENT_REGISTRY: MutableMapping[str, list[type[BaseComponent]]] = {}
+_CATALOG: Final[list[type[BaseComponent]]] = []
+"""Those of the catalog, which are few also in a large application."""
 
 _RENDER_PATH_NOTE: Final = "While rendering: "
 
@@ -65,6 +67,8 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
     def __init_subclass__(cls) -> None:
         COMPONENT_REGISTRY.setdefault(cls.__name__, [])
         COMPONENT_REGISTRY[cls.__name__].append(cls)
+        if cls.__module__.startswith("ludic.catalog."):
+            _CATALOG.append(cls)
 
     def attrs_for(self, cls: type[BaseElement]) -> dict[str, Any]:
         """Get the attributes of this component that are defined in the given element.

@@ -1,19 +1,24 @@
 import os
 from typing import Any, cast, override
 
+import django
 import pytest
 from django.http import HttpRequest
 from django.template import Context, Engine
+from django.test import RequestFactory
 from django.utils.functional import lazystr
 from django.utils.html import conditional_escape, format_html
 from django.utils.safestring import mark_safe
 
 from ludic.attrs import GlobalAttrs
+from ludic.base import BaseElement
+from ludic.checks import PathValueWarning, check_attributes
 from ludic.components import Component
 from ludic.contrib.django import LudicMiddleware, LudicResponse
 from ludic.elements import Blank
 from ludic.html import b, div, p
 from ludic.types import Safe
+from ludic.web import LudicApp
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tests.contrib")
 
@@ -259,3 +264,30 @@ def test_context_set_in_render_does_not_stay_on_a_shared_component() -> None:
     for element in (shared, div(shared)):
         assert b"<p>first</p>" in LudicResponse(element).content
         assert b"<p>None</p>" in LudicResponse(element).content
+
+
+def test_views_do_not_get_values_from_the_query() -> None:
+    def show(request: HttpRequest, page: int = 1) -> LudicResponse:
+        return LudicResponse(p(request.GET["page"], " ", page))
+
+    get_response: Any = show
+    response = LudicMiddleware(get_response)(RequestFactory().get("/?page=2"))
+    assert response.content == b"<p>2 1</p>"
+
+
+def test_record_in_a_path(request: pytest.FixtureRequest) -> None:
+    """The text of a record is for people, also in an application with Starlette."""
+    was_enabled = BaseElement._init_element.__name__ == "_init_checked"
+    request.addfinalizer(lambda: check_attributes(was_enabled))
+    check_attributes()
+    django.setup()
+    from django.contrib.auth.models import Group
+
+    app = LudicApp()
+
+    @app.get("/{group}")
+    def show(group: str) -> p:
+        return p(group)
+
+    with pytest.warns(PathValueWarning, match="the whole Group as 'group'"):
+        assert app.url_path_for(show, group=Group(name="staff")) == "/staff"

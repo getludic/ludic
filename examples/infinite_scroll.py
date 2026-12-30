@@ -9,7 +9,6 @@ from ludic.catalog.tables import Table, TableHead, TableRow
 from ludic.components import Component
 from ludic.elements import Blank
 from ludic.web import Endpoint, LudicApp
-from ludic.web.datastructures import QueryParams
 
 app = LudicApp(debug=True)
 
@@ -46,15 +45,14 @@ async def index() -> Page:
             source_url="https://htmx.org/examples/infinite-scroll/",
         ),
         H2("Demo"),
-        ContactsTable(await ContactsSlice.get(QueryParams(page=1))),
+        ContactsTable(await ContactsSlice.get()),
     )
 
 
 @app.endpoint("/contacts/")
 class ContactsSlice(Endpoint[ContactsSliceAttrs]):
     @classmethod
-    async def get(cls, params: QueryParams) -> Self:
-        page = int(params.get("page", 1))
+    async def get(cls, page: int = 1) -> Self:
         return cls(page=page, contacts=load_contacts(page))
 
     @override

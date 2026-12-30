@@ -29,6 +29,6 @@ async def load_svg(seconds: int) -> Box:
     await asyncio.sleep(seconds)
     return Box(
         H3("Content Loaded!", classes=["text-align-center"]),
-        classes=["invert"],
+        invert=True,
         style={"padding-top": "10rem", "padding-bottom": "10rem"},
     )

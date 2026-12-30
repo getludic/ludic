@@ -41,7 +41,9 @@ def checks() -> Iterator[None]:
 
 def test_type_checkers_are_never_turned_off() -> None:
     for name in EXAMPLES:
-        source = (Path(__file__).parent.parent / f"examples/{name}.py").read_text()
+        source = (Path(__file__).parent.parent / f"examples/{name}.py").read_text(
+            "utf-8"
+        )
         assert not re.search(r"\b(type|ty): *ignore", source), name
 
 
@@ -66,7 +68,9 @@ class ExampleClient(TestClient):
 
 
 def test_every_example_is_in_the_table() -> None:
-    readme = (Path(__file__).parent.parent / "examples" / "README.md").read_text()
+    readme = (Path(__file__).parent.parent / "examples" / "README.md").read_text(
+        "utf-8"
+    )
     rows = re.findall(r"^\| \[`(\w+)\.py`\]\(\1\.py\) \| \w", readme, re.MULTILINE)
     assert sorted(rows) == EXAMPLES, "Add the example to examples/README.md"
 
@@ -88,6 +92,20 @@ def test_urls_do_not_depend_on_the_host_header(name: str) -> None:
                 target = urljoin(url, unescape(match))
                 if not urlsplit(target).netloc:
                     queue.append(target)
+
+
+def test_boats() -> None:
+    from examples.boats import app
+
+    with ExampleClient(app) as client:
+        page = client.get("/").text
+        assert 'value="1" checked="checked"' in page
+        assert "€9<" in page
+
+        page = client.get("/?hours=2").text
+        assert 'value="2" checked="checked"' in page
+        assert "€18<" in page
+        assert client.get("/?hours=x").status_code == 400
 
 
 def test_books() -> None:

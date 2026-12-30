@@ -1,11 +1,17 @@
 import re
 from typing import Any, Final
 
-from django.http import HttpResponse
+from django.conf import settings
+from django.http import HttpRequest, HttpResponse
+from django.utils.module_loading import import_string
 
 from ludic.elements import Blank
 from ludic.format import RenderedHTML, expand, format_source, is_expanded
+from ludic.link_checks import Unlinked, find_unlinked, is_checked, warn_about_styles
+from ludic.styles.linked import rendering_response
 from ludic.types import AnyChildren
+
+from .middlewares import LinkedStyles
 
 # Browsers read a response with an unknown type or without one as HTML.
 _HTML_TYPE_RE: Final = re.compile(
@@ -17,6 +23,13 @@ _PLAIN_TYPES: Final = frozenset(
         *("text/markdown", "text/x-markdown", "text/yaml", "application/yaml"),
     }
 )
+
+
+_REPAIR: Final = (
+    "Add 'ludic.contrib.django.LinkedStyles' to MIDDLEWARE in the settings, before a "
+    "middleware that checks the login and after GZipMiddleware."
+)
+_warned: Final[list[bool]] = []  # A process has only one application
 
 
 class LudicResponse(HttpResponse):
@@ -42,10 +55,40 @@ class LudicResponse(HttpResponse):
     So your own tags are escaped too. Pass elements.
     """
 
+    _unlinked: Unlinked | None = None
+
     def __init__(self, content: AnyChildren = "", *args: Any, **kwargs: Any) -> None:
         super().__init__(b"", *args, **kwargs)
         type_ = self.headers.get("Content-Type", "").partition(";")[0].strip().lower()
-        self.content = _format(content, type_)
+        with rendering_response() as unlinked:
+            self.content = _format(content, type_)
+        if unlinked and not _warned and is_checked(settings.DEBUG):
+            self._unlinked = find_unlinked(unlinked)
+
+    def close(self) -> None:
+        """Close the response after it was sent, which only a server or a client does.
+
+        Django lets it close the request too, so the request is known here.
+        """
+        closers = getattr(self, "_resource_closers", ())  # It is private in Django
+        owners = [getattr(closer, "__self__", None) for closer in closers]
+        super().close()
+        if self._unlinked and not _warned:
+            requests = [x for x in owners if isinstance(x, HttpRequest)]
+            if requests and _is_unlinked(requests[0]):
+                _warned.append(True)
+                warn_about_styles(self._unlinked, _REPAIR)
+
+
+def _is_unlinked(request: HttpRequest) -> bool:
+    """Check if it is not a part of a page for htmx, and the middleware is missing.
+
+    It does not run for the response of another one before it.
+    """
+    if "HX-Request" in request.headers:
+        return False
+    classes = map(import_string, settings.MIDDLEWARE)
+    return not any(isinstance(x, type) and issubclass(x, LinkedStyles) for x in classes)
 
 
 def _format(content: Any, type_: str) -> Any:

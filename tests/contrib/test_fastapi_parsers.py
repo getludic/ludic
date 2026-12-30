@@ -110,7 +110,7 @@ def test_parser_is_filled(handler: Any, is_included: bool) -> None:
     response = client.post("/", data={"title": "Emma", "year": "x"})
     assert (response.status_code, response.json()) == (
         400,
-        {"detail": "Could not convert 'x' in 'year' to int."},
+        {"detail": "year: Enter a whole number."},
     )
 
 

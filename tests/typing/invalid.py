@@ -8,14 +8,27 @@ misses. When ty starts to report it, the check fails too and the comment can be 
 This module is only type-checked, never imported.
 """
 
-from typing import override
+from typing import Any, cast, override
 
-from ludic.catalog.buttons import ButtonPrimary
-from ludic.catalog.forms import ChoiceField, InputField, SelectField, TextAreaField
+from ludic import catalog as c
+from ludic import svg
+from ludic.attrs import Attrs
+from ludic.catalog.buttons import Button, ButtonLink, ButtonPrimary
+from ludic.catalog.charts import BarChart
+from ludic.catalog.forms import (
+    ChoiceField,
+    Fields,
+    InputField,
+    SelectField,
+    TextAreaField,
+)
 from ludic.catalog.items import Pairs
-from ludic.catalog.layouts import Stack
+from ludic.catalog.layouts import Box, Cluster, Stack
+from ludic.catalog.messages import Message
+from ludic.catalog.navigation import Navigation
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import Table, TableHead
+from ludic.catalog.tabs import Tabs
 from ludic.catalog.typography import Link
 from ludic.compiler import compiled
 from ludic.components import Component
@@ -28,6 +41,8 @@ from ludic.html import (
     details,
     dialog,
     div,
+    dl,
+    dt,
     form,
     head,
     hgroup,
@@ -35,18 +50,24 @@ from ludic.html import (
     iframe,
     img,
     input,
+    li,
+    option,
     p,
     script,
     selectedcontent,
     slot,
+    style,
     td,
     textarea,
     title,
     tr,
     ul,
 )
+from ludic.styles.themes import Colors, Fonts, LightTheme
+from ludic.styles.types import CSSProperties
 from ludic.types import AnyChildren
 from ludic.web import Endpoint
+from ludic.web.parsers import Parser
 
 from .valid import (
     AliasCard,
@@ -134,10 +155,16 @@ ul(name for name in "ab")  # type: ignore[misc]  # ty: ignore[invalid-argument-t
 title(map(b, ["x"]))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul(reversed(["x"]))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 title([b("x")])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+dl("text")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+ul(li("a"), "b")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+ul([["x"]])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+ul([name] for name in "ab")  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+dl((dt(x), x) for x in "ab")  # type: ignore[misc]  # ty: ignore[invalid-argument-type]
+title([[b("x")]])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+TextCard([["x", b("x")]], heading="x")  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 br([])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 p({"x"})  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 TextCard("x", None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-Link(None, to="/")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 p([None, {"a": 1}])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 html(body())  # type: ignore[call-arg, arg-type]  # ty: ignore[missing-argument]
 html(head(), body(), p())  # type: ignore[call-arg, arg-type]  # ty: ignore[too-many-positional-arguments]
@@ -145,7 +172,10 @@ html(head(), body(), p())  # type: ignore[call-arg, arg-type]  # ty: ignore[too-
 # Children of components
 Name("John")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
 Name("John", b("Doe"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-Link(div("x"), to="/")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Button("x", kind="error")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+ButtonLink("x", to="/", size="s")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Message("x", kind="primary")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Box("x", invert="yes")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 InputField("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Separator("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Items[str](b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
@@ -166,6 +196,8 @@ ButtonPrimary("x", type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-
 ButtonPrimary("x", commandfor=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 InputField(label=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Stack("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Stack("x", gap=8)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Cluster("x", justify="between")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 div("x", attrs={"x-data": {1, 2}})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
 Table(TableHead("x"), head_attrs={"id": 1})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
 
@@ -190,6 +222,15 @@ TypedCard("x")  # type: ignore[call-arg]  # ty: ignore[missing-argument]
 TypedCard("x", headng="x", heading="x")  # type: ignore[call-arg]
 
 div("x", style={"accent-colour": "red"})  # type: ignore[typeddict-unknown-key]  # ty: ignore[invalid-argument-type, unknown-typed-dict-constructor-key]
+# Browsers ignore a length without a unit
+div("x", style={"margin": 5})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
+div("x", style={"margin": 0.5})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
+div("x", style={"color": 0})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
+div("x", style={"transition-delay": 0})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
+style({"p": {"margin": 5}})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
+div("x", style={"display": "blok"})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
+div("x", style={"position": "absolut"})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
+style({"p": {"text-align": "middle"}})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
 div("x", style={"appearance": "nope"})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
 
 HtmlPage(Head(), Body(), lang=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
@@ -247,6 +288,19 @@ ChoiceField(choices=[("r", "Red")], value="r")  # type: ignore[arg-type]  # ty: 
 SelectField(name="color", value="r")  # type: ignore[call-arg]
 TextAreaField(name="note", value="x")  # type: ignore[call-arg]
 
+# Fields one by one
+one = Fields()
+one("email", autocomplet="email")  # type: ignore[call-arg]
+one("email", type="emial")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+one("E-mail", "email")  # type: ignore[call-arg]  # ty: ignore[too-many-positional-arguments]
+one("size", options=[1])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+
+
+# Rows of a table
+Table([1, 2])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+Table([{"Name": "Ann"}], sort=["Name"])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Table([{"Name": "Ann"}], empty=[1])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
 
 # Compiled functions
 @compiled
@@ -265,3 +319,40 @@ img(PersonRow(1, name="Joe"))  # type: ignore[arg-type]  # ty: ignore[invalid-ar
 @compiled  # type: ignore[type-var]  # ty: ignore[invalid-argument-type]
 def text(name: str) -> str:
     return name
+
+
+# Menus from dictionaries
+Navigation({"Home": 1})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
+Navigation([("Home", 1)])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+Tabs({"First": object()})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
+Pairs(["Ann"])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+BarChart({"Mon": "x"})  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+BarChart({"Mon": 1}, kinds={"Mon": "bad"})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
+BarChart([1, 2])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
+BarChart({"Mon": 1}, format=5)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+# Pages without a head and a body
+HtmlPage("x", titel="Orders")  # type: ignore[call-arg]
+HtmlPage("x", title=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+# All components under one name
+c.Tabel  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]  # noqa: B018
+c.Link("x", to=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+# Themes
+Colors(primary=5)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+Colors(primry="#5b21b6")  # type: ignore[call-arg]  # ty: ignore[unknown-argument]
+Fonts(size=1.125)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+gap: CSSProperties = cast(Any, {"--my-gap": "1rem"})
+LightTheme(styles={"a": gap | CSSProperties({"colr": "red"})})  # type: ignore[typeddict-unknown-key]  # ty: ignore[unknown-typed-dict-constructor-key]
+LightTheme(styles={"a": gap, "b": {"colr": "red"}})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
+LightTheme(styles={"th": {"colr": "red"}})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
+
+# Values are texts and numbers
+input(value=[1])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+svg.rect(widht=5)  # type: ignore[call-arg]
+svg.rect(width=[5])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+svg.text("Mon", text_anchor="center")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+option("One", value={})  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+
+# A dictionary has only one value for a name
+Parser[Attrs]({"title": "Emma"})  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]

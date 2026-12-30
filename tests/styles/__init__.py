@@ -1,7 +1,7 @@
 from dataclasses import field
 
 from ludic.styles.themes import Colors, Theme
-from ludic.styles.types import Color, GlobalStyles
+from ludic.styles.types import Color
 
 
 class FooTheme(Theme):
@@ -22,14 +22,6 @@ class FooTheme(Theme):
         )
     )
 
-    @property
-    def styles(self) -> GlobalStyles:
-        return {}
-
 
 class BarTheme(Theme):
     name: str = "bar"
-
-    @property
-    def styles(self) -> GlobalStyles:
-        return {}

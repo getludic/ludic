@@ -4,7 +4,7 @@ import warnings
 from collections.abc import Callable, Iterator
 from decimal import Decimal
 from functools import partial
-from typing import Any, override
+from typing import Any, Literal, override
 
 import pytest
 
@@ -15,15 +15,16 @@ from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.checks import StyleWarning, check_attributes
 from ludic.components import Component
 from ludic.html import body, div, head, html, style
+from ludic.style_checks import _NEEDS_UNIT
 from ludic.styles import from_components, from_loaded
-from ludic.styles.types import Size
+from ludic.styles.types import CSSProperties, Size
 from ludic.types import AnyChildren
 
 
 @pytest.fixture(autouse=True)
 def checks(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr("ludic.components.COMPONENT_REGISTRY", {})
-    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", {})
+    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", [])
     was_enabled = BaseElement._init_element.__name__ == "_init_checked"
     check_attributes()
     yield
@@ -193,6 +194,14 @@ def test_values_without_effect(key: str, value: Any, message: str) -> None:
     assert get_messages({"a": {"@media print": {"b": {key: value}}}}) == [message]
     (item,) = get_warnings(lambda: div(style={key: value}))  # type: ignore[misc]
     assert str(item.message) == f"style: {message}"
+
+
+def test_types_accept_only_zero_without_a_unit() -> None:
+    more = {"flex-basis", "inset"}  # They accepted other numbers before
+    names = {name for name in CSSProperties.__annotations__ if _NEEDS_UNIT.match(name)}
+    for name in filter(_NEEDS_UNIT.fullmatch, names):
+        if not name.startswith(tuple(more)):
+            assert CSSProperties.__annotations__[name] == str | Literal[0], name
 
 
 def test_values_that_only_styles_leave_out() -> None:

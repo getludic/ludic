@@ -127,3 +127,36 @@ def test_file_is_closed_after_a_wrong_form() -> None:
     response = TestClient(app).post("/wrong", files={"photo": b"content"})
     assert response.status_code == 400
     assert opened[0].file.closed
+
+
+@pytest.mark.parametrize("annotation", [FormData, Parser[Any]])
+@pytest.mark.parametrize(
+    ("content_type", "content", "message"),
+    [
+        ("multipart/form-data", b"--x--", "Missing boundary in multipart."),
+        ("multipart/form-data; boundary=x", b"nothing", ""),
+        ("application/x-www-form-urlencoded", b"a=1&" * 1001, "Too many fields."),
+        (
+            "multipart/form-data; boundary=x",
+            b'--x\r\nContent-Disposition: form-data; name="a"\r\n\r\n'
+            + b"a" * (1024 * 1024 + 1)
+            + b"\r\n--x--",
+            "Part exceeded maximum size of 1024KB.",
+        ),
+    ],
+    ids=["boundary", "broken", "fields", "size"],
+)
+def test_form_that_cannot_be_read_is_not_an_error_of_the_server(
+    annotation: Any, content_type: str, content: bytes, message: str
+) -> None:
+    def save(form: Any) -> p:
+        return p("saved")
+
+    save.__annotations__["form"] = annotation
+    app = LudicApp()
+    app.post("/")(save)
+    response = TestClient(app).post(
+        "/", content=content, headers={"content-type": content_type}
+    )
+    assert response.status_code == 400
+    assert response.text.startswith(message)

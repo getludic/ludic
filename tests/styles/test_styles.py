@@ -1,17 +1,19 @@
 import copy
 import json
-from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any
 
 import pytest
 
+from ludic import html, svg
 from ludic.attrs import Attrs
-from ludic.components import COMPONENT_REGISTRY, Component
+from ludic.components import Component
 from ludic.html import style
 from ludic.styles import format_styles, from_components, from_loaded
+from ludic.styles.collect import collect_styles
 from ludic.styles.linked import StartupStyles
+from ludic.styles.selectors import _weaken, weaken_selector
 from ludic.styles.themes import Colors, DarkTheme, LightTheme, Theme
 from ludic.styles.types import Color, ColorRange, Size
 from ludic.types import AnyChildren, Safe
@@ -234,6 +236,80 @@ def test_dictionary_is_not_the_value_of_a_property(
             format_styles(styles)
         with pytest.raises(TypeError, match=message):
             style(styles).to_html()
+        with pytest.raises(TypeError, match=message):
+            collect_styles([], LightTheme(styles=styles)).css  # noqa: B018
+
+
+def test_selector_of_a_theme_in_a_tstring() -> None:
+    name = "x, body"
+    styles: Any = {t".a-{'b'}": {t"&.{'c'}": {"top": 0}}, t".a-{name}": {"top": 1}}
+    css = collect_styles([], LightTheme(styles=styles)).rules.css
+    assert css == (".a-x\\2c \\20 body { top: 1; }\n.a-b:where(.c) { top: 0; }")
+
+
+def test_long_selectors_are_not_kept_in_memory() -> None:
+    for length, kept in ((1999, 1), (2000, 0), (50_000, 0)):
+        _weaken.cache_clear()
+        selector = ".a.".ljust(length, "b")
+        assert weaken_selector(selector) == ((0, 2, 0), f".a:where({selector[2:]})")
+        assert _weaken.cache_info().currsize == kept
+
+
+# Chrome knows them, but they are not in the types
+OTHER_PROPERTIES = """
+app-region buffered-rendering color-adjust color-rendering column-rule-break
+column-rule-inset column-rule-inset-cap column-rule-inset-cap-end
+column-rule-inset-cap-start column-rule-inset-end column-rule-inset-junction
+column-rule-inset-junction-end column-rule-inset-junction-start column-rule-inset-start
+column-rule-visibility-items flow-tolerance glyph-orientation-horizontal
+glyph-orientation-vertical page-margin-safety page-orientation perspective-origin-x
+perspective-origin-y row-rule row-rule-break row-rule-color row-rule-inset
+row-rule-inset-cap row-rule-inset-cap-end row-rule-inset-cap-start row-rule-inset-end
+row-rule-inset-junction row-rule-inset-junction-end row-rule-inset-junction-start
+row-rule-inset-start row-rule-style row-rule-visibility-items row-rule-width rule
+rule-break rule-color rule-inset rule-inset-cap rule-inset-end rule-inset-junction
+rule-inset-start rule-overlap rule-style rule-visibility-items rule-width
+scroll-snap-margin scroll-snap-margin-bottom scroll-snap-margin-left
+scroll-snap-margin-right scroll-snap-margin-top size speak supported-color-schemes
+text-decoration-skip transform-origin-x transform-origin-y transform-origin-z
+""".split()
+
+
+@pytest.mark.parametrize("name", OTHER_PROPERTIES)
+def test_other_names_of_properties(name: str) -> None:
+    for key in (name, name.replace("-", "_"), f" {name.upper()} "):
+        styles: Any = {".a": {key: {"b": {"top": 0}}}}
+        with pytest.raises(TypeError, match=f"^'{name}' is a property of CSS"):
+            format_styles(styles)
+    plain: Any = {".a": {name: "x"}}
+    assert format_styles(plain) == f".a {{ {name}: x; }}"
+
+
+def test_names_of_elements_are_not_properties() -> None:
+    modules = [vars(module).values() for module in (html, svg)]
+    names = {getattr(item, "html_name", None) for items in modules for item in items}
+    # Those of HTML and SVG that Ludic does not have, and custom elements
+    names |= set(
+        "acronym applet basefont bgsound big blink center dir font frame frameset "
+        "marquee menuitem nobr noembed noframes param plaintext rb rtc spacer strike "
+        "tt xmp animate animateMotion animateTransform clipPath cursor defs desc "
+        "ellipse feBlend feFlood feImage feOffset feTile filter font-face "
+        "foreignObject g glyph hkern image linearGradient marker mask metadata "
+        "missing-glyph mpath pattern polygon radialGradient rect script set stop style "
+        "switch symbol text textPath title tref tspan use view vkern "
+        "rule-editor row-rules app-region-map size-chart page-header".split()
+    )
+    assert {"div", "table", "path"} < names
+    for name in names - {None}:
+        styles: Any = {".a": {name: {"top": 0}}}
+        assert format_styles(styles) == f".a {name} {{ top: 0; }}"
+
+
+def test_size_of_a_page() -> None:
+    page: Any = {"size": "A4", "margin": 0, "@top-left": {"content": "'x'"}}
+    expected = "@page { size: A4; margin: 0; @top-left { content: 'x'; } }"
+    assert format_styles({"@page": page}) == expected
+    assert format_styles({".a": {"@page": page}}) == expected
 
 
 def test_dictionaries_that_are_rules() -> None:
@@ -434,7 +510,7 @@ def create_card(name: str, **attrs: Any) -> Any:
 
 
 @pytest.fixture
-def registry(monkeypatch: pytest.MonkeyPatch, empty_cache: dict[str, Any]) -> Any:
+def registry(monkeypatch: pytest.MonkeyPatch, empty_cache: list[Any]) -> Any:
     """Let the test create components that are gone after it."""
     registry: dict[str, Any] = {}
     monkeypatch.setattr("ludic.components.COMPONENT_REGISTRY", registry)
@@ -459,10 +535,13 @@ def test_at_rules_stay_after_the_styles_of_their_component() -> None:
     assert format_styles(copy.deepcopy(styles)) == expected
     assert style(styles).to_html() == f"<style>\n{expected}\n</style>"
 
-    assert format_styles(from_loaded()) == expected
-    assert from_loaded(cache=True).css == expected
+    values, _, rules = format_styles(from_loaded()).partition("\n")
+    assert values.startswith(":root { --ludic-measure: 70ch; ")
+    assert rules == expected
+    assert from_loaded(cache=True).css == f"{values}\n{expected}"
     assert from_loaded(cache=True) == from_loaded()
-    assert [*StartupStyles().get("light").values()][0].css == expected
+    assert from_loaded() == from_loaded(cache=True)
+    assert [*StartupStyles().get("light").values()][0].css == f"{values}\n{expected}"
 
 
 @pytest.mark.usefixtures("registry")
@@ -533,17 +612,11 @@ def test_at_rules_in_one_key_of_two_components() -> None:
 
 def test_collecting_skips_styles_that_are_not_a_mapping() -> None:
     invalid: Any = type("Invalid", (A,), {"styles": "a { color: red; }"})
-    try:
-        assert from_components(invalid, B) == {"a.test": {"color": "blue"}}
-    finally:
-        del COMPONENT_REGISTRY["Invalid"]
+    assert from_components(invalid, B) == {"a.test": {"color": "blue"}}
 
 
 @pytest.mark.parametrize("theme", [LightTheme(), DarkTheme()])
-def test_cached_styles_are_the_same(
-    theme: Theme, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", {})
+def test_cached_styles_are_the_same(theme: Theme) -> None:
     expected = style.load(theme=theme).to_html()
 
     assert style.load(theme=theme, cache=True).to_html() == expected
@@ -552,14 +625,14 @@ def test_cached_styles_are_the_same(
 
 
 @pytest.fixture
-def empty_cache(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    cache: dict[str, Any] = {}
+def empty_cache(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    cache: list[Any] = []
     monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", cache)
     return cache
 
 
 @pytest.fixture
-def themed_component() -> Iterator[None]:
+def themed_component() -> None:
     class Themed(Component[AnyChildren, Attrs]):
         styles = style.use(
             lambda theme: {
@@ -570,9 +643,6 @@ def themed_component() -> Iterator[None]:
                 }
             }
         )
-
-    yield
-    del COMPONENT_REGISTRY["Themed"]
 
 
 @dataclass
@@ -636,7 +706,7 @@ def _with_another_attribute() -> tuple[Theme, Theme]:
     ],
 )
 def test_cached_styles_of_themes_with_the_same_name(
-    create: Any, empty_cache: dict[str, Any], themed_component: None
+    create: Any, empty_cache: list[Any], themed_component: None
 ) -> None:
     themes = create()
     assert themes[0].name == themes[1].name
@@ -660,21 +730,46 @@ def test_cached_styles_of_themes_with_the_same_name(
     ],
 )
 def test_themes_with_the_same_values_share_cached_styles(
-    create: Any, empty_cache: dict[str, Any], themed_component: None
+    create: Any, empty_cache: list[Any], themed_component: None
 ) -> None:
     styles = from_loaded(cache=True, theme=create())
     assert from_loaded(cache=True, theme=create()) is styles
     assert from_loaded(cache=True, theme=copy.copy(create())) is styles
 
 
-def test_cache_does_not_grow_with_themes_created_in_requests(
-    empty_cache: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+def test_rules_are_compared_only_with_the_last_ones(
+    empty_cache: list[Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("ludic.styles.collect._MAX_THEMES_PER_NAME", 3)
+    """With one rule for each of 100 customers, every page needed 60 ms for it."""
+    compared: list[Any] = []
+
+    def is_same(old: Any, new: Any) -> bool:
+        compared.append(old)
+        return bool(old == new)
+
+    monkeypatch.setattr("ludic.styles.collect._is_same", is_same)
+    for index in range(20):
+        rules: Any = {".customer": {"width": f"{index}px"}}
+        from_loaded(cache=True, theme=LightTheme(name=f"a{index}", styles=rules))
+        assert len(compared) <= 2 * index
+    # The same rules are still shared, although another theme was in between
+    first, _, last = (
+        from_loaded(cache=True, theme=theme)
+        for theme in (LightTheme(), LightTheme(styles=rules), DarkTheme())
+    )
+    assert first.rules is last.rules
+
+
+def test_cache_does_not_grow_with_themes_created_in_requests(
+    empty_cache: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ludic.styles.collect._MAX_THEMES", 3)
     for width in range(10):
-        theme = LightTheme(measure=Size(width, "ch"))
+        name = f"customer-{width // 2}"
+        theme = LightTheme(name=name, line_height=width)
         styles = from_loaded(cache=True, theme=theme)
         assert from_loaded(cache=True, theme=theme) is styles
         assert styles.css == format_styles(from_loaded(theme=theme))
-    [(_, entries)] = empty_cache.values()
-    assert len(entries) == 3
+    assert len(empty_cache) == 3
+    # The large part is there only once
+    assert len({id(entry.styles.rules) for entry in empty_cache}) == 1

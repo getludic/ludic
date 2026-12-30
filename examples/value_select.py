@@ -59,6 +59,5 @@ async def index(request: Request) -> Page:
 
 
 @app.get("/models/")
-async def models(request: Request) -> div:
-    make = request.query_params.get("make", "audi")
+async def models(make: str = "audi") -> div:
     return render_models(make)

@@ -83,8 +83,10 @@ def _get_children_type(ctx: ClassDefContext, element: Instance) -> Type:
         if isinstance(get_proper_type(child), UninhabitedType):  # NoChildren
             return child
         # The same as ``ludic.types.Nested``
-        sequence = ctx.api.named_type("typing.Sequence", [child])
-        generator = ctx.api.named_type("typing.Iterator", [child])
+        inner = ctx.api.named_type("typing.Sequence", [child])
+        item = UnionType.make_union([child, inner])
+        sequence = ctx.api.named_type("typing.Sequence", [item])
+        generator = ctx.api.named_type("typing.Iterator", [item])
         return UnionType.make_union([child, sequence, generator])
     fallback = ctx.api.named_type("builtins.tuple")
     return UnpackType(TupleType(list(element.args[:-1]), fallback))

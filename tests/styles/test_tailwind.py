@@ -118,10 +118,12 @@ def test_values_stay_in_their_rule_and_layer(value: str) -> None:
 
 def test_dark_styles() -> None:
     html = Head(dark_theme=DarkTheme(), tailwind=True).to_html()
-    dark = format_styles(from_loaded(theme=DarkTheme()))
+    light, dark = (from_loaded(cache=True, theme=x()) for x in (LightTheme, DarkTheme))
+    changes = dark.get_changes(light)
+    assert changes and changes.startswith(":root { --ludic-color-scheme: dark; ")
     assert (
-        f'<style type="text/css" media="(prefers-color-scheme: dark)" '
-        f'id="{DARK_STYLES_ID}">\n@layer components {{\n{dark}\n}}\n</style>'
+        f'<style media="(prefers-color-scheme: dark)" id="{DARK_STYLES_ID}" '
+        f'type="text/css">\n@layer components {{\n{changes}\n}}\n</style>'
     ) in html
     assert html.count(LAYERS) == 1
 

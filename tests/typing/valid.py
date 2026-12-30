@@ -1,6 +1,8 @@
 """User code that every supported type checker must accept without errors."""
 
+from collections.abc import Iterator
 from datetime import date
+from decimal import Decimal
 from typing import (
     Any,
     Generic,
@@ -9,12 +11,16 @@ from typing import (
     TypeVar,
     Unpack,
     assert_type,
+    cast,
     override,
 )
 
-from starlette.datastructures import URL
+from django.http import HttpRequest
+from starlette.datastructures import URL, FormData
 from typing_extensions import TypedDict
 
+from ludic import catalog as c
+from ludic import svg as drawings
 from ludic.attrs import (
     Attrs,
     AttrText,
@@ -24,9 +30,13 @@ from ludic.attrs import (
     NoAttrs,
 )
 from ludic.base import BaseElement as BaseElement
-from ludic.catalog.buttons import ButtonPrimary
+from ludic.catalog import Kind
+from ludic.catalog.buttons import Button, ButtonLink, ButtonPrimary
+from ludic.catalog.charts import BarChart
 from ludic.catalog.forms import (
+    ChoiceField,
     FieldMeta,
+    Fields,
     Form,
     FormField,
     InputField,
@@ -35,11 +45,15 @@ from ludic.catalog.forms import (
     SelectField,
 )
 from ludic.catalog.headers import H1, Anchor
-from ludic.catalog.items import Pairs
-from ludic.catalog.layouts import Cluster, Stack
-from ludic.catalog.navigation import Navigation, NavItem
+from ludic.catalog.items import Key, Pairs, Value
+from ludic.catalog.layouts import Band, Cluster, Grid, Sidebar, Stack, WithSidebar
+from ludic.catalog.lists import Item
+from ludic.catalog.messages import Message, Title
+from ludic.catalog.navigation import Navigation, NavItem, Pagination
 from ludic.catalog.pages import Body, Head, HtmlPage
+from ludic.catalog.stats import Stat
 from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow, create_rows
+from ludic.catalog.tabs import Tab, Tabs
 from ludic.catalog.typography import Link, Paragraph
 from ludic.compiler import compiled
 from ludic.components import Block, Component, ComponentStrict
@@ -51,9 +65,14 @@ from ludic.html import (
     body,
     br,
     button,
+    circle,
+    data,
+    dd,
     details,
     dialog,
     div,
+    dl,
+    dt,
     fieldset,
     form,
     h1,
@@ -67,6 +86,7 @@ from ludic.html import (
     label,
     legend,
     li,
+    line,
     meta,
     optgroup,
     option,
@@ -86,9 +106,20 @@ from ludic.html import (
     ul,
 )
 from ludic.html import link as head_link
-from ludic.styles.types import CSSProperties
+from ludic.styles.themes import (
+    Buttons,
+    Colors,
+    DarkTheme,
+    Fonts,
+    Header,
+    Headers,
+    LightTheme,
+    Sizes,
+)
+from ludic.styles.types import BaseSize, Color, ColorRange, CSSProperties
 from ludic.types import AnyChildren, JavaScript, NoChildren, TAttrs, TChildrenArgs
 from ludic.web import Endpoint, LudicApp, Request
+from ludic.web.parsers import ListParser, Parser
 
 app = LudicApp()
 
@@ -370,6 +401,19 @@ ranges = div(
     input(type="time", min="09:00", max="17:30"),
 )
 drawing = svg(svg(width=24, height=1.5), width="100%", height="2em")
+chart = drawings.svg(
+    drawings.title("Orders"),
+    [drawings.rect(x=i * 30, y=1.5, height=n) for i, n in enumerate([1, 2.5])],
+    drawings.g(
+        drawings.text("Mon", x="50%", text_anchor="middle", class_=None),
+        circle(cx=5, cy=1.5, r="2", stroke_width=2),
+        line(x1=0, x2=1.5, y1="0", y2=None),
+        hx_get="/",
+        fill=t"url(#{'a'})",
+    ),
+    drawings.linearGradient(drawings.stop(offset=0.5), gradient_units="userSpaceOnUse"),
+    view_box="0 0 220 120",
+)
 htmx_history = div(
     div(hx_push_url=True),
     div(hx_push_url=False),
@@ -416,6 +460,33 @@ modern: CSSProperties = {
     "scale": 1.5,
     "-webkit-line-clamp": 3,
 }
+numbers: CSSProperties = {
+    "margin": 0,
+    "z-index": 10,
+    "opacity": 0.5,
+    "font-weight": 900,
+    "order": -1,
+    "flex": 1,
+    "aspect-ratio": 1.5,
+    "grid-column": 2,
+    "padding": 0 if wrapped.attrs else "1rem",
+    "animation-iteration-count": "infinite",
+}
+corners: CSSProperties = {
+    "corner-shape": "round scoop superellipse(1.5) notch",
+    "corner-top-left-shape": "squircle",
+}
+# Variables, for which the type has no names
+gap: CSSProperties = cast(Any, {"--my-gap": "1rem"})
+LightTheme(styles={"body": gap | CSSProperties({"color": "red"}), "h1": corners})
+with_numbers = div("x", style={"margin": 0, "opacity": 0.5, "font-weight": "bold"})
+rules_with_numbers = style(
+    {
+        ".a": {"margin": 0, "z-index": 10, "color": "red"},
+        ("h1", "h2"): {"font-weight": 900, "border": 0, "opacity": 0.5},
+        "@media print": {".b": {"order": 2, "inset": 0}},
+    }
+)
 extra = div("x", attrs={"@click": "open = true"}, style={"color": "red"})
 alpine_data: dict[str, bool] = {"open": False}
 alpine_elements = div(
@@ -425,7 +496,15 @@ alpine_elements = div(
     div(attrs={"x-bind": {"@click": t"save({1})", "title": "a"}}),
     attrs={"x-data": {}},
 )
-box = Block(Cluster(ButtonPrimary("Save", type="submit", classes=["large"])))
+box = Block(Cluster(ButtonPrimary("Save", type="submit", size="large")))
+looks = Band(
+    Button(b("Save"), " now", kind="primary", size=None),
+    ButtonLink(b("New"), " order", to="/", kind="danger", size="small"),
+    Message(Title("Saved"), "x", kind="success"),
+    Link(b("x"), None, to="/"),
+    invert=True,
+    transparent=None,
+)
 
 
 def error_attrs(name: str, error: str | None) -> GlobalAttrs:
@@ -618,6 +697,14 @@ class CardPairs(Component[NoChildren, CardAttrs]):
 Pairs(items={"name": "x", "age": 1}.items())
 Pairs(items=[("name", "x"), ("age", 1)])
 Stack("x", data_id=1, id="x")
+layouts = [
+    Stack("x", gap="m"),
+    Stack("x", gap="1.5rem" if box.attrs else None),
+    Stack("x", gap=box.theme.sizes.m),
+    Cluster("x", justify="space-between", align="baseline", wrap=False),
+    Grid(map(li, ["a"]), cell_size="15rem", hx_get="/"),
+    WithSidebar(Sidebar("x"), "y", side_width="20rem", gap="none"),
+]
 PlainText("x", id="X", x_data="{}", data_id="x")
 plain_text = PlainText("x", id="X", x_data="{}")
 small_button = SmallButton("x", name="x")
@@ -652,6 +739,201 @@ ul(reversed(rows))
 ul(iter(rows))
 Stack(map(li, ["a"]), reversed(rows))
 p(("a", 1, b("x")), [b("y")], t"{rows}")
+# And lists in them, such as pairs
+terms = {"Name": "Ann", "Age": "7"}
+pairs = dl((dt(term), dd(text)) for term, text in terms.items())
+more_pairs = Stack(
+    dl([(dt(term), dd(text)) for term, text in terms.items()], dt("x"), id="x"),
+    dl([dt("x"), [dd("a"), None], None]),
+    dl(zip(map(dt, terms), map(dd, terms.values()), strict=True)),
+    ((term, b(text)) for term, text in terms.items()),
+)
+Card([("x", b("y")), "z"], heading="x")
 Card([b("x"), "y"], heading="x")
 TypedCard("x", heading="x")
 Blank([b("x")])
+
+# Fields one by one
+one = Fields({"email": "a@b.cz"}, {"email": "Taken"}, spec=PersonAttrs)
+sizes: dict[str, str] = {"s": "Small"}
+size_choices: list[tuple[str, str]] = [("s", "Small")]
+size_groups: dict[str, dict[str, str]] = {"Adults": sizes}
+Form(
+    one("email", type="email", autocomplete="email", required=True, hx_get="/"),
+    one("size", options=sizes, label=t"Size {1}"),
+    one("size", options=["s", "m"]),
+    one("size", options=(size for size in sizes)),
+    one("post", type="radio", options={"a": t"{b('A')}", "b": b("B"), "c": "C"}),
+    one(
+        "day",
+        options=[Option("Full", value="1", disabled=True), ("2", "Friday"), "3"],
+        placeholder="When?",
+    ),
+    one("size", options=size_choices, type="radio"),
+    one("size", options=size_choices, type="select"),
+    FieldMeta(kind="hidden").format("id", 1),
+    one("size", options=[Option("S", value=size) for size in sizes]),
+    one("day", options={"October": {"1": "Thursday"}, "November": {"2": b("Friday")}}),
+    one("day", options={"October": [("1", "Thursday"), Option("Full")], "x": "Other"}),
+    one("size", options=size_groups),
+    one("size", options={"": "Any", **sizes}),
+    one("size", options={"": "Any", **size_groups}),
+    one("size", options=(Option(size) for size in sizes)),
+    one("size", options=[("", "Any"), *sizes.items()]),
+    SelectField(optgroup(Option("S"), label="Sizes"), Option("M")),
+    ChoiceField(choices=[("s", "Small"), Option("Large", value="l", disabled=True)]),
+    one("note", type="textarea", rows=4, label=None),
+    one("agree", type="checkbox", checked=True),
+    ChoiceField(choices=size_choices, selected=None),
+    ChoiceField(choices=[("s", b("Small"))]),
+)
+
+
+# Rows of a table from dictionaries, also from a TypedDict
+order_list: list[PersonAttrs] = []
+plain_rows = [{"Name": "Ann", "Age": 7}, {"Name": "Joe", "Age": 8}]
+dict_table = Table(plain_rows)
+assert_type(dict_table, Table[TableHead, TableRow])
+Stack(
+    Table(
+        ({"Name": a(x, href="/"), "Text": t"{b(x)}", "Total": 1.5} for x in "ab"),
+        TableRow(td("Total", colspan=2), 3),
+        sort={"Name": "name"},
+        url=URL("/"),
+        empty="Nobody.",
+        id="people",
+    ),
+    Table(order_list, empty=p("Nobody.")),
+    Table([{"Name": "Ann"}], sort=None, url="/?sort=name"),
+    dict_table,
+)
+strict_table = Table(TableHead("Name"), TableRow("Ann"))
+assert_type(strict_table, Table[TableHead, TableRow])
+
+# Menus from dictionaries
+Stack(
+    Navigation({"Home": "/", "Orders": "/orders"}, current=URL("/orders"), id="menu"),
+    Navigation({"Home": "/"}, NavItem("Orders", to="/orders"), current="/orders"),
+    Navigation([("Home", "/"), ("Orders", t"/orders/{1}")]),
+    Navigation((name, f"/{name}") for name in "ab"),
+)
+
+# Data as the first argument
+any_person: PersonAttrs = {"id": 1, "name": "Joe"}
+Stack(
+    Pairs({"name": "x", "age": 1, "Link": a("x")}, id="x"),
+    Pairs(any_person),
+    Pairs(any_person.items()),
+    Pairs([("Name", "x"), ("Age", 1), ("Link", a("x")), ("Phone", None)]),
+    Pairs(((name, 1) for name in "ab"), Key("x"), Value("y")),
+    Tabs({"First": "Text", "Second": p("x")}, name="x"),
+    Tabs({"First": [p("x"), p("y")]}),
+    Tabs([("First", "Text"), ("Second", t"{b('x')}")]),
+    Tabs(Tab("x", label="First"), None),
+    Pagination(page=2, pages=7, url=URL("/"), previous="Zpět", next=None, id="x"),
+)
+
+years = {"Jan": {"2025": 4930, "2026": 4570}, "Feb": {"2025": 8340}}
+Stack(
+    BarChart({"Mon": 40, "Tue": 75, "Wed": 100}),
+    BarChart(
+        {"Jan": {"2025": 4930, "2026": 4570}, "Feb": {"2025": 8340, "2026": 9000}},
+        format="{:,} kWh",
+    ),
+    BarChart(
+        {"School": 37, "Fire station": 24, "Brenner cowshed": 37},
+        format="{:,} kWh",
+        kinds={"Fire station": "danger"},
+    ),
+    BarChart(years, format=lambda hours: f"{hours:.0f} h", aria_label=t"{1} year"),
+    BarChart({"Jan": {"2025": 4930, "2026": None}}),
+    BarChart({"Mon": 1.5, "Tue": None, "Wed": Decimal(1)}, kinds={"Mon": None}),
+    BarChart({person["name"]: person["id"] for person in people.values()}),
+    BarChart(years, kinds={"Jan": "danger"}, format=None),
+    BarChart([("Mon", 40), ("Tue", None), ("Mon", 1.5)]),
+    BarChart((person["name"], person["id"]) for person in people.values()),
+    BarChart(years.items()),
+)
+
+
+def give_parts() -> Iterator[str | BaseElement]:
+    yield from ("a", b("x"))
+
+
+# Numbers from a database, and functions that give the children one by one
+urgent: Kind = "danger"
+Stack(
+    Stat(Decimal("1.5"), label=Decimal(1), note="x", kind=urgent),
+    Item("x", note=Decimal(1), side=Decimal("4.50")),
+    TableRow("x", Decimal("4.50")),
+    td(Decimal("4.50")),
+    p(give_parts()),
+    div(["x", give_parts()], [give_parts()]),
+    Cluster(give_parts(), give_parts()),
+)
+
+# Choices with a note and a price
+Fields()("way", type="radio", options={"post": Item("Post", side="€4"), "x": "Shop"})
+ChoiceField(name="way", choices=[("post", Item("Post", note="Two days"))])
+
+# Forms that change parts of the page
+Form(p(), method="get", action=t"/{1}", refresh=["results"], hx_trigger="submit")
+Form(p(), refresh=None)
+
+# Pages without a head and a body
+HtmlPage(p("x"), None, "y", title=t"{1}", htmx_path="/htmx.js", lang="en", id="page")
+HtmlPage(Head(title="x"), p("x"), htmx_version="2.0.11", lang=None)
+HtmlPage(p("x"), title="x", compact=True)
+HtmlPage(Head(title="x"), Body(p("x"), compact=None))
+
+# All components under one name
+assert_type(c.Table(c.TableHead("Name"), c.TableRow("Ann")), Table[TableHead, TableRow])
+assert_type(c.Card("x"), c.Card)
+
+# Themes: a value is a text, and it is read as a color or a size
+theme = LightTheme(
+    measure="62ch",
+    colors=Colors(primary="#5b21b6", text=Color("#111"), danger=ColorRange(["#c00"])),
+    fonts=Fonts(size="1.125rem"),
+    headers=Headers(h1="3rem", h2=Header("2rem", anchor=True), weight=600),
+    sizes=Sizes() * 0.85,
+    buttons=Buttons(color="#fff"),
+    styles={"th, td": {"border": "none"}, "tr": {"& > td": {"padding": "0"}}},
+)
+theme.colors.primary = "#123456"
+DarkTheme(styles=lambda theme: {"a": {"color": theme.colors.primary}})
+assert_type(theme.colors.primary, Color)
+assert_type(theme.colors.primary.darken(1), Color)
+assert_type(theme.headers.h1.size * 2, BaseSize)
+assert_type(theme.sizes, Sizes)
+assert_type(theme.buttons.color, Color | None)
+
+
+# Forms of Django and Starlette
+class BookAttrs(Attrs):
+    title: str
+    year: int
+
+
+def read_in_django(request: HttpRequest) -> Fields:
+    parser = Parser[BookAttrs](request.POST)
+    assert_type(parser.validate(), BookAttrs)
+    assert_type(ListParser[BookAttrs](request.POST).validate(), list[BookAttrs])
+    return Fields(parser.form_data)
+
+
+async def read_in_starlette(request: Request) -> Fields:
+    parser = Parser[BookAttrs](await request.form())
+    assert_type(parser.validate(), BookAttrs)
+    assert_type(parser.form_data, FormData)
+    return Fields(parser.form_data)
+
+
+# Numbers as values
+Stack(
+    input(type="number", value=1),
+    InputField(name="quantity", type="number", value=1.5),
+    select(option("One", value=1), option("None", value=0)),
+    button("Third", name="page", value=3),
+    data("Three", value=3),
+)

@@ -2,9 +2,11 @@ import functools
 from typing import Any
 
 import pytest
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request as StarletteRequest
 from starlette.responses import PlainTextResponse
-from starlette.routing import WebSocketRoute
+from starlette.routing import Mount, WebSocketRoute
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
@@ -305,3 +307,49 @@ def test_websocket() -> None:
             websocket.receive_text()
     assert info.value.code == 4000
     assert len(errors) == 1
+
+
+def test_request_is_the_same_as_in_other_handlers() -> None:
+    """It finds the address of a function, also if no handler has run before."""
+
+    async def fail(scope: Any, receive: Any, send: Any) -> None:
+        raise RuntimeError
+
+    def with_middleware(app: Any) -> Any:
+        async def run(scope: Any, receive: Any, send: Any) -> None:
+            is_failing = scope.get("path") == "/middleware"
+            await (fail if is_failing else app)(scope, receive, send)
+
+        return run
+
+    def home() -> p:
+        raise ConflictError
+
+    async def show(request: Request, exc: Exception) -> p:
+        # Starlette gives nothing to read to the handler of all exceptions
+        is_other = isinstance(exc, RuntimeError)
+        sent = "abc" if is_other else (await request.body()).decode()
+        return p(request.url_path_for(home), " ", type(exc).__name__, " ", sent)
+
+    def show_sync(request: StarletteRequest) -> p:
+        assert isinstance(request, Request)
+        return p(request.url_path_for(home))
+
+    middleware = [Middleware(with_middleware)]
+    app = LudicApp(middleware=middleware, exception_handlers={405: show_sync})
+    app.get("/home")(home)
+    for key in (404, ConflictError, Exception):
+        app.add_exception_handler(key, show)
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.post("/home").text == "<p>/home</p>"
+    for path, text in {
+        "/missing": "/home HTTPException",
+        "/home": "/home ConflictError",
+        "/middleware": "/home RuntimeError",
+    }.items():
+        response = client.request("GET", path, content="abc")
+        assert response.text == f"<p>{text} abc</p>"
+
+    outer = Starlette(routes=[Mount("/in", app)])
+    client = TestClient(outer)
+    assert client.get("/in/missing").text == "<p>/in/home HTTPException </p>"

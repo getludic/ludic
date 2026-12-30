@@ -12,7 +12,6 @@ from .attrs import (
     BlockquoteAttrs,
     ButtonAttrs,
     CanvasAttrs,
-    CircleAttrs,
     ColAttrs,
     DataAttrs,
     DelAttrs,
@@ -32,7 +31,6 @@ from .attrs import (
     InsAttrs,
     LabelAttrs,
     LiAttrs,
-    LineAttrs,
     MapAttrs,
     MetaAttrs,
     MeterAttrs,
@@ -43,8 +41,6 @@ from .attrs import (
     OptionAttrs,
     OutputAttrs,
     ParamAttrs,
-    PathAttrs,
-    PolylineAttrs,
     ProgressAttrs,
     QAttrs,
     ScriptAttrs,
@@ -52,7 +48,6 @@ from .attrs import (
     SlotAttrs,
     SourceAttrs,
     StyleAttrs,
-    SvgAttrs,
     TdAttrs,
     TextAreaAttrs,
     ThAttrs,
@@ -65,7 +60,6 @@ from .attrs import (
     _BlockquoteAttrs,
     _ButtonAttrs,
     _CanvasAttrs,
-    _CircleAttrs,
     _ColAttrs,
     _DataAttrs,
     _DelAttrs,
@@ -85,7 +79,6 @@ from .attrs import (
     _InsAttrs,
     _LabelAttrs,
     _LiAttrs,
-    _LineAttrs,
     _MapAttrs,
     _MetaAttrs,
     _MeterAttrs,
@@ -95,8 +88,6 @@ from .attrs import (
     _OptionAttrs,
     _OutputAttrs,
     _ParamAttrs,
-    _PathAttrs,
-    _PolylineAttrs,
     _ProgressAttrs,
     _QAttrs,
     _ScriptAttrs,
@@ -104,7 +95,6 @@ from .attrs import (
     _SlotAttrs,
     _SourceAttrs,
     _StyleAttrs,
-    _SvgAttrs,
     _TdAttrs,
     _TextAreaAttrs,
     _ThAttrs,
@@ -130,6 +120,11 @@ from .styles import (
 from .styles.collect import CachedStyles
 from .styles.themes import get_context_theme
 from .styles.types import TTheme
+from .svg import circle as circle
+from .svg import line as line
+from .svg import path as path
+from .svg import polyline as polyline
+from .svg import svg as svg
 from .types import (
     AnyChildren,
     ComplexChildren,
@@ -142,48 +137,46 @@ from .types import (
 )
 
 
-class div(Element[AnyChildren, GlobalAttrs]):
+# Most elements take the same, so they inherit the ``__init__`` that checkers read.
+class _AnyElement(Element[AnyChildren, GlobalAttrs]):
+    def __init__(
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
+    ) -> None:
+        self._init_element(children, attrs)
+
+
+class _ComplexElement(Element[ComplexChildren, GlobalAttrs]):
+    def __init__(
+        self,
+        *children: Nested[ComplexChildren | None],
+        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
+    ) -> None:
+        self._init_element(children, attrs)
+
+
+class _EmptyElement(Element[NoChildren, GlobalAttrs]):
+    def __init__(
+        self, *children: NoChildren, **attrs: Unpack[_GlobalAttrs[AttrText, None]]
+    ) -> None:
+        self._init_element(children, attrs)
+
+
+class div(_AnyElement):
     html_name = "div"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class span(Element[AnyChildren, GlobalAttrs]):
+class span(_AnyElement):
     html_name = "span"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class main(Element[AnyChildren, GlobalAttrs]):
+class main(_AnyElement):
     html_name = "main"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class p(Element[AnyChildren, GlobalAttrs]):
+class p(_AnyElement):
     html_name = "p"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class a(Element[AnyChildren, HyperlinkAttrs]):
@@ -197,14 +190,9 @@ class a(Element[AnyChildren, HyperlinkAttrs]):
         self._init_element(children, attrs)
 
 
-class br(Element[NoChildren, GlobalAttrs]):
+class br(_EmptyElement):
     void_element = True
     html_name = "br"
-
-    def __init__(
-        self, *children: NoChildren, **attrs: Unpack[_GlobalAttrs[AttrText, None]]
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class button(Element[AnyChildren, ButtonAttrs]):
@@ -251,59 +239,24 @@ class th(Element[AnyChildren, ThAttrs]):
         self._init_element(children, attrs)
 
 
-class tr(Element[ComplexChildren, GlobalAttrs]):
+class tr(_ComplexElement):
     html_name = "tr"
 
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class thead(Element[ComplexChildren, GlobalAttrs]):
+class thead(_ComplexElement):
     html_name = "thead"
 
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class tbody(Element[ComplexChildren, GlobalAttrs]):
+class tbody(_ComplexElement):
     html_name = "tbody"
 
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class tfoot(Element[ComplexChildren, GlobalAttrs]):
+class tfoot(_ComplexElement):
     html_name = "tfoot"
 
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class table(Element[ComplexChildren, GlobalAttrs]):
+class table(_ComplexElement):
     html_name = "table"
-
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class li(Element[AnyChildren, LiAttrs]):
@@ -317,15 +270,8 @@ class li(Element[AnyChildren, LiAttrs]):
         self._init_element(children, attrs)
 
 
-class ul(Element[ComplexChildren, GlobalAttrs]):
+class ul(_ComplexElement):
     html_name = "ul"
-
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class ol(Element[ComplexChildren, OlAttrs]):
@@ -339,48 +285,20 @@ class ol(Element[ComplexChildren, OlAttrs]):
         self._init_element(children, attrs)
 
 
-class dt(Element[AnyChildren, GlobalAttrs]):
+class dt(_AnyElement):
     html_name = "dt"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class dd(Element[AnyChildren, GlobalAttrs]):
+class dd(_AnyElement):
     html_name = "dd"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class dl(Element[ComplexChildren, GlobalAttrs]):
+class dl(_ComplexElement):
     html_name = "dl"
 
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class section(Element[AnyChildren, GlobalAttrs]):
+class section(_AnyElement):
     html_name = "section"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class input(Element[NoChildren, InputAttrs]):
@@ -404,15 +322,8 @@ class output(Element[AnyChildren, OutputAttrs]):
         self._init_element(children, attrs)
 
 
-class legend(Element[AnyChildren, GlobalAttrs]):
+class legend(_AnyElement):
     html_name = "legend"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class option(Element[AnyChildren, OptionAttrs]):
@@ -426,18 +337,13 @@ class option(Element[AnyChildren, OptionAttrs]):
         self._init_element(children, attrs)
 
 
-class selectedcontent(Element[NoChildren, GlobalAttrs]):
+class selectedcontent(_EmptyElement):
     """A copy of the selected option, filled in by the browser.
 
     It belongs into the ``button`` which is the first child of a ``select``.
     """
 
     html_name = "selectedcontent"
-
-    def __init__(
-        self, *children: NoChildren, **attrs: Unpack[_GlobalAttrs[AttrText, None]]
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class optgroup(Element[AnyChildren, OptgroupAttrs]):
@@ -511,136 +417,32 @@ class img(Element[NoChildren, ImgAttrs]):
         self._init_element(children, attrs)
 
 
-class svg(Element[AnyChildren, SvgAttrs]):
-    html_name = "svg"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_SvgAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-
-class circle(Element[AnyChildren, CircleAttrs]):
-    html_name = "circle"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_CircleAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-
-class line(Element[AnyChildren, LineAttrs]):
-    html_name = "line"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_LineAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-
-class path(Element[AnyChildren, PathAttrs]):
-    html_name = "path"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_PathAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-
-class polyline(Element[AnyChildren, PolylineAttrs]):
-    html_name = "polyline"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_PolylineAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-
-class b(Element[AnyChildren, GlobalAttrs]):
+class b(_AnyElement):
     html_name = "b"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class i(Element[AnyChildren, GlobalAttrs]):
+class i(_AnyElement):
     html_name = "i"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class s(Element[AnyChildren, GlobalAttrs]):
+class s(_AnyElement):
     html_name = "s"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class u(Element[AnyChildren, GlobalAttrs]):
+class u(_AnyElement):
     html_name = "u"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class strong(Element[AnyChildren, GlobalAttrs]):
+class strong(_AnyElement):
     html_name = "strong"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class em(Element[AnyChildren, GlobalAttrs]):
+class em(_AnyElement):
     html_name = "em"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class mark(Element[AnyChildren, GlobalAttrs]):
+class mark(_AnyElement):
     html_name = "mark"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class del_(Element[AnyChildren, DelAttrs]):
@@ -665,70 +467,28 @@ class ins(Element[AnyChildren, InsAttrs]):
         self._init_element(children, attrs)
 
 
-class header(Element[AnyChildren, GlobalAttrs]):
+class header(_AnyElement):
     html_name = "header"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class big(Element[AnyChildren, GlobalAttrs]):
+class big(_AnyElement):
     html_name = "big"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class small(Element[AnyChildren, GlobalAttrs]):
+class small(_AnyElement):
     html_name = "small"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class code(Element[AnyChildren, GlobalAttrs]):
+class code(_AnyElement):
     html_name = "code"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class pre(Element[AnyChildren, GlobalAttrs]):
+class pre(_AnyElement):
     html_name = "pre"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class cite(Element[AnyChildren, GlobalAttrs]):
+class cite(_AnyElement):
     html_name = "cite"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class blockquote(Element[AnyChildren, BlockquoteAttrs]):
@@ -742,81 +502,32 @@ class blockquote(Element[AnyChildren, BlockquoteAttrs]):
         self._init_element(children, attrs)
 
 
-class abbr(Element[AnyChildren, GlobalAttrs]):
+class abbr(_AnyElement):
     html_name = "abbr"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class h1(Element[AnyChildren, GlobalAttrs]):
+class h1(_AnyElement):
     html_name = "h1"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class h2(Element[AnyChildren, GlobalAttrs]):
+class h2(_AnyElement):
     html_name = "h2"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class h3(Element[AnyChildren, GlobalAttrs]):
+class h3(_AnyElement):
     html_name = "h3"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class h4(Element[AnyChildren, GlobalAttrs]):
+class h4(_AnyElement):
     html_name = "h4"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class h5(Element[AnyChildren, GlobalAttrs]):
+class h5(_AnyElement):
     html_name = "h5"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class h6(Element[AnyChildren, GlobalAttrs]):
+class h6(_AnyElement):
     html_name = "h6"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class title(Element[PrimitiveChildren | Template, NoAttrs]):
@@ -844,6 +555,30 @@ class link(Element[NoChildren, HeadLinkAttrs]):
         self, *children: NoChildren, **attrs: Unpack[_HeadLinkAttrs[AttrText, None]]
     ) -> None:
         self._init_element(children, attrs)
+
+
+def _find_needed(component: type[BaseElement], theme: Any) -> Iterator[Any]:
+    """Get the components of the catalog whose class this one has without its rules.
+
+    ``ButtonLink`` has the class of ``Button``, for example. They are always loaded
+    together, so the result does not depend on what else an application imports.
+    """
+    from .components import _CATALOG
+
+    def get_rules(cls: Any) -> set[str]:
+        own = getattr(cls, "styles", None) or {}
+        rules = style(own.children[0], theme) if isinstance(own, style) else own
+        keys = [key if isinstance(key, tuple) else (key,) for key in rules]
+        return {str(name) for key in keys for name in key}
+
+    bases = [x for x in component.__mro__ if x.__module__.startswith("ludic.catalog.")]
+    names = {f".{name}" for x in bases for name in vars(x).get("classes", ())}
+    names -= get_rules(component) if names else set()
+    for other in [*_CATALOG] if names else ():
+        name = f".{other.classes[0]}" if len(other.classes) == 1 else ""
+        if name in names and name in get_rules(other):
+            names.remove(name)
+            yield other
 
 
 class style(Generic[TTheme], BaseElement, GlobalStyles):
@@ -887,6 +622,10 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
     ) -> Self:
         """Create a style element with the styles of the given components.
 
+        A component of the catalog that looks like another one, such as ``ButtonLink``
+        like ``Button``, brings its styles too. The components that it has inside, or
+        that it is a part of, have to be in the list.
+
         Args:
             *components: The components to collect the styles from.
             theme: The theme to render the styles with, the default theme if None.
@@ -894,7 +633,9 @@ class style(Generic[TTheme], BaseElement, GlobalStyles):
         """
         if attrs.get("type") is None:
             attrs["type"] = "text/css"
-        return cls(from_components(*components, theme=theme), **attrs)
+        needed = (item for x in components for item in _find_needed(x, theme))
+        styles = from_components(*dict.fromkeys((*needed, *components)), theme=theme)
+        return cls(styles, **attrs)
 
     @classmethod
     def load(
@@ -1029,15 +770,8 @@ class script(Element[PrimitiveChildren | Template, ScriptAttrs]):
         )
 
 
-class noscript(Element[AnyChildren, GlobalAttrs]):
+class noscript(_AnyElement):
     html_name = "noscript"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class meta(Element[NoChildren, MetaAttrs]):
@@ -1059,26 +793,12 @@ class head(Element[AnyChildren, NoAttrs]):
         self._init_element(children, attrs)
 
 
-class body(Element[AnyChildren, GlobalAttrs]):
+class body(_AnyElement):
     html_name = "body"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class footer(Element[AnyChildren, GlobalAttrs]):
+class footer(_AnyElement):
     html_name = "footer"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class html(ElementStrict[head, body, HtmlTagAttrs]):
@@ -1102,37 +822,16 @@ class iframe(Element[NoChildren, IframeAttrs]):
         self._init_element(children, attrs)
 
 
-class article(Element[AnyChildren, GlobalAttrs]):
+class article(_AnyElement):
     html_name = "article"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class address(Element[AnyChildren, GlobalAttrs]):
+class address(_AnyElement):
     html_name = "address"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class caption(Element[AnyChildren, GlobalAttrs]):
+class caption(_AnyElement):
     html_name = "caption"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class col(Element[NoChildren, ColAttrs]):
@@ -1145,15 +844,8 @@ class col(Element[NoChildren, ColAttrs]):
         self._init_element(children, attrs)
 
 
-class colgroup(Element[AnyChildren, GlobalAttrs]):
+class colgroup(_AnyElement):
     html_name = "colgroup"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class area(Element[NoChildren, AreaAttrs]):
@@ -1166,15 +858,8 @@ class area(Element[NoChildren, AreaAttrs]):
         self._init_element(children, attrs)
 
 
-class aside(Element[AnyChildren, GlobalAttrs]):
+class aside(_AnyElement):
     html_name = "aside"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class source(Element[NoChildren, SourceAttrs]):
@@ -1208,26 +893,12 @@ class base(Element[NoChildren, BaseAttrs]):
         self._init_element(children, attrs)
 
 
-class bdi(Element[AnyChildren, GlobalAttrs]):
+class bdi(_AnyElement):
     html_name = "bdi"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class bdo(Element[AnyChildren, GlobalAttrs]):
+class bdo(_AnyElement):
     html_name = "bdo"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class canvas(Element[AnyChildren, CanvasAttrs]):
@@ -1252,15 +923,8 @@ class data(Element[AnyChildren, DataAttrs]):
         self._init_element(children, attrs)
 
 
-class datalist(Element[AnyChildren, GlobalAttrs]):
+class datalist(_AnyElement):
     html_name = "datalist"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class details(Element[AnyChildren, DetailsAttrs]):
@@ -1274,15 +938,8 @@ class details(Element[AnyChildren, DetailsAttrs]):
         self._init_element(children, attrs)
 
 
-class dfn(Element[AnyChildren, GlobalAttrs]):
+class dfn(_AnyElement):
     html_name = "dfn"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class dialog(Element[AnyChildren, DialogAttrs]):
@@ -1306,37 +963,16 @@ class embed(Element[NoChildren, EmbedAttrs]):
         self._init_element(children, attrs)
 
 
-class figcaption(Element[AnyChildren, GlobalAttrs]):
+class figcaption(_AnyElement):
     html_name = "figcaption"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class figure(Element[AnyChildren, GlobalAttrs]):
+class figure(_AnyElement):
     html_name = "figure"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class hgroup(Element[ComplexChildren, GlobalAttrs]):
+class hgroup(_ComplexElement):
     html_name = "hgroup"
-
-    def __init__(
-        self,
-        *children: Nested[ComplexChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class hrgroup(Element[AnyChildren, GlobalAttrs]):
@@ -1358,25 +994,13 @@ class hrgroup(Element[AnyChildren, GlobalAttrs]):
         self._init_element(children, attrs)
 
 
-class hr(Element[NoChildren, GlobalAttrs]):
+class hr(_EmptyElement):
     void_element = True
     html_name = "hr"
 
-    def __init__(
-        self, *children: NoChildren, **attrs: Unpack[_GlobalAttrs[AttrText, None]]
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class kbd(Element[AnyChildren, GlobalAttrs]):
+class kbd(_AnyElement):
     html_name = "kbd"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class map(Element[AnyChildren, MapAttrs]):
@@ -1390,15 +1014,8 @@ class map(Element[AnyChildren, MapAttrs]):
         self._init_element(children, attrs)
 
 
-class menu(Element[AnyChildren, GlobalAttrs]):
+class menu(_AnyElement):
     html_name = "menu"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class meter(Element[AnyChildren, MeterAttrs]):
@@ -1412,15 +1029,8 @@ class meter(Element[AnyChildren, MeterAttrs]):
         self._init_element(children, attrs)
 
 
-class nav(Element[AnyChildren, GlobalAttrs]):
+class nav(_AnyElement):
     html_name = "nav"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class object(Element[AnyChildren, ObjectAttrs]):
@@ -1444,15 +1054,8 @@ class param(Element[NoChildren, ParamAttrs]):
         self._init_element(children, attrs)
 
 
-class picture(Element[AnyChildren, GlobalAttrs]):
+class picture(_AnyElement):
     html_name = "picture"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class progress(Element[AnyChildren, ProgressAttrs]):
@@ -1477,59 +1080,24 @@ class q(Element[AnyChildren, QAttrs]):
         self._init_element(children, attrs)
 
 
-class rp(Element[AnyChildren, GlobalAttrs]):
+class rp(_AnyElement):
     html_name = "rp"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class rt(Element[AnyChildren, GlobalAttrs]):
+class rt(_AnyElement):
     html_name = "rt"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class ruby(Element[AnyChildren, GlobalAttrs]):
+class ruby(_AnyElement):
     html_name = "ruby"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class samp(Element[AnyChildren, GlobalAttrs]):
+class samp(_AnyElement):
     html_name = "samp"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class search(Element[AnyChildren, GlobalAttrs]):
+class search(_AnyElement):
     html_name = "search"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class slot(Element[AnyChildren, SlotAttrs]):
@@ -1543,37 +1111,16 @@ class slot(Element[AnyChildren, SlotAttrs]):
         self._init_element(children, attrs)
 
 
-class sub(Element[AnyChildren, GlobalAttrs]):
+class sub(_AnyElement):
     html_name = "sub"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class summary(Element[AnyChildren, GlobalAttrs]):
+class summary(_AnyElement):
     html_name = "summary"
 
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
-
-class sup(Element[AnyChildren, GlobalAttrs]):
+class sup(_AnyElement):
     html_name = "sup"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class template(Element[AnyChildren, HtmlAttrs]):
@@ -1608,15 +1155,8 @@ class track(Element[NoChildren, TrackAttrs]):
         self._init_element(children, attrs)
 
 
-class var(Element[AnyChildren, GlobalAttrs]):
+class var(_AnyElement):
     html_name = "var"
-
-    def __init__(
-        self,
-        *children: Nested[AnyChildren | None],
-        **attrs: Unpack[_GlobalAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
 
 
 class video(Element[AnyChildren, VideoAttrs]):
@@ -1630,11 +1170,6 @@ class video(Element[AnyChildren, VideoAttrs]):
         self._init_element(children, attrs)
 
 
-class wbr(Element[NoChildren, GlobalAttrs]):
+class wbr(_EmptyElement):
     void_element = True
     html_name = "wbr"
-
-    def __init__(
-        self, *children: NoChildren, **attrs: Unpack[_GlobalAttrs[AttrText, None]]
-    ) -> None:
-        self._init_element(children, attrs)

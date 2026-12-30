@@ -34,7 +34,6 @@ repos:
         args: ["--ignore-missing-imports"]
         additional_dependencies:
           - types-cachetools
-          - typeguard
           - django
           - fastapi
           - pytest

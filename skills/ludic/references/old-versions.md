@@ -1,8 +1,24 @@
-# Ludic 1.5 and older
+# Ludic 1.6 and older
 
 If the project allows it, update Ludic. Otherwise write what works in its version. Every part below is for that version **and all older ones**, so read down to yours.
 
 **Security:** everything older than 1.6.0 and 0.5.29 has [known security bugs](https://github.com/getludic/ludic/security/advisories), so update at least to one of these two.
+
+## 1.6
+
+After an update from 1.6, a finished application looks different. `set_default_theme(LightTheme(look="1.6", colors=...))` gives its old look back, until Ludic 2.0. Do not use it for a new page.
+
+- **Not there yet:** `ludic.catalog` has no names, so import from the modules, `from ludic.catalog.tables import Table`. There is no `Band`, `Badge`, `Reel`, `Stat`, `Pagination` and `Fields`, no `invert` of `NavBar`, and no `kind` of `Card`, `Button`, `ButtonLink` and `Message`: write `ButtonPrimary` and `MessageSuccess`, and for a link `ButtonLink(..., classes=["primary"])`.
+- `Form` has no `refresh`, `Navigation` takes only `NavItem(..., active=True)` and no `current`, `Pairs` needs `items={...}`, `Tabs` needs `Tab(..., label="First")`, and `Table` takes only `TableHead` and `TableRow`, no dictionaries, `sort` and `empty`.
+- Layouts take no values such as `gap`, `justify` and `columns`. They have classes: `Cluster(..., classes=["justify-space-between"])`, `Stack(..., classes=["small"])`.
+- **The address** fills only parameters with `X | None`, always with a text. Write `page: str | None = None` and convert it. With `page: int = 1`, the value is always 1. A parameter of the path is a text, or a number with `{id:int}`: write `day: str`, convert it, and raise `NotFoundError`. Functions in `Annotated` do not run. For a form with `method="get"`, write `Parser[Move](request.query_params)` in the handler, as a parameter it is empty.
+- There is no `compact` of `HtmlPage` and no `ludic.svg`, and `hx_on_click` does nothing with htmx 4.
+- Type checkers report numbers in CSS, so write `"margin": "0"`, and lists inside of lists, so unpack them: `[*first, *second]`.
+- A theme has no `page_width`, and `Colors` no `card`: a card has the color of the page.
+- **Themes** take objects from `ludic.styles.types` and no texts: `Color("#1d4ed8")`, `Size(1.1)`, `Header(size=Size(3))`. `Colors(...)` without a color has the one of `LightTheme`, also in a `DarkTheme`, so write all of them there. Give links a readable shade: `primary=ColorRange(["#276662", "#4ecdc4", "#dbf5f3"], text="#237a74")`.
+- `Colors` has no `text`, `background`, `surface`, `line` and `mark`. They are `dark`, `white`, `light`, `light.darken(1)` and `warning.lighten(1)`. `Headers` has only `h1` to `h6`, and `Sizes() * 0.9` does not work.
+- A theme has no `styles`, and its values are no CSS variables. Your class is often weaker than the selectors of the catalog, so put it twice: `.offer.offer`.
+- **FastAPI, Starlette and Django** have no line for the styles: there is no `LinkedStyles`, and `LudicMiddleware` does nothing, so the styles are in every page.
 
 ## 1.5
 
@@ -60,6 +76,9 @@ Blank(*(li(name) for name in names))
 - **`List(li("One"))`** puts the `li` into another one. Use `Item` from `ludic.catalog.lists`.
 - `style={"background_color": "red"}` does nothing, write `"background-color"`.
 - `img(...)`, `InputField(...)` and other elements that cannot have children are false, so write `if icon is not None` instead of `if icon`.
+- `style.from_components(ButtonLink)` is empty, write `(Button, ButtonLink)`. `Form` also needs `Stack`, and `Hero` needs `Box`.
+- **There is no `not_empty`** in `ludic.web.parsers`. Write a function that raises a `ValidationError`.
+- **FastAPI** has no `add_ludic(app)`. Write `app.router.route_class = LudicRoute`. An exception handler returns `LudicResponse(page, 404)`.
 - **FastAPI:** a handler that returns `(element, status)` or a list sends JSON. Return `LudicResponse(element, status)` from `ludic.contrib.fastapi`.
 - **`Parser` in FastAPI** cannot be a parameter, the application does not start with it. Create it in the handler: `Parser[Book](await request.form())`. A file in it, also in a `LudicApp`, needs a function and `UploadFile` from `starlette.datastructures`, not from `fastapi`: `photo: Annotated[UploadFile, lambda file: file]`.
 - **Navigation:** `NavItem(active=True)` changes only the look, not `aria-current`.

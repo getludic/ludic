@@ -109,7 +109,7 @@ def _card(card: dict[str, Any]) -> Any:
                         h.dt["Open Tasks"],
                         h.dd[card["tasks"]],
                     ],
-                    h.span(class_="cluster")[
+                    h.div(class_="cluster")[
                         h.button(hx_post=card["url"], class_="btn primary")["Join"],
                         h.a(href=card["url"], class_="btn")["Detail"],
                     ],

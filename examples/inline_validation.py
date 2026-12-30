@@ -101,11 +101,12 @@ class EmailField(Endpoint[SignupAttrs]):
                 value=email or "",
                 maxlength=MAX_EMAIL_LENGTH,
                 hx_post=self.url_for(EmailField).path,
+                hx_target="#email-field",
+                hx_swap="outerHTML",
                 # Submitting the form aborts the validation request of the field.
                 hx_sync="closest form:abort",
             ),
             *([div(error, classes=["error-message"])] if error else []),
-            hx_target="this",
-            hx_swap="outerHTML",
+            id="email-field",
             classes=status,
         )

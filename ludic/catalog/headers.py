@@ -1,6 +1,6 @@
 from copy import copy
 from string.templatelib import Template
-from typing import Literal, Never, Unpack, override
+from typing import ClassVar, Literal, Never, Unpack, override
 
 from ludic.attrs import AttrText, _GlobalAttrs
 from ludic.components import Component, ComponentStrict
@@ -8,6 +8,7 @@ from ludic.format import format_attr_value
 from ludic.html import a, div, h1, h2, h3, h4, style
 from ludic.types import Nested
 
+from . import shared
 from .utils import text_to_kebab
 
 
@@ -32,13 +33,11 @@ class Anchor(Component[str, AnchorAttrs]):
             "a.anchor": {
                 "font-family": theme.fonts.secondary,
                 # Less visible than the heading, but still readable
-                "color": (
-                    f"color-mix(in srgb, {theme.colors.dark} 80%, {theme.colors.white})"
-                ),
+                "color": shared.get_quiet_text(theme, 90),
                 "text-decoration": "none",
             },
             "a.anchor:hover": {
-                "color": theme.colors.dark,
+                "color": theme.colors.text,
                 "text-decoration": "none",
             },
         }
@@ -86,25 +85,18 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
                 "flex-wrap": "wrap",
                 "justify-content": "flex-start",
             },
-            ".with-anchor > h1 + a": {
-                "margin-inline-start": theme.sizes.m,
-                "font-size": theme.headers.h1.size,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            ".with-anchor > h2 + a": {
-                "margin-inline-start": theme.sizes.s,
-                "font-size": theme.headers.h2.size,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            ".with-anchor > h3 + a": {
-                "margin-inline-start": theme.sizes.xs,
-                "font-size": theme.headers.h3.size,
-                "line-height": round(theme.line_height * 0.9, 2),
-            },
-            ".with-anchor > h4 + a": {
-                "margin-inline-start": theme.sizes.xxs,
-                "font-size": theme.headers.h4.size,
-                "line-height": round(theme.line_height * 0.9, 2),
+            **{
+                f".with-anchor > {name} + a": {
+                    "margin-inline-start": space,
+                    "font-size": getattr(theme.headers, name).size,
+                    "line-height": shared.get_heading_line_height(theme),
+                }
+                for name, space in (
+                    ("h1", theme.sizes.m),
+                    ("h2", theme.sizes.s),
+                    ("h3", theme.sizes.xs),
+                    ("h4", theme.sizes.xxs),
+                )
             },
         }
     )
@@ -143,89 +135,47 @@ class WithAnchor(ComponentStrict[h1 | h2 | h3 | h4 | str | Template, WithAnchorA
         )
 
 
-class H1(ComponentStrict[str | Template, WithAnchorAttrs]):
+class _Header(ComponentStrict[str | Template, WithAnchorAttrs]):
+    """What the headings below have in common."""
+
+    _element: ClassVar[type[h1 | h2 | h3 | h4]] = h1
+
+    def __init__(
+        self,
+        *children: *tuple[str | Template],
+        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
+    ) -> None:
+        self._init_element(children, attrs)
+
+    @override
+    def render(self) -> h1 | h2 | h3 | h4 | WithAnchor:
+        cls = self._element
+        header = cls(*self.children, **self.attrs_for(cls))
+        if anchor := self.attrs.get("anchor"):
+            return WithAnchor(header, anchor=anchor)
+        has_anchor = getattr(self.theme.headers, str(cls.html_name)).anchor
+        return WithAnchor(header) if has_anchor and anchor is not False else header
+
+
+class H1(_Header):
     """Component rendering as h1 with an optional clickable anchor."""
 
-    def __init__(
-        self,
-        *children: *tuple[str | Template],
-        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-    @override
-    def render(self) -> h1 | WithAnchor:
-        header = h1(*self.children, **self.attrs_for(h1))
-        anchor = self.attrs.get("anchor")
-        if anchor:
-            return WithAnchor(header, anchor=anchor)
-        elif self.theme.headers.h1.anchor and anchor is not False:
-            return WithAnchor(header)
-        else:
-            return header
+    _element = h1
 
 
-class H2(ComponentStrict[str | Template, WithAnchorAttrs]):
+class H2(_Header):
     """Component rendering as h2 with an optional clickable anchor."""
 
-    def __init__(
-        self,
-        *children: *tuple[str | Template],
-        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-    @override
-    def render(self) -> h2 | WithAnchor:
-        header = h2(*self.children, **self.attrs_for(h2))
-        anchor = self.attrs.get("anchor")
-        if anchor:
-            return WithAnchor(header, anchor=anchor)
-        elif self.theme.headers.h2.anchor and anchor is not False:
-            return WithAnchor(header)
-        else:
-            return header
+    _element = h2
 
 
-class H3(ComponentStrict[str | Template, WithAnchorAttrs]):
+class H3(_Header):
     """Component rendering as h3 with an optional clickable anchor."""
 
-    def __init__(
-        self,
-        *children: *tuple[str | Template],
-        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-    @override
-    def render(self) -> h3 | WithAnchor:
-        header = h3(*self.children, **self.attrs_for(h3))
-        anchor = self.attrs.get("anchor")
-        if anchor:
-            return WithAnchor(header, anchor=anchor)
-        elif self.theme.headers.h3.anchor and anchor is not False:
-            return WithAnchor(header)
-        else:
-            return header
+    _element = h3
 
 
-class H4(ComponentStrict[str | Template, WithAnchorAttrs]):
+class H4(_Header):
     """Component rendering as h4 with an optional clickable anchor."""
 
-    def __init__(
-        self,
-        *children: *tuple[str | Template],
-        **attrs: Unpack[_WithAnchorAttrs[AttrText, None]],
-    ) -> None:
-        self._init_element(children, attrs)
-
-    @override
-    def render(self) -> h4 | WithAnchor:
-        header = h4(*self.children, **self.attrs_for(h4))
-        anchor = self.attrs.get("anchor")
-        if anchor:
-            return WithAnchor(header, anchor=anchor)
-        elif self.theme.headers.h4.anchor and anchor is not False:
-            return WithAnchor(header)
-        else:
-            return header
+    _element = h4

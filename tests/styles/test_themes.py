@@ -72,7 +72,7 @@ def test_color_for_text() -> None:
 def test_links_have_the_color_for_text() -> None:
     def get_link_color(colors: Colors) -> object:
         styles = from_components(HtmlPage, theme=LightTheme(colors=colors))
-        return dict(styles)["a"]["color"]
+        return dict(styles)[":where(a)"]["color"]
 
     shades = ["#111", "#222", "#333"]
     assert get_link_color(Colors(primary=ColorRange(shades))) == "#222"
@@ -91,7 +91,9 @@ def test_theme_font_sizes() -> None:
     theme = FooTheme(fonts=Fonts(size=Size(10, "px")))
 
     assert theme.fonts.size == "10px"
-    assert theme.fonts.primary == "Helvetica Neue, Helvetica, Arial, sans-serif"
+    assert theme.fonts.primary == (
+        "-apple-system, Segoe UI, Roboto, system-ui, Arial, sans-serif"
+    )
 
     assert theme.fonts.size - 1 == "9px"
     assert theme.fonts.size + 5 == "15px"
@@ -340,3 +342,11 @@ def test_changed_deep_copy_of_a_theme() -> None:
     changed = copy.deepcopy(theme)
     changed.colors.primary = Color("#123456")
     assert theme.colors.primary == LightTheme().colors.primary
+
+
+@pytest.mark.parametrize("color", ["#0000ff", "#ff0000", "#00f", "#010000"])
+def test_shades_are_colors(color: str) -> None:
+    for shift in range(-20, 21):
+        for shade in (Color(color).darken(shift), Color(color).lighten(shift)):
+            assert re.fullmatch("#[0-9a-f]{6}", shade)
+            assert shade.readable() in ("#fff", "#000")

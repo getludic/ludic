@@ -38,6 +38,10 @@ type Books = list[Book]
 type Hidden = HiddenPath
 
 
+def escape(value: Any) -> str:
+    return p(repr(value)).to_html()[3:-4]
+
+
 def get(annotation: Any, url: str, *default: Any) -> str:
     def show(value: Any) -> p:
         return p(repr(value))
@@ -52,33 +56,35 @@ def get(annotation: Any, url: str, *default: Any) -> str:
     return text.removeprefix("<p>").removesuffix("</p>")
 
 
-@pytest.mark.parametrize(
-    "type_",
-    [
-        str,
-        Title,
-        int,
-        float,
-        bool,
-        Decimal,
-        date,
-        datetime,
-        time,
-        UUID,
-        Literal["x"],
-        Color,
-        Any,
-        object,
-        Name,
-        Query,
-        Page,
-        Either,
-    ],
-)
+@pytest.mark.parametrize("type_", [str, Title, Any, object, Name, Query, Either])
 def test_types_that_a_text_can_be(type_: Any) -> None:
     for default in ((), (None,), ("default",)):
         assert get(type_ | None, "/?value=x", *default) == "'x'"
         assert get(type_ | None, "/?value=", *default) == "''"
+        assert get(type_ | None, "/", *default) == repr((*default, None)[0])
+
+
+@pytest.mark.parametrize(
+    ("type_", "text", "value"),
+    [
+        (int, "5", 5),
+        (float, "1.5", 1.5),
+        (bool, "on", True),
+        (Decimal, "1.50", Decimal("1.50")),
+        (date, "2026-12-30", date(2026, 12, 30)),
+        (datetime, "2026-12-30T10:00", datetime(2026, 12, 30, 10)),
+        (time, "10:30", time(10, 30)),
+        (UUID, str(UUID(int=1)), UUID(int=1)),
+        (Literal["x"], "x", "x"),
+        (Color, "red", Color.RED),
+        (Page, "5", 5),
+        (list[str], "x", ["x"]),
+        (list[int], "5", [5]),
+    ],
+)
+def test_types_that_are_converted(type_: Any, text: str, value: Any) -> None:
+    for default in ((), (None,), ("default",)):
+        assert get(type_ | None, f"/?value={text}", *default) == escape(value)
         assert get(type_ | None, "/", *default) == repr((*default, None)[0])
 
 
@@ -89,7 +95,6 @@ def test_types_that_a_text_can_be(type_: Any) -> None:
         Shelf,
         Books,
         Hidden,
-        list[str],
         dict[str, str],
         tuple,
         bytes,
@@ -115,7 +120,7 @@ def test_method_of_an_endpoint() -> None:
         def get(
             cls,
             book: Book | None = None,
-            tags: list[str] | None = None,
+            tags: dict[str, str] | None = None,
             name: str | None = None,
         ) -> p:
             return p(repr((book, tags, name)))
@@ -132,7 +137,7 @@ def test_value_from_the_path() -> None:
     app = LudicApp()
 
     @app.get("/{value}")
-    def show(value: Book | None = None) -> p:
+    def show(value: Title | None = None) -> p:
         return p(repr(value))
 
     assert TestClient(app).get("/a?value=b").text == "<p>'a'</p>"

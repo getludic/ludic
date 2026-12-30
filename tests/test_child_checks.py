@@ -24,8 +24,8 @@ from markupsafe import Markup
 import ludic.html as h
 from ludic import Blank, Component, GlobalAttrs
 from ludic.base import BaseElement
-from ludic.catalog.layouts import Stack
-from ludic.catalog.typography import Paragraph
+from ludic.catalog.layouts import Cluster, Stack
+from ludic.catalog.typography import Link, Paragraph
 from ludic.checks import ChildWarning, check_attributes
 from ludic.elements import Element
 from ludic.types import AnyChildren, JavaScript, Safe
@@ -33,6 +33,7 @@ from ludic.types import AnyChildren, JavaScript, Safe
 mistakes: Any = h  # The type checkers would report many of the mistakes
 any_blank: Any = Blank
 any_stack: Any = Stack
+any_cluster: Any = Cluster
 any_paragraph: Any = Paragraph
 
 
@@ -81,6 +82,24 @@ class OwnName(Element[Any, GlobalAttrs]):
     html_name = "x-own"
 
 
+class Inner(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> h.div:
+        return h.div(*self.children)
+
+
+class Outer(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> Inner:
+        return Inner(*self.children)
+
+
+class Unclear(Component[AnyChildren, GlobalAttrs]):
+    @override
+    def render(self) -> BaseElement:
+        return h.b(*self.children)
+
+
 this: Any = sys.modules[__name__]
 
 
@@ -123,6 +142,12 @@ SCRIPT = "The characters <, > and & are escaped, which breaks the script."
         (lambda: mistakes.p("a", {}, {"id": "x"}), f"p: {DICT}"),
         (lambda: mistakes.p(t"Hello { {} }"), f"p: {DICT}"),
         (lambda: any_blank({}), f"Blank: {DICT}"),
+        (
+            lambda: mistakes.dl({"a": 1}),
+            f"dl: {DICT} arguments: id='x' or **attrs. To show the data, write "
+            "Pairs({...}) or Table([{...}]).",
+        ),
+        (lambda: any_cluster({"a": 1}).to_html(), f"div: {DICT}"),
         (lambda: mistakes.script({}), "script: A dictionary is in the script as its"),
         (lambda: this.OwnName({}), f"OwnName: {DICT}"),
         (lambda: mistakes.ul(False), f"ul: {FALSE}"),
@@ -156,6 +181,11 @@ SCRIPT = "The characters <, > and & are escaped, which breaks the script."
         (lambda: h.script("if (a < b) c()"), f"script: {SCRIPT}"),
         (lambda: h.script("a && b()"), f"script: {SCRIPT}"),
         (lambda: mistakes.br("x"), "br: It cannot have children"),
+        (lambda: h.p("a", h.ul(h.li("b"))), "p: A ul cannot be in a p. Browsers end"),
+        (lambda: h.p(t"a {h.div('b')}"), "p: A div cannot be in a p."),
+        (lambda: h.p(Cluster("a")), "p: Cluster is a div, which cannot be in a p."),
+        (lambda: Paragraph(Cluster("a")).to_html(), "p: Cluster is a div, which"),
+        (lambda: h.p(this.Outer()), "p: Outer is a div, which cannot be in a p."),
     ],
 )
 def test_mistakes(create: Callable[[], object], message: str) -> None:
@@ -192,6 +222,9 @@ def test_mistakes(create: Callable[[], object], message: str) -> None:
         lambda: h.style("a > b { color: red }"),
         lambda: h.style({"a": {"color": "red"}}),
         lambda: h.br(),
+        lambda: h.p(h.b("a"), h.button(h.div("b")), Link("c", to="/"), this.Unclear()),
+        lambda: h.div(Cluster("a"), h.p("b")),
+        lambda: h.span(Cluster("a")),
     ],
 )
 def test_what_can_be_right(create: Callable[[], object]) -> None:

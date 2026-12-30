@@ -41,17 +41,22 @@ full = [
     "python-multipart>=0.0.9",
     "starlette",
     "uvicorn",
-    "typeguard>=4.1.5",
     "pygments",
 ]
+# Forms need python-multipart. A server, such as uvicorn, is your choice
 starlette = [
+    "python-multipart>=0.0.9",
     "starlette",
 ]
+# Starlette is only for forms: Parser and its errors are built on its classes, also
+# in Django. Pages and components work without it
 django = [
     "django",
+    "starlette",
 ]
 fastapi = [
     "fastapi",
+    "python-multipart>=0.0.9",
 ]
 dev = [
     "ludic[full,django,fastapi]",
@@ -109,6 +114,13 @@ ignore = [
 ]
 fixable = ["ALL"]
 
+# The texts of the customers stay as they came
+[tool.ruff.format]
+exclude = ["looks/data/*"]
+
+[tool.ruff.lint.per-file-ignores]
+"looks/data/*" = ["E501"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["ludic"]
 known-third-party = ["examples"]
@@ -127,7 +139,6 @@ testpaths = "tests"
 norecursedirs = ".git docs .pytest_cache .mypy_cache .ruff_cache"
 filterwarnings = [
     "ignore:The \\'app\\' shortcut is now deprecated. Use the explicit style \\'transport=WSGITransport\\(app=\\.\\.\\.\\)\\' instead\\.",
-    "ignore: You need to install typeguard",
     "error:.* got an unknown attribute:UserWarning",
 ]
 

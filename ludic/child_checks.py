@@ -24,7 +24,7 @@ from .base import WRITERS, BaseElement
 from .checks import ChildWarning, _get_caller
 from .format import ENDLESS, RenderedHTML
 from .page_checks import _find_place, warn_at
-from .utils import has_only_repr
+from .utils import NOT_IN_P, get_tag, has_only_repr
 
 _to_str: Final = BaseElement.__str__
 _CALLABLE: Final = (FunctionType, MethodType, BuiltinFunctionType, type)
@@ -107,12 +107,26 @@ def _get_message(name: str, child: Any) -> str | None:
     return None
 
 
+def _get_paragraph_message(child: Any) -> str | None:
+    cls = type(child)
+    if (tag := get_tag(cls)) not in NOT_IN_P:
+        return None
+    what = f"A {tag}" if cls.__name__ == tag else f"{cls.__name__} is a {tag}, which"
+    return (
+        f"{what} cannot be in a p. Browsers end the p before it, so what follows is "
+        "outside. Write div(...) instead of the p, or put it after the p."
+    )
+
+
 def _get_advice(child: Any) -> str:
     """Get what to write instead of a child that has no text of its own."""
     if isinstance(child, bytes):
         return "Write .decode() to get its text."
     if isinstance(child, Mapping):
-        return "Attributes are keyword arguments: id='x' or **attrs."
+        return (
+            "Attributes are keyword arguments: id='x' or **attrs. To show the data, "
+            "write Pairs({...}) or Table([{...}])."
+        )
     if isinstance(child, ENDLESS):
         return "It can be endless, so take a part of it with itertools.islice(...)."
     if isinstance(child, Set):
@@ -134,6 +148,7 @@ def check_children(element: BaseElement, frame: FrameType | None) -> None:
             message
             for child in element.children
             if (message := _get_message(name, child))
+            or (name == "p" and (message := _get_paragraph_message(child)))
         }
     if not messages or not (place := _find_place(element, _get_caller(element, frame))):
         return

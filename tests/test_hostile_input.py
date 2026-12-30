@@ -134,7 +134,7 @@ ELEMENTS = [
     for _, cls in inspect.getmembers(html, inspect.isclass)
     if issubclass(cls, BaseElement)
     and cls.html_name
-    and cls.__module__ == html.__name__
+    and cls.__module__ in ("ludic.html", "ludic.svg")
 ]
 # Their values are not texts, see the other tests
 _OTHERS = {"attrs", "dataset", "style", "classes"}
@@ -208,6 +208,12 @@ def _get_places() -> Iterator[tuple[str, Callable[[str], Any]]]:
         yield cls.__name__, partial(_create, cls)
     yield "Anchor", lambda x: headers.Anchor(x, target=x)
     yield "ButtonLink", lambda x: buttons.ButtonLink(x, to=x, classes=[x])
+    yield "Hero", lambda x: layouts.Hero(x, side=x, title=x)
+    yield (
+        "Item with a side",
+        # The class of the row says if this is only a word or two
+        lambda x: lists.Item(x, note=x, side=f"A text that is long {x}", title=x),
+    )
     yield "Card", lambda x: cards.Card(x, to=x, title=x)
     yield (
         "CodeBlock",
@@ -227,8 +233,14 @@ def _get_places() -> Iterator[tuple[str, Callable[[str], Any]]]:
             aria_label=x,
         ),
     )
+    yield (
+        "Pagination",
+        lambda x: navigation.Pagination(
+            page=2, pages=9, url="/", previous=x, next=x, aria_label=x
+        ),
+    )
     yield "NavBar", lambda x: navigation.NavBar(x, id=x)
-    yield "Quote", lambda x: quotes.Quote(x, source_url=x, source_text=x)
+    yield "Quote", lambda x: quotes.Quote("Text ", x, source_url=x, source_text=x)
     yield "Tabs", lambda x: tabs.Tabs(tabs.Tab(x, label=x, id=x), name=x, id=x)
     yield (
         "TableOfContents",
@@ -247,11 +259,14 @@ def _get_places() -> Iterator[tuple[str, Callable[[str], Any]]]:
         ),
     )
     yield "Pairs", lambda x: items.Pairs(items=[("a", x)], id=x)
-    yield "InputField", lambda x: anyfield(name=x, value=x, label=x, type=x)
+    yield "InputField", lambda x: anyfield(name=x, value=x, label=x)
     yield "TextAreaField", lambda x: forms.TextAreaField(f"a{x}", name=x, label=x)
     yield (
         "SelectField",
-        lambda x: forms.SelectField(forms.Option(x, value=x), name=x, label=x),
+        # A list, because the length of a text decides about the class of others
+        lambda x: forms.SelectField(
+            forms.Option(x, value=x), name=x, label=x, multiple=True
+        ),
     )
     yield (
         "ChoiceField",

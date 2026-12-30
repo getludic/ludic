@@ -47,6 +47,7 @@ class DummyParser(BaseParser[Any]):
 
 
 class DummyRequest(Request):
+    scope: dict[str, Any] = {"method": "POST"}
     path_params: dict[str, str] = {}
     query_params: QueryParams = QueryParams({"foo": "bar"})
     headers: Headers = Headers({"x": "y"})
@@ -203,7 +204,7 @@ def test_extract_from_request_issubclass_typeerror() -> None:
 
 
 def test_extract_from_request_invalid_union() -> None:
-    def handler(x: int | str) -> int | str:
+    def handler(x: Request | bytes) -> Any:
         return x
 
     with pytest.raises(TypeError):
@@ -389,6 +390,33 @@ def test_exception_handler_with_a_list() -> None:
 
     response = TestClient(app).get("/")
     assert (response.status_code, response.text) == (404, "<li>a</li><li>b</li>")
+
+
+@pytest.mark.parametrize(
+    ("status", "sent"),
+    [
+        (404, 404),
+        (HTTPStatus.CONFLICT, 409),
+        *((x, 500) for x in (None, "404", "N/A", 0, 99, 600, -1, 404.0, True)),
+    ],
+)
+def test_status_of_an_exception(status: Any, sent: int) -> None:
+    class ServiceError(Exception):
+        status_code = status
+
+    app = LudicApp()
+
+    @app.get("/")
+    def home() -> li:
+        raise ServiceError
+
+    @app.exception_handler(ServiceError)
+    def show(error: ServiceError) -> li:
+        return li("The service is not there.")
+
+    response = TestClient(app).get("/")
+    assert response.status_code == sent
+    assert response.text == "<li>The service is not there.</li>"
 
 
 def test_content_of_ludic_response() -> None:

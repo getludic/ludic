@@ -23,10 +23,10 @@ anystyle: Any = style
 def checks(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # Pages in other tests would collect the wrong styles of components from here
     monkeypatch.setattr("ludic.components.COMPONENT_REGISTRY", {})
-    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", {})
+    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", [])
     check_attributes()
     yield
-    check_attributes()
+    check_attributes(False)
 
 
 def get_warnings(create: Callable[[], Any]) -> list[warnings.WarningMessage]:

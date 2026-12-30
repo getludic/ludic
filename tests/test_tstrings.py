@@ -19,7 +19,7 @@ from ludic.catalog.tabs import Tab, Tabs
 from ludic.catalog.typography import CodeBlock, Link, Paragraph
 from ludic.components import Component
 from ludic.format import process_template
-from ludic.html import a, b, div, i, p, span, style, textarea, title
+from ludic.html import a, b, div, i, p, span, style, td, textarea, title
 from ludic.styles.collect import format_styles
 from ludic.types import AnyChildren, Safe
 
@@ -287,6 +287,25 @@ def test_catalog_attributes() -> None:
     assert Tabs(Tab("x", label=value)).to_html() == (
         Tabs(Tab("x", label="x-007")).to_html()
     )
+
+
+def test_tstring_in_a_row_is_one_cell() -> None:
+    """Otherwise all columns after it would move."""
+    row = TableRow("Ann", t"Thursday, {b('today')}", t"{42}", t"")
+    assert row.to_html() == (
+        "<tr><td>Ann</td><td>Thursday, <b>today</b></td><td>42</td><td></td></tr>"
+    )
+    assert [row.get_value(index) for index in range(3)] == [
+        *("Ann", "Thursday, today", 42)
+    ]
+    head = TableHead(t"Total in {b('EUR')}", [t"a {1}", "b"])
+    assert head.to_html() == (
+        "<tr><th>Total in <b>EUR</b></th><th>a 1</th><th>b</th></tr>"
+    )
+    assert head.header == ("Total in EUR", "a 1", "b")
+    # Somebody can write the cells in it
+    row = TableRow(t"{td('Ann')}{td(42, class_='x')}")
+    assert row.to_html() == '<tr><td>Ann</td><td class="x">42</td></tr>'
 
 
 def test_catalog_values() -> None:

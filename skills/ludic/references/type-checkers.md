@@ -7,7 +7,7 @@ Ludic works best with mypy 2.0 or newer and its plugin:
 plugins = ["ludic.mypy_plugin"]
 ```
 
-The plugin reports unknown, missing and wrong attributes of elements and of your own components, wrong children, children of elements such as `br`, and a page without `head` and `body`. An older mypy reports `PEP 750 template strings are not yet supported`. Update it, and do not change the t-strings to f-strings.
+The plugin reports unknown, missing and wrong attributes of elements and of your own components, wrong children, children of elements such as `br`, and a page without `head` and `body`. Many older versions of mypy report `PEP 750 template strings are not yet supported`. Update it, and do not change the t-strings to f-strings.
 
 ## Correct code that is reported
 
@@ -57,7 +57,9 @@ class Panel(Component[AnyChildren, GlobalAttrs]):
         return div(*self.children, **attrs)
 ```
 
-**`None` in your own component.** Elements and the catalog accept it, your components only where you declare it: `title: NotRequired[str | None]` for an attribute, `Component[AnyChildren | None, ...]` for children.
+**`None` in your own component.** Elements and the catalog accept it, your components only where you declare it: `title: NotRequired[str | None]` for an attribute, `Component[AnyChildren | None, ...]` for children. A function takes everything with `*children: Nested[AnyChildren | None]`, both from `ludic.types`.
+
+**Children in a fixed number and order.** `ComponentStrict[A, B, Attrs]` takes exactly these, and `Component[NoChildren, Attrs]` with `NoChildren` from `ludic.types` takes none.
 
 **A t-string for an attribute of your own component.** `str` in your `Attrs` means that `render()` can use it as a text. If the component only passes it on, declare it as `AttrText`, and use `GlobalAttrsOf[AttrText]` instead of `GlobalAttrs`:
 
@@ -84,8 +86,6 @@ Profile("Ann", to=t"/people/{7}", id=t"person-{7}")
 ```
 
 Values in `style`, in the list `classes`, and attributes with a fixed list of values, such as `type`, need `str`.
-
-**Lists inside of lists** render their items, but the types allow only one list. Unpack the inner ones: `[*first, *second]`.
 
 **`Table` with rows made of `tr`.** As the type that a function returns, `Table` alone means `Table[TableHead, TableRow]`. Write `Table[TableHead, tr]`.
 

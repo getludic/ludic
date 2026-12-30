@@ -33,7 +33,6 @@ from ludic.html import (
     option,
     p,
     select,
-    span,
     table,
     tbody,
     td,
@@ -156,7 +155,7 @@ def cards() -> BaseElement:
                                     dt("Open Tasks"),
                                     dd(card["tasks"]),
                                 ),
-                                span(
+                                div(
                                     button(
                                         "Join",
                                         hx_post=card["url"],

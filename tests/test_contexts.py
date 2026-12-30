@@ -6,6 +6,7 @@ The functions are checked by what they write, because these tests run without a 
 import json
 import random
 import re
+import subprocess
 import sys
 import time
 from collections.abc import Iterator, Mapping
@@ -26,6 +27,7 @@ from ludic.contexts import (
     _MAX_CACHED_NAME,
     SCRIPT_URL_START,
     _get_language,
+    ascii_except,
     format_css,
     format_js,
     format_url,
@@ -379,6 +381,7 @@ def test_code_inside_of_data() -> None:
     [
         *(("onclick", "js"), ("ONCLICK", "js"), ("oncut", "js"), ("on-custom", "js")),
         *(("hx-on:click", "js"), ("hx-on--load", "js"), ("hx-on", "js")),
+        *(("hx-live", "js"), ("hx-live:class.active", "js"), ("hx-lively", None)),
         *(("data-hx-on:click", "js"), ("hx-vars", "js"), ("hx-request", "js")),
         *(("hx-vals", "json"), ("hx-vals:inherited", "json"), ("hx-headers", "json")),
         *(("data-hx-vals", "json"), ("@click", "js"), (":class", "js")),
@@ -1166,6 +1169,45 @@ def test_address_in_a_text_stays_the_same() -> None:
     assert p(url, title=url).to_html() == f'<p title="{url}">{url}</p>'
     srcdoc = iframe(srcdoc=t"<p title='{url}'>{url}</p>").to_html()
     assert "unsafe:" not in srcdoc
+
+
+# Patterns
+
+
+@pytest.mark.parametrize("flags", [re.NOFLAG, re.IGNORECASE, re.ASCII])
+@pytest.mark.parametrize(
+    "more", ["-", "&", " ", ".,-", "\\&-\0", " \t\r\n\f-", "\0#@/<-"]
+)
+def test_set_without_ascii_characters_is_the_same(
+    more: str, flags: re.RegexFlag
+) -> None:
+    everything = "".join(map(chr, range(sys.maxunicode + 1)))
+    names, others = rf"[\w\x80-\U0010ffff{re.escape(more)}]", ascii_except(more)
+    found = "".join(re.findall(names, everything, flags))
+    assert "".join(re.findall(f"[^{others}]", everything, flags)) == found
+    rest = "".join(re.findall(f"[{others}]", everything, flags))
+    assert len(rest) + len(found) == len(everything)
+
+
+PATTERNS = r"""
+import re
+found, compile = [], re.compile
+def remember(pattern, flags=0):
+    found.append(ascii(pattern))
+    return compile(pattern, flags)
+re.compile = remember
+import ludic.catalog, ludic.html
+assert len(found) > 50
+print(*{x for x in found if "U0010ffff" in x}, sep="\n")
+"""
+
+
+def test_import_compiles_no_large_sets() -> None:
+    """Such a range costs as much time as twenty other patterns, see ascii_except."""
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", PATTERNS], check=True, capture_output=True, text=True
+    )
+    assert result.stdout.strip() == ""
 
 
 # Other places

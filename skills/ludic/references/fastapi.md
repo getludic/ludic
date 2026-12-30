@@ -13,13 +13,13 @@ from fastapi.testclient import TestClient
 
 from ludic.attrs import Attrs
 from ludic.catalog.forms import FieldMeta, create_fields
-from ludic.contrib.fastapi import LudicRoute
+from ludic.contrib.fastapi import add_ludic
 from ludic.html import button, form, p
 from ludic.web import Request
 from ludic.web.parsers import Parser, ValidationError
 
 app = FastAPI()
-app.router.route_class = LudicRoute
+add_ludic(app)
 
 
 class Book(Attrs):
@@ -57,9 +57,11 @@ def test_books() -> None:
     assert response.text == "<p>Emma</p>"
 ```
 
-- Every `APIRouter` needs it as well: `APIRouter(route_class=LudicRoute)`.
+- `add_ludic(app)` comes before the first route. Every `APIRouter` needs its class: `APIRouter(route_class=LudicRoute)`, from `ludic.contrib.fastapi`. A route without it is an error if its return type is an element. Without a return type, it sends JSON with a `LudicWarning`.
+- An exception handler returns the same as a route, with the status of the exception: `@app.exception_handler(404)` and `def not_found(request: Request) -> HtmlPage`. Errors without a handler of your own are JSON.
 - Take `Request` from `ludic.web`. Its `url_path_for` accepts a handler, also of an included router.
 - `Endpoint` works only in a `LudicApp`. Everything else about parameters is as usual in FastAPI, also `status_code=201` and `response: Response`.
 - Write the return type. An empty list is JSON without it, and `None` is `null` for requests that are not from htmx.
 - To leave the page as it is, return `None, 204`.
-- The styles are in every page, see [linked-styles.md](linked-styles.md).
+- With `FastAPI(debug=True)`, `add_ludic` turns on the warnings about mistakes in pages.
+- `add_ludic` also serves the styles, so that they are not in every page. See [linked-styles.md](linked-styles.md).

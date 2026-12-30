@@ -13,6 +13,7 @@ from .contexts import (
     SCRIPT_URL_START,
     URL_ATTRS,
     JSFormatter,
+    ascii_except,
     escape_html,
     format_css,
     format_css_name,
@@ -85,6 +86,22 @@ _EMPTY_ELEMENT_ATTRS: Final = frozenset(
 # an empty value is the same as a missing one.
 _EMPTY_VALUE_INPUT_TYPES: Final = frozenset({"checkbox", "radio", "reset", "submit"})
 
+# Names of SVG with a capital letter. Only these elements have them, because the same
+# name can mean something else in others, such as ``ref-x`` in a custom element.
+_SVG_NAMES: Final = {
+    re.sub("([A-Z])", r"_\1", name).lower(): name
+    for name in (
+        "clipPathUnits gradientTransform gradientUnits markerHeight markerUnits "
+        "markerWidth maskContentUnits maskUnits pathLength patternContentUnits "
+        "patternTransform patternUnits preserveAspectRatio refX refY spreadMethod"
+    ).split()
+}
+_SVG_ELEMENTS: Final = frozenset(
+    "circle clipPath defs desc ellipse g line linearGradient marker mask path "
+    "pattern polygon polyline radialGradient rect stop svg symbol text tspan "
+    "use".split()
+)
+
 
 @lru_cache
 def _load_attrs_names() -> Mapping[str, str]:
@@ -114,10 +131,15 @@ def _load_attrs_names() -> Mapping[str, str]:
     return names
 
 
-def _to_attr_name(key: str) -> str:
+def _to_attr_name(key: str, html_name: str | None = None) -> str:
     """Convert the name of an attribute which has no alias."""
+    if key in _SVG_NAMES and html_name in _SVG_ELEMENTS:
+        return _SVG_NAMES[key]
     # A name with nothing else is not empty, "_" is what hyperscript uses.
-    return key.strip("_").replace("_", "-") or key
+    name = key.strip("_").replace("_", "-") or key
+    if "hx-on-" in name:  # htmx 4 knows only the colon, which works since htmx 1.9.3
+        name = re.sub("^((data-)?hx-on)(--?)", lambda m: m[1] + ":" * len(m[3]), name)
+    return name
 
 
 def to_css_property(name: Any) -> Any:
@@ -523,7 +545,7 @@ def format_attrs(
         name = names.get(key)
         if name is None:
             if key not in ("dataset", "attrs"):
-                name = _to_attr_name(key)
+                name = _to_attr_name(key, html_name)
                 _add_attr(result, name, value, is_html, html_name, check_name=True)
         elif value and type(value) is str and name not in result:
             # Most attributes are declared and have a text, so nothing else is needed.
@@ -675,10 +697,10 @@ _CSS_TAG_RE: Final = re.compile(r"(?<!\\)(\\*)<(?=[a-zA-Z/!?])(!--)?")
 # Strings and addresses without quotes in the first group. The others can have a quote
 # that starts no string. A string which is not closed ends with the line.
 _CSS_STRING_RE: Final = re.compile(
-    r"""
+    rf"""
     ( "(?:[^"\\\n\r\f]|\\(?:\r\n|.))*
     | '(?:[^'\\\n\r\f]|\\(?:\r\n|.))*
-    | (?<![\w\x80-\U0010ffff-])url\(\s*(?!["'\s])(?:[^)\\]|\\.)* )["']?
+    | (?<![^{ascii_except("-")}])url\(\s*(?!["'\s])(?:[^)\\]|\\.)* )["']?
     | /\*.*?(?:\*/|\Z)
     | \\.
     """,

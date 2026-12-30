@@ -330,11 +330,6 @@ def quote_address(
     gets ``%2E%2E``, which it should not find, but one strange name does not break the
     whole page.
     """
-    if BaseElement._init_element is not checks._init_element:
-        from .handler_checks import check_path_params
-
-        check_path_params(params)
-
     params = {
         name: value.as_posix() if isinstance(value, PurePath) else value
         for name, value in params.items()
@@ -355,6 +350,11 @@ def quote_address(
         path = find({**quoted})
     except AssertionError as error:
         raise _get_refused(endpoint, find, params, error) from error
+
+    if BaseElement._init_element is not checks._init_element:
+        from .handler_checks import check_path_params
+
+        check_path_params(endpoint, params, f"{path.host}{path}")
 
     # Only the path shows how the route writes the value. A mount removes a slash at the
     # start and other routes do not. Other objects than texts can be used as a text.

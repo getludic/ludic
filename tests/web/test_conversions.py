@@ -97,7 +97,7 @@ def test_empty_missing_and_wrong_values(type_: Any, is_list: bool) -> None:
 @pytest.mark.parametrize("type_", [float, Decimal])
 @pytest.mark.parametrize("text", ["nan", "inf", "-Infinity"])
 def test_number_is_finite(type_: Any, text: str) -> None:
-    with pytest.raises(ValidationError, match="Could not convert"):
+    with pytest.raises(ValidationError, match="value: Enter a number"):
         read(type_, text)
 
 
@@ -139,10 +139,10 @@ def test_types_that_are_not_converted() -> None:
     assert read(str, "5") == "5"
     assert read(str, "") == ""
     assert read(NotRequired[str], "") == ""
-    assert read(int | str, "5") == "5"
+    assert read(str | int, "5") == "5"
     assert read(Any, "5") == "5"
     assert read(Number, "5") == 5
-    for annotation in (list, dict[str, str], int | float, bytes):
+    for annotation in (list, dict[str, str], bytes, bytes | dict[str, str]):
         with pytest.raises(ValidationError):
             read(annotation, "5")
 
@@ -319,6 +319,7 @@ def test_attributes_of_ludic() -> None:
 
     data = FormData({"tabindex": "3", "inert": "on", "name": "x"})
     assert Parser[Spec](data).validate() == {"tabindex": 3, "inert": True, "name": "x"}
-    for name in ("tabindex", "hidden"):
-        with pytest.raises(ValidationError):
-            Parser[Spec](FormData({name: "wrong"})).validate()
+    with pytest.raises(ValidationError):
+        Parser[Spec](FormData({"tabindex": "wrong"})).validate()
+    # It can be a ``bool``, which takes every text
+    assert Parser[Spec](FormData({"hidden": "x", "name": ""})).validate()["hidden"]

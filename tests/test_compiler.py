@@ -110,7 +110,7 @@ def same(function: Any, *args: Any, **kwargs: Any) -> str:
 
 
 def load(path: Path, source: str) -> Any:
-    path.write_text(source)
+    path.write_text(source, "utf-8")
     scope: dict[str, Any] = {"__name__": path.stem}
     exec(compile(source, str(path), "exec"), scope)  # noqa: S102
     return SimpleNamespace(**scope)

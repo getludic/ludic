@@ -390,8 +390,8 @@ def test_attributes() -> None:
             "hx_on__after_request": "alert('test2')",
         }
     ) == {
-        "hx-on-htmx-before-request": "alert('test')",
-        "hx-on--after-request": "alert('test2')",
+        "hx-on:htmx-before-request": "alert('test')",
+        "hx-on::after-request": "alert('test2')",
     }
     assert format_attrs(
         {"hx-on:htmx:before-request": "alert('Making a request!')"}

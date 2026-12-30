@@ -5,10 +5,14 @@ field without a name for screen readers, a page without a language, and a page w
 ``viewport``, which phones show in a small size. A page is checked when
 it is rendered. Its final HTML decides, because a label can also be in a ``Safe`` text.
 Fragments for htmx are not checked, because the label can be elsewhere in the page.
+In a page with htmx 4, they also find two attributes that have another name there, and
+in one without htmx those that need it.
 
 A false alarm is worse than a missing one, so everything unclear stays silent.
 """
 
+import json
+import re
 import sys
 import threading
 import warnings
@@ -26,7 +30,15 @@ from .base import (
     _write_base_element,
     render_element,
 )
-from .checks import IS_PYTEST, AccessibilityWarning, _get_caller, _get_known
+from .checks import (
+    IS_PYTEST,
+    AccessibilityWarning,
+    HtmxWarning,
+    UnknownAttributeWarning,
+    _get_caller,
+    _get_known,
+)
+from .styles.linked import RESTORE_COLOR_SCHEME, STYLES_PATH
 
 _FIELDS: Final = (html.input, html.select, html.textarea)
 _CHECKED: Final[tuple[type[BaseElement], ...]] = (html.html, *_FIELDS)
@@ -40,6 +52,16 @@ _NAMED_TYPES: Final = ("hidden", "submit", "reset", "button", "image")
 _NO_TITLES: Final = ("", "Ludic App")
 # Also a part of names such as ``:aria-label`` or ``x-bind:title``.
 _NAMING: Final = ("label", "title", "placeholder")
+# Attributes of htmx 2 and their names in htmx 4
+_OLD_HTMX: Final = {"hx-disabled-elt": "hx_disable", "hx-disable": "hx_ignore"}
+_REQUESTS: Final = ("hx-get", "hx-post", "hx-put", "hx-patch", "hx-delete")
+# Without htmx, what is there from the start can be enough, for example a chart
+_AUTOMATIC: Final = re.compile("every|load|revealed|intersect|sse:")
+# The start of the script of ``Form(refresh=...)``, not of one of the application
+_REFRESHED: Final = re.compile(
+    r'const ids = ("(?:#(?:[\w-]|\\u[0-9a-f]{4}|\\\\(?:0.|10)[0-9a-f]{4})+,?)+");'
+    r"\nif \(event\.target !== this\) return;\nconst \{xhr, etc,"
+)
 
 
 class Place(NamedTuple):
@@ -96,10 +118,47 @@ class _PageParser(HTMLParser):
         self.has_lang: bool | None = None
         self.has_viewport = False
         self.title = ""
+        self.scripts = ""
+        self.old_htmx: set[str] = set()
+        self.ids: set[str] = set()
+        self.refreshed: list[str] = []
+        self.needs_htmx: list[str] = []
+        self.has_requests = False
+        self.has_own_script = False
+
+    def _read_htmx(self, tag: str, values: dict[str, str]) -> None:
+        """Find what needs htmx, and whether something else can change the page."""
+        self.ids.add(values.get("id", ""))
+        if found := _REFRESHED.match(values.get("hx-on::before-on-load", "")):
+            for name in json.loads(found[1]).split(","):
+                id = re.sub(r"\\([0-9a-f]{6})", lambda x: chr(int(x[1], 16)), name[1:])
+                self.refreshed.append(id)
+            self.needs_htmx.append(f"refresh={self.refreshed}")
+        elif names := [name for name in _REQUESTS if name in values]:
+            self.has_requests = True
+            works_without = (
+                (tag == "a" and "href" in values)
+                or (tag == "form" and ("action" in values or "method" in values))
+                or any(parent == "form" for parent, _ in self.stack)
+                or _AUTOMATIC.search(values.get("hx-trigger", ""))
+            )
+            if not works_without:
+                self.needs_htmx.append(f"{names[0].replace('-', '_')} of {tag}")
+        elif any(key.startswith(("sse-", "ws-", "hx-ext")) for key in values):
+            self.has_requests = True
+        if tag == "script" and (src := values.get("src")):
+            self.has_own_script |= "htmx" not in src and STYLES_PATH not in src
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
         is_silent = _is_silent(tag, values)
+        self._read_htmx(tag, values)
+        if tag == "script":
+            self.scripts += f"{values.get('src')} "
+        old_htmx = values.keys() & _OLD_HTMX.keys()
+        if values.get("hx-disable") != "true" or "hx-ignore" in values:
+            old_htmx.discard("hx-disable")  # In htmx 4, its value is a selector
+        self.old_htmx |= old_htmx
         if tag == "html" and self.has_lang is None:
             self.has_lang = any("lang" in key for key in values)
         elif tag == "meta" and values.get("name", "").strip().lower() == "viewport":
@@ -120,6 +179,8 @@ class _PageParser(HTMLParser):
         tags = [tag for tag, _ in self.stack]
         if tags[-1:] == ["title"] and "head" in tags:  # SVG has titles too
             self.title += data.strip()
+        elif tags[-1:] == ["script"] and data.strip():  # It can load htmx too
+            self.has_own_script |= data != RESTORE_COLOR_SCHEME
 
     def handle_startendtag(self, tag: str, attrs: Any) -> None:
         self.handle_starttag(tag, attrs)  # Browsers ignore the slash
@@ -212,6 +273,34 @@ def _check_page(page: BaseElement, text: str, fields: list[_Field]) -> None:
         )
     for element in parser.find_unnamed(fields):
         _warn(element, _get_field_message(element))
+    place = page.__dict__.get("_place")
+    if place and "htmx.org@4" in parser.scripts and "2-compat" not in parser.scripts:
+        for name in sorted(parser.old_htmx):
+            text = f"loads htmx 4, which ignores {name!r} here. Use {_OLD_HTMX[name]}."
+            warn_at(place, f"{place.cls.__name__} {text}", UnknownAttributeWarning)
+    if place and not parser.has_own_script and not is_short:
+        _check_htmx(page, place, parser)
+
+
+def _check_htmx(page: BaseElement, place: Place, parser: _PageParser) -> None:
+    name = place.cls.__name__
+    is_off = any(
+        isinstance(child, BaseElement) and child.attrs.get("htmx_enabled") is False
+        for child in page.children
+    )
+    if parser.needs_htmx and "htmx" not in parser.scripts and not is_off:
+        repair = (
+            "Add script(src='https://unpkg.com/htmx.org@2') to its head."
+            if place.cls is html.html
+            else "Set htmx_enabled=True, or False if that is on purpose."
+        )
+        text = f"does not load htmx, so {parser.needs_htmx[0]} does nothing. {repair}"
+        warn_at(place, f"{name} {text}", HtmxWarning)
+    if not parser.has_requests:  # Otherwise, the element can come later
+        for id in dict.fromkeys(parser.refreshed):
+            if id not in parser.ids:
+                text = f"has no element with id={id!r}, which is in Form(refresh=...)."
+                warn_at(place, f"{name} {text}", HtmxWarning)
 
 
 def _is_viewport_off(page: BaseElement) -> bool:

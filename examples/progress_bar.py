@@ -46,9 +46,12 @@ def panel() -> div:
     # Replacing the polling element with this fragment stops the requests.
     return div(
         p(t"Units sold: {report.units}" if report else "Ready", role="status"),
-        button("Run again" if report else "Start report", hx_post="/start"),
-        hx_target="this",
-        hx_swap="outerHTML",
+        button(
+            "Run again" if report else "Start report",
+            hx_post="/start",
+            hx_target="closest div",
+            hx_swap="outerHTML",
+        ),
     )
 
 

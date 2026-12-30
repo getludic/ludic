@@ -62,4 +62,5 @@ def test_room() -> None:
 - In a handler, `request.url_path_for(Room, id="1")` gives the path.
 - `self.url_for` and `self.request` work only in a response of the application, not with `.to_html()` alone.
 - `self.lazy_load(Room, id="1")` renders a place that htmx fills after the page is loaded.
+- A method named like one of HTTP, such as `options` or `head`, answers to requests. Give a helper another name.
 - To put a room into a page, create it: `page("Rooms", Room(**ROOMS["1"]))`.

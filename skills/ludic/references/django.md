@@ -25,10 +25,10 @@ def index(request: HttpRequest) -> LudicResponse:
 - A form with the method `post` needs the token, as above. For htmx, set `hx_headers={"X-CSRFToken": get_token(request)}` on a parent of the elements.
 - `Parser[Book](request.POST)` checks and converts a form as in [forms.md](forms.md), and `create_fields` shows its errors. Files are only in `request.FILES`.
 - URLs come from `django.urls.reverse`, which returns only the path.
-- The styles are in every page, see [linked-styles.md](linked-styles.md).
+- Add `"ludic.contrib.django.LinkedStyles"` to `MIDDLEWARE`. Without it, the styles are in every page, see [linked-styles.md](linked-styles.md).
 
 ## An element in a template
 
 `{{ element }}` in a template of Django or Jinja2 renders the element. Do that only between tags. Inside of an attribute, write `{{ element|force_escape }}`, in Jinja2 `{{ element|forceescape }}`.
 
-The template also needs the styles of catalog components, with those they inherit from: `{{ styles }}` in the `head`, with `styles = style.from_components(Button, ButtonPrimary)` and `style` from `ludic.html`.
+The template also needs the styles of all catalog components in it: `{{ styles }}` in the `head`, with `styles = style.from_components(ButtonLink, Table)` and `style` from `ludic.html`.
