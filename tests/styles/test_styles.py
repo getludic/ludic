@@ -1,4 +1,5 @@
 import copy
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -13,7 +14,7 @@ from ludic.styles import format_styles, from_components, from_loaded
 from ludic.styles.linked import StartupStyles
 from ludic.styles.themes import Colors, DarkTheme, LightTheme, Theme
 from ludic.styles.types import Color, ColorRange, Size
-from ludic.types import AnyChildren
+from ludic.types import AnyChildren, Safe
 
 from . import FooTheme
 
@@ -119,14 +120,14 @@ def test_nested_styles_stay_before_the_next_rule() -> None:
 
 def test_deeply_nested_styles() -> None:
     styles: Any = {
-        "a": {"b": {"c": {"top": 1}, "top": 2}, "top": 3, "d": {"top": 4}},
+        "a": {"b": {"c": {"top": 1}, "top": 2}, "top": 3, "u": {"top": 4}},
         "e": {"top": 5},
     }
     assert format_styles(styles) == (
         "a { top: 3; }\n"
         "a b { top: 2; }\n"
         "a b c { top: 1; }\n"
-        "a d { top: 4; }\n"
+        "a u { top: 4; }\n"
         "e { top: 5; }"
     )
 
@@ -206,6 +207,60 @@ def test_nested_selectors(parent: str, selector: str, expected: str) -> None:
     assert format_styles(several).startswith(f"{expected} {{ top: 0; }}\n")
 
 
+@pytest.mark.parametrize(
+    ("key", "name"),
+    [
+        *(("margin", "margin"), ("--size", "--size"), ("-webkit-mask", "-webkit-mask")),
+        *(("font_size", "font-size"), ("COLOR", "color"), (" top ", "top")),
+        *((Safe("width"), "width"), (t"margin-{'left'}", "margin-left")),
+    ],
+)
+@pytest.mark.parametrize("value", [{}, {"&:hover": {"top": 0}}, {"a": 1}])
+def test_dictionary_is_not_the_value_of_a_property(
+    key: Any, name: str, value: Any
+) -> None:
+    rule = {"top": 0, key: value}
+    message = f"^'{name}' is a property of CSS, .* write '& {name}'"
+    several: tuple[Any, ...] = (
+        {".a": rule},
+        {(".a", ".b"): rule},
+        {".a": {"&:hover": rule}},
+        {".a": {"@media print": rule}},
+        {"@media print": {".a": rule}},
+        {"@keyframes x": {"from": rule}},
+    )
+    for styles in several:
+        with pytest.raises(TypeError, match=message):
+            format_styles(styles)
+        with pytest.raises(TypeError, match=message):
+            style(styles).to_html()
+
+
+def test_dictionaries_that_are_rules() -> None:
+    rule: Any = {"top": 0}
+    names = ("cursor", "filter", "font", "marker", "mask", "h2", "& text-box", "my-a")
+    for name in names:
+        expected = f".a {name.removeprefix('& ')} {{ top: 0; }}"
+        assert format_styles({".a": {name: rule}}) == expected
+    # On the first level, there are only selectors
+    assert format_styles({"margin": rule}) == "margin { top: 0; }"
+    styles: Any = {"@media print": {"margin": rule}}
+    assert format_styles(styles) == "@media print { margin { top: 0; } }"
+
+
+@pytest.mark.parametrize("value", ["[]", '["a", "b"]', '[{",b": {"top": 1}}]', "null"])
+def test_values_from_json_that_are_left_out(value: str) -> None:
+    for name in ("margin", "--size", "font"):
+        styles: Any = {".a": {"top": 0, name: json.loads(value)}}
+        assert format_styles(styles) == ".a { top: 0; }"
+
+
+def test_values_from_json() -> None:
+    for value, text in (("true", "True"), ("-1.5", "-1.5"), ("NaN", "nan")):
+        styles: Any = {".a": {"margin": json.loads(value)}}
+        assert format_styles(styles) == f".a {{ margin: {text}; }}"
+
+
 def test_selectors_without_a_parent_stay_as_they_are() -> None:
     styles: Any = {
         "th,td": {"top": 0},
@@ -247,7 +302,7 @@ def test_at_rule_inside_of_a_selector() -> None:
                 "c": {"top": 3},
                 "@supports (top: 0)": {"top": 4},
             },
-            "d": {"top": 5},
+            "u": {"top": 5},
         },
         "e": {"top": 6},
     }
@@ -259,8 +314,8 @@ def test_at_rule_inside_of_a_selector() -> None:
         "a c { top: 3; } b c { top: 3; } "
         "@supports (top: 0) { a { top: 4; } b { top: 4; } } "
         "}\n"
-        "a d { top: 5; }\n"
-        "b d { top: 5; }\n"
+        "a u { top: 5; }\n"
+        "b u { top: 5; }\n"
         "e { top: 6; }"
     )
 
