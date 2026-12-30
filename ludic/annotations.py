@@ -42,8 +42,15 @@ class Field(NamedTuple):
 
     @property
     def function(self) -> Callable[[Any], Any] | None:
-        """The function in the metadata that gets the value."""
-        return next((item for item in self.metadata if callable(item)), None)
+        """The function in the metadata that gets the value.
+
+        ``FieldMeta`` and ``ColumnMeta`` without a function count only if there is no
+        other one.
+        """
+        functions: list[Callable[[Any], Any]] = [*filter(callable, self.metadata)]
+        if len(functions) < 2:
+            return functions[0] if functions else None
+        return next((f for f in functions if not _only_describes(f)), functions[0])
 
     @property
     def can_be_empty(self) -> bool:
@@ -137,3 +144,21 @@ def is_plain(function: Any) -> bool:
         return False
     kind = getattr(function, "kind", None)
     return is_plain(kind) if callable(kind) else True
+
+
+def _only_describes(function: Any) -> bool:
+    """Check if it is ``FieldMeta`` or ``ColumnMeta`` that has nothing to run.
+
+    A subclass can have its own method, which is a function like any other.
+    """
+    metas = filter(callable, (function, getattr(function, "kind", None)))
+    methods = [
+        getattr(type(meta), name, None)
+        for meta in metas
+        for name in ("parse", "__call__")
+    ]
+    return is_plain(function) and all(
+        getattr(method, "__module__", None)
+        in ("ludic.catalog.forms", "ludic.catalog.tables")
+        for method in methods
+    )

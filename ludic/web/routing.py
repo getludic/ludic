@@ -12,7 +12,7 @@ from ludic import checks
 from ludic.attrs import Attrs
 from ludic.base import BaseElement
 
-from .endpoints import Endpoint, HTTPEndpoint
+from .endpoints import METHODS, Endpoint, HTTPEndpoint, get_handler
 from .requests import Request
 from .responses import prepare_response
 
@@ -55,20 +55,14 @@ class _EndpointHandler:
         self.ludic_handler = handler
         self._allowed_methods = [
             method
-            for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-            if getattr(self.ludic_handler, method.lower(), None) is not None
+            for method in METHODS
+            if callable(getattr(self.ludic_handler, method.lower(), None))
         ]
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope, receive)
-        handler_name = (
-            "get"
-            if request.method == "HEAD" and not hasattr(self.ludic_handler, "head")
-            else request.method.lower()
-        )
-        handler: Callable[..., Any] = getattr(
-            self.ludic_handler, handler_name, self.method_not_allowed(scope)
-        )
+        handler = get_handler(self.ludic_handler, request.method)
+        handler = handler or self.method_not_allowed(scope)
         try:
             response = await prepare_response(handler, request)
             await response(scope, receive, send)
@@ -125,9 +119,9 @@ class Route(routing.Route):
         if inspect.isclass(endpoint):
             if not issubclass(endpoint, Endpoint | HTTPEndpoint):
                 return
-            methods = ("get", "head", "post", "put", "patch", "delete", "options")
+            names = map(str.lower, METHODS)
             handlers = [
-                getattr(endpoint, name) for name in methods if hasattr(endpoint, name)
+                getattr(endpoint, name) for name in names if hasattr(endpoint, name)
             ]
         for handler in handlers:
             check_path(handler, self.path, self.param_convertors)
