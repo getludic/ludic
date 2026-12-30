@@ -15,6 +15,22 @@ _TOKEN: Final = re.compile(
     """,
     re.VERBOSE | re.DOTALL,
 )
+# The space after them is a part of an escape, such as ``\2c`` or an escaped space.
+_ESCAPE_AT_END: Final = re.compile(
+    r"(?<!\\)(?:\\\\)*\\(?:[0-9a-f]{1,6})?\Z", re.IGNORECASE
+)
+# Python has more spaces, such as U+00A0, which is a letter in CSS.
+_SPACES: Final = " \t\r\n\f"
+# With more combinations of the parents in one selector, it has ``:is()`` instead.
+_MAX_COMBINATIONS: Final = 100
+
+
+def strip_selector(selector: str) -> str:
+    """Remove the spaces around it, except for one that ends an escape."""
+    text = selector.strip(_SPACES)
+    if "\\" in text and _ESCAPE_AT_END.search(text):
+        return selector.lstrip(_SPACES)[: len(text) + 1]
+    return text
 
 
 def _find(selector: str, token: str) -> Iterator[tuple[int, int]]:
@@ -45,7 +61,7 @@ def split_selectors(selectors: str) -> Sequence[str]:
             result.append(selectors[start:position])
             start = position + 1
     result.append(selectors[start:])
-    return [text for item in result if (text := item.strip())]
+    return [text for item in result if (text := strip_selector(item))]
 
 
 def _nest(parents: Sequence[str], selector: str) -> Iterator[str]:
@@ -68,7 +84,10 @@ def _nest(parents: Sequence[str], selector: str) -> Iterator[str]:
     if not has_parent:
         yield from (f"{parent} {selector}" for parent in parents)
         return
-    for items in product(parents, repeat=len(parts) - 1):
+    count = len(parts) - 1
+    if count > 1 and len(parents) ** count > _MAX_COMBINATIONS:
+        parents = (everything,)
+    for items in product(parents, repeat=count):
         yield parts[0] + "".join(
             parent + part for parent, part in zip(items, parts[1:], strict=True)
         )

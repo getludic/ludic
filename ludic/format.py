@@ -3,12 +3,33 @@ import json
 import re
 from bisect import bisect_right
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from functools import lru_cache
 from itertools import count, cycle, repeat
 from string.templatelib import Template as Template
-from string.templatelib import convert
-from typing import Any, Final, Literal
+from typing import Any, Final
+
+from .contexts import (
+    SCRIPT_URL_START,
+    URL_ATTRS,
+    JSFormatter,
+    escape_html,
+    format_css,
+    format_css_name,
+    format_css_value,
+    format_interpolation,
+    format_js_data,
+    format_url,
+    get_language,
+    is_escaped,
+    is_event,
+    is_javascript,
+    read_template,
+    runs_in_htmx,
+    starts_url,
+)
+
+_JS_TYPE_RE: Final = re.compile(r"(java|ecma|j|live)script")
 
 # Characters that end an attribute name or are not allowed in one.
 _INVALID_ATTR_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[\s\x00-\x1f\x7f\"'<>/=]")
@@ -30,9 +51,6 @@ _BOOL_KEYWORD_ATTRS: Final = frozenset(
     }
 )
 
-# htmx reads the values of these as JSON.
-_JSON_ATTRS: Final = frozenset({"hx-vals", "hx-headers"})
-
 # Children of these types are replaced with their items, and so is every iterator, see
 # ``is_expanded``. The types are exact, because a subclass, such as a named tuple, can
 # have a text of its own. Sets have no order, and iterating over a dictionary would lose
@@ -45,6 +63,7 @@ ENDLESS: Final = (count, cycle, repeat)
 # Types of children that stay as they are. Others are added when they are first used, so
 # nearly every child needs only one search in the set.
 PLAIN: Final[set[type]] = {str, int, float, bool, type(None)}
+_JSON_TYPES: Final = frozenset({str, int, bool, type(None)})
 _MAX_PLAIN: Final = 10_000  # Classes can also be created again and again
 
 # Empty attributes are not rendered, so that `class_="x" if cond else ""` works. These
@@ -126,64 +145,178 @@ def escape(text: str) -> str:
     return text
 
 
-def is_escaped(value: Any) -> bool:
-    """Check if the value is a text to escape, so it is not marked as ``Safe``.
+def _format_html_template(template: Template) -> str:
+    """Format a t-string with HTML, in which the values are texts or elements."""
+    result: list[str] = []
+    before = ""
+    for text, part in read_template(template, lambda value: not is_escaped(value)):
+        if part is not None:
+            value = part.value
+            if part.conversion or part.format_spec:
+                value = format_interpolation(value, part.conversion, part.format_spec)
+            if starts_url(before):
+                value = format_url(value, str(value))
+            text = _format_html(value)
+        result.append(text)
+        before = f"{before}{text}"[-50:]
+    return "".join(result)
 
-    Only the class can say that. A field ``escape`` of an object, such as a row of
-    a database or a dictionary with attributes, is data.
+
+def _format_html(value: Any) -> str:
+    if isinstance(value, Template):
+        return _format_html_template(value)
+    if value is None:
+        return ""
+    if is_expanded(type(value)):
+        return "".join(map(_format_html, value))
+    is_markup = hasattr(value, "to_html") or hasattr(value, "__html__")
+    if is_markup and type(value) is not ElementHTML:
+        return format_element(value)
+    return escape_html(str(value))
+
+
+def _format_template(key: str, template: Template, is_html: bool) -> str:
+    """Format a t-string in an attribute, which can have code and not a text."""
+    match get_language(key):
+        case None:
+            return "".join(
+                _format_attr_text(part, is_html) for part in process_template(template)
+            )
+        case "css":
+            code = format_css(template)
+        case "html":
+            code = _format_html_template(template)
+        case "htmx":
+            return _format_htmx(template, is_html)
+        case _:
+            code = format_code(key, template)
+    return escape(code) if is_html else code
+
+
+def _format_htmx(template: Template, is_html: bool) -> str:
+    """Format a text that htmx 4 runs if it starts with ``js:``.
+
+    Only the developer can start it so, and then the values are written for JavaScript.
     """
-    return bool(getattr(type(value), "escape", True))
+    start = ""
+    for text, part in read_template(template, is_javascript):
+        if part is not None:
+            break
+        start += text
+    if runs_in_htmx(start):
+        code = JSFormatter().format(template)
+        return escape(code) if is_html else code
+    text = "".join(
+        [_format_attr_text(part, is_html) for part in process_template(template)]
+    )
+    return f"unsafe:{text}" if runs_in_htmx(html.unescape(text)) else text
 
 
-def _format_attr_text(value: Any, is_html: bool) -> str:
+def _format_attr_text(value: Any, is_html: bool, key: str = "") -> str:
     if type(value) is str:  # The most common type, so it goes first
         return escape(value) if is_html else value
     if isinstance(value, Template):
-        return "".join(
-            _format_attr_text(part, is_html) for part in process_template(value)
-        )
+        return _format_template(key, value, is_html)
+    if key and not isinstance(value, str) and get_language(key) in ("js", "json"):
+        code = format_code(key, value)
+        return escape(code) if is_html else code
+    if key and not isinstance(value, str) and get_language(key) == "htmx":
+        return _format_htmx(t"{value}", is_html)
     if is_html and is_escaped(value):
         return html.escape(str(value), False)
     return str(value)
 
 
-def _format_json(key: str, value: Mapping[Any, Any]) -> str:
+def _bind_attrs(attrs: Mapping[Any, Any]) -> dict[str, Any]:
+    """Get the attributes for ``x-bind``, which is a dictionary with other attributes.
+
+    Every value is formatted for the attribute with its name, and Alpine.js gets the
+    result as a text. It runs only the ones of its directives. Older versions run the
+    others too, so these are written as directives with a text.
+    """
+    result: dict[str, Any] = {}
+    for key, value in attrs.items():
+        name = str(key)
+        if value is None:
+            continue
+        if get_language(name) or not isinstance(value, bool):
+            text = format_attr_value(name, value)
+            is_url = name.lower() in URL_ATTRS
+            value = format_url(value, text) if is_url else text
+        if not name.lower().startswith(("x-", "@", ":")):
+            name, value = f"x-bind:{name}", JSFormatter().write(t"{value}")
+        result[name] = value
+    return result
+
+
+def format_code(
+    key: str, value: Any, report: Callable[[str], None] | None = None
+) -> str:
+    """Format the value of an attribute with JavaScript or JSON.
+
+    Only a text, a t-string and ``JavaScript`` are code. Everything else is data, but
+    a list in an event has pieces of code.
+
+    Args:
+        key: The name of the attribute.
+        value: The value, not a plain text.
+        report: Called with a message if a value could be meant as code.
+    """
+    is_json = get_language(key) == "json"
+    if is_json and not isinstance(value, Template):
+        return _format_json(key, value)
+    name = key.lower()
+    formatter = JSFormatter(
+        is_json, report, name, _bind_attrs if name == "x-bind" else None
+    )
+    if isinstance(value, list) and is_event(key):  # As in ["save();", "close()"]
+        return formatter.write_list(value)
+    return formatter.write(value)
+
+
+def _format_json(key: str, value: Any) -> str:
     """Format the value of an htmx attribute, in which t-strings are texts."""
-
-    def convert_value(item: Any) -> str:
-        if isinstance(item, Template):
-            return _format_attr_text(item, is_html=False)
-        raise TypeError(f"{type(item).__name__} is not a type that JSON knows")
-
+    if (
+        type(value) is dict
+        and {*map(type, value)} == {str}
+        and {*map(type, value.values())} <= _JSON_TYPES
+    ):
+        return json.dumps(value)  # The same text, but faster
     try:
         # NaN and Infinity are not valid in JSON, so the browser could not read them.
-        return json.dumps({**value}, default=convert_value, allow_nan=False)
+        return format_js_data(value, json.dumps, is_json=True)
     except (TypeError, ValueError) as error:
         message = f"The value of {key!r} cannot be written as JSON: {error}"
         raise type(error)(message) from error
 
 
-def _format_dict(key: str, value: dict[Any, Any], is_html: bool) -> str:
-    if key == "style":
-        value = {to_css_property(name): item for name, item in value.items()}
+def _format_dict(key: str, value: Mapping[Any, Any], is_html: bool) -> str:
+    if key.lower() == "style":
+        names = {name: format_css_name(to_css_property(name)) for name in value}
+        value = {
+            names[name]: format_css_value(names[name], item)
+            for name, item in value.items()
+            if item is not None
+        }
     return ";".join(
-        f"{dict_key}:{_format_attr_text(dict_value, is_html)}"
+        f"{_format_attr_text(dict_key, is_html)}"
+        f":{_format_attr_text(dict_value, is_html, key)}"
         for dict_key, dict_value in value.items()
         if dict_value is not None
     )
 
 
 def _format_list(key: str, value: list[Any], is_html: bool) -> str:
-    if key == "class":
+    if is_class := key == "class" or key.lower() == "class":
         value = [item for item in value if item is not False]
     texts = [
         (escape(item) if is_html else item)
         if type(item) is str
-        else _format_attr_text(item, is_html)
+        else _format_attr_text(item, is_html, key)
         for item in value
         if item is not None
     ]
-    return " ".join(filter(None, texts) if key == "class" else texts)
+    return " ".join(filter(None, texts) if is_class else texts)
 
 
 def _format_bool(key: str, value: bool, is_html: bool) -> str:
@@ -193,9 +326,19 @@ def _format_bool(key: str, value: bool, is_html: bool) -> str:
     if not value:
         return ""
     # The attributes of ARIA and htmx are not boolean, so True is the keyword "true".
-    if key.startswith(("aria-", "aria_", "hx")):
+    # In JavaScript, the name of the attribute would be a variable.
+    if key.startswith(("aria-", "aria_", "hx")) or get_language(key) == "js":
         return "true"
     return html.escape(_TRUE_KEYWORDS.get(key, key), False)
+
+
+def _has_properties(key: str, value: Mapping[Any, Any]) -> bool:
+    """Check if a dictionary has pairs of names and values, and not data."""
+    name, language = key.lower(), get_language(key)
+    if language in ("js", "json"):
+        # It has a script for every event
+        return name in ("hx-on", "data-hx-on")
+    return language == "css" or isinstance(value, dict)
 
 
 def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
@@ -205,11 +348,13 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
     dictionaries. False and empty texts are left out in the list of classes, so that
     ``classes=["btn", active and "active"]`` works.
 
-    A dictionary has CSS properties, or the data of ``hx-vals`` and ``hx-headers``,
-    which are written as JSON.
+    A dictionary has CSS properties. In ``hx-vals``, ``hx-headers`` and attributes with
+    JavaScript such as ``x-data``, everything but a text, a t-string and ``JavaScript``
+    is data and written as JSON. Only a list in an event has pieces of code.
 
     A t-string is formatted to text, also inside of lists and dictionaries. Its parts
     are escaped one by one, so only the ones marked as safe are written as they are.
+    In attributes with code, its values are literals, see :mod:`ludic.contexts`.
 
     Args:
         key (str): The key of the attribute.
@@ -221,18 +366,24 @@ def format_attr_value(key: str, value: Any, is_html: bool = False) -> str:
         formatted_value = escape(value) if is_html else value
     elif value is None:
         formatted_value = ""
-    elif isinstance(value, Mapping) and key.partition(":")[0] in _JSON_ATTRS:
-        formatted_value = _format_json(key, value) if value else ""
-        if is_html:
-            formatted_value = escape(formatted_value)
-    elif isinstance(value, dict):
-        formatted_value = _format_dict(key, value, is_html)
-    elif isinstance(value, list):
-        formatted_value = _format_list(key, value, is_html)
     elif isinstance(value, bool):
         formatted_value = _format_bool(key, value, is_html)
+    elif type(value) is int:
+        formatted_value = str(value)
+    elif isinstance(value, list) and (
+        key == "class" or get_language(key) not in ("js", "json")
+    ):
+        formatted_value = _format_list(key, value, is_html)
+    elif isinstance(value, dict) or isinstance(value, Mapping):  # noqa: SIM101
+        # The first check is much faster
+        if _has_properties(key, value):
+            formatted_value = _format_dict(key, value, is_html)
+        elif not value and get_language(key) == "json":
+            formatted_value = ""
+        else:
+            formatted_value = _format_attr_text(value, is_html, key)
     else:
-        formatted_value = _format_attr_text(value, is_html)
+        formatted_value = _format_attr_text(value, is_html, key)
 
     return formatted_value
 
@@ -331,6 +482,8 @@ def _add_attr(
         check_attr_name(name)
     if current := result.get(name):
         formatted_value = f"{current} {formatted_value}" if formatted_value else current
+    if name.lower() in URL_ATTRS:
+        formatted_value = format_url(value, formatted_value)
     result[name] = formatted_value
 
 
@@ -374,7 +527,10 @@ def format_attrs(
                 _add_attr(result, name, value, is_html, html_name, check_name=True)
         elif value and type(value) is str and name not in result:
             # Most attributes are declared and have a text, so nothing else is needed.
-            result[name] = escape(value) if is_html else value
+            text = escape(value) if is_html else value
+            if value[:1] in SCRIPT_URL_START and name in URL_ATTRS:
+                text = format_url(value, text)
+            result[name] = text
         else:
             _add_attr(result, name, value, is_html, html_name)
     for key, value in dataset_attrs.items():
@@ -389,6 +545,29 @@ def format_attrs(
             del result["value"]
 
     return result
+
+
+def get_attr_text(attrs: Mapping[str, Any], name: str) -> str:
+    """Get the text of one attribute as browsers read it, empty if it is not there.
+
+    Its value can be a t-string or in ``attrs``. Browsers do not distinguish the case of
+    the names and take the first one.
+    """
+    names = _load_attrs_names()
+
+    def select(items: Mapping[str, Any], is_raw: bool = False) -> dict[str, Any]:
+        return {
+            key: value
+            for key, value in items.items()
+            if (key if is_raw else names.get(key) or _to_attr_name(key)).lower() == name
+        }
+
+    selected = select(attrs)
+    if "attrs" in attrs:
+        selected["attrs"] = select(extract_raw_attrs(attrs), is_raw=True)
+    for text in format_attrs(selected, is_html=True).values():
+        return html.unescape(text)
+    return ""
 
 
 def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
@@ -412,10 +591,14 @@ def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
                 break
             if type(value) is str:
                 text = escape(value)
+                if value[:1] in SCRIPT_URL_START and name in URL_ATTRS:
+                    text = format_url(value, text)
             elif value is None or (value is False and name not in _BOOL_KEYWORD_ATTRS):
                 continue
             else:
                 text = format_attr_value(name, value, is_html=True)
+                if name in URL_ATTRS:
+                    text = format_url(value, text)
             if not text:
                 break
             if '"' in text:
@@ -433,7 +616,18 @@ def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
     )
 
 
-class ElementHTML(str):
+class RenderedHTML(str):
+    """The HTML from ``to_html()``, which is a string anywhere else.
+
+    The responses tell it by this type from a text, which they escape. It has no
+    ``__html__``, because templates would write it as it is then, also in an
+    attribute, where its quotes would end the value.
+    """
+
+    __slots__ = ()
+
+
+class ElementHTML(RenderedHTML):
     """The HTML of an element converted by ``str()``, which is a string anywhere else.
 
     Django templates call ``str()`` on a value before they look for ``__html__``, so the
@@ -474,35 +668,6 @@ def format_element(child: Any) -> str:
         return html.escape(str(child), False)
     else:
         return str(child)
-
-
-def format_interpolation(
-    value: Any, conversion: Literal["a", "r", "s"] | None, format_spec: str
-) -> str:
-    """Apply a conversion and a format spec of a t-string like an f-string does.
-
-    The result is always a plain ``str``, so it is escaped when rendered, even if the
-    value is an element or ``Safe``. Neither ``repr()`` nor padding and truncating
-    keeps markup valid, and a custom ``__format__`` can return anything, including
-    a subclass of ``str`` marked as safe.
-
-    Args:
-        value: The interpolated value.
-        conversion: The conversion, ``None`` if there is none.
-        format_spec: The format spec, empty if there is none.
-
-    Raises:
-        TypeError: If the value does not support the format spec, which is the case
-            for elements and nested t-strings, or if a nested t-string is converted
-            with ``!s``.
-    """
-    if conversion == "s" and isinstance(value, Template):
-        raise TypeError(
-            "A nested t-string cannot be converted with !s, "
-            "remove the conversion to render its content"
-        )
-    # Calling str() is not enough, it can return a subclass of str.
-    return str.__str__(format(convert(value, conversion), format_spec))
 
 
 # A "<" that starts a tag, the end of one or a comment, with the backslashes before it
@@ -553,20 +718,6 @@ def escape_css(css: str) -> str:
     return _CSS_TAG_RE.sub(replace, css)
 
 
-def format_css_template(template: Template) -> str:
-    """Format a t-string used as CSS inside of the ``style`` element.
-
-    Browsers do not decode HTML entities there, so escaping them would break
-    selectors such as ``a > b``. Only ``</`` can end the element. It is written as
-    ``<\\/``, which means the same in a CSS string.
-
-    Args:
-        template: The Template object from a t-string literal.
-    """
-    text = "".join(str(part) for part in process_template(template))
-    return escape_css(text)
-
-
 def is_expanded(cls: type) -> bool:
     """Check if a child of the type is replaced with its items or parts.
 
@@ -613,6 +764,44 @@ def expand(
         else:
             result.append(tuple(child) if hasattr(child, "__next__") else child)
     return result
+
+
+def _get_items(content: Any) -> Iterator[Any]:
+    """Get the items of lists in the content, but not the parts of a t-string."""
+    if is_expanded(type(content)) and not isinstance(content, Template):
+        for item in content:
+            yield from _get_items(item)
+    elif content is not None:
+        yield content
+
+
+def get_source_language(content_type: str) -> str | None:
+    """Get the language of a response, or None if it is not JavaScript, JSON or CSS."""
+    name = content_type.partition(";")[0].strip().lower()
+    if "json" in name:
+        return "json"
+    if _JS_TYPE_RE.search(name):
+        return "js"
+    return "css" if name == "text/css" else None
+
+
+def format_source(content: Any, content_type: str) -> str | None:
+    """Format a t-string or a list for a response with JavaScript, JSON or CSS.
+
+    Returns None for other content types.
+    """
+    language = get_source_language(content_type)
+    if language in ("js", "json"):
+        formatter = JSFormatter(is_json=language == "json")
+        return "".join([formatter.write(item) for item in _get_items(content)])
+    if language == "css":
+        return "".join(
+            [
+                format_css(item) if isinstance(item, Template) else str(item)
+                for item in _get_items(content)
+            ]
+        )
+    return None
 
 
 def process_template(

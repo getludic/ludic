@@ -33,8 +33,9 @@ from .base import (
     _write_base_element,
 )
 from .checks import check_call
+from .contexts import SCRIPT_URL_START, URL_ATTRS, is_script_url
 from .elements import Blank
-from .format import PLAIN, escape, expand, format_html_attrs
+from .format import PLAIN, RenderedHTML, escape, expand, format_html_attrs
 from .types import Safe
 
 # Constants with this prefix are replaced by objects in the compiled code.
@@ -127,7 +128,7 @@ def _get_compiled_class(cls: Any) -> Any:
     def to_html(self: Any) -> str:
         out: list[str] = []
         _write_compiled(self, out, _INHERITED.contexts.get(id(self)))
-        return "".join(out)
+        return RenderedHTML("".join(out))
 
     def get_property(name: str) -> property:
         return property(
@@ -250,9 +251,13 @@ class _Writer:
             self.objects[f"format_{name}"] = format
             if value.is_text or is_related:
                 self.add_html(start)
+                test = f"type({name}) is str and {name}"
+                if start[1:-2] in URL_ATTRS:
+                    test += f" and ({name}[:1] not in script_start"
+                    test += f" or not is_script_url({name}))"
                 self.add_value(
                     name,
-                    f"type({name}) is str and {name}",
+                    test,
                     f"format_{name}({name})[{len(start)}:-1]",
                 )
                 self.add_html('"')
@@ -315,6 +320,8 @@ def _get_fill(tag: _Tag, args: list[str], call: _Call) -> Callable[..., Any]:
         "new": object.__new__,
         "simple": _SIMPLE_TYPES,
         "escape": escape,
+        "is_script_url": is_script_url,
+        "script_start": SCRIPT_URL_START,
     }
     return FunctionType(next(_get_nested(module)), objects)
 
@@ -397,6 +404,10 @@ class _Compiler(ast.NodeTransformer):
             return "it has its own to_html()"
         if scope in self.locals:
             return f"{scope} is also a local name"
+        if cls is elements.script and not all(
+            isinstance(arg, ast.Constant | ast.JoinedStr) for arg in node.args
+        ):
+            return "a t-string in it is JavaScript and not a text"
         if cls.void_element and node.args:
             return "it cannot have children"
         if not all(keyword.arg for keyword in node.keywords):

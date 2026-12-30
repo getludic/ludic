@@ -4,7 +4,7 @@ import re
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from itertools import pairwise
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -54,7 +54,12 @@ from ludic.html import (
 )
 from ludic.styles import format_styles
 from ludic.styles.collect import from_components
-from ludic.styles.own_layouts import OWN_LAYOUTS, find_layouts
+from ludic.styles.own_layouts import (
+    _MAX_CACHED,
+    OWN_LAYOUTS,
+    _find_layouts,
+    find_layouts,
+)
 from ludic.styles.themes import DarkTheme, LightTheme, Theme
 from ludic.types import AnyChildren
 
@@ -479,6 +484,42 @@ def test_find_layouts(css: str, found: dict[tuple[str, ...], list[str]]) -> None
 
 
 @pytest.mark.parametrize(
+    "value", ["a,", "a, html", "a\xa0p", "/*", "a{", "'", "\\", ")"]
+)
+def test_value_in_the_selector_of_a_layout(value: str) -> None:
+    flex: Any = {"display": "flex"}
+    for styles in ({t".u-{value}": {"b": flex}}, {t"[title='{value}'] b": flex}):
+        selector = format_styles(cast(Any, styles)).removesuffix(" { display: flex; }")
+        assert find_layouts(format_styles(cast(Any, styles))) == {(): {selector: None}}
+        with component(styles) as own:
+            css = format_styles(from_components(*COMPONENTS, own))
+        assert css.count(f", {selector}) > * {{ margin: 0; }}") == 1
+
+
+@pytest.mark.parametrize(
+    "styles",
+    [
+        {".p": {"background": "url(x}html{display:flex;})"}},
+        {".p": {"--x": "{} b, html { display: flex }"}},
+        {".p": {"--x": "{ html { display: flex } a {} display: flex }"}},
+        {
+            ".p": {"content": "'/*'"},
+            ".q": {"content": "'*/\"} html{display:flex} a{b:\"'"},
+        },
+        {".p": {"content": "'} html {display: flex'"}},
+    ],
+)
+def test_value_is_no_layout(styles: Any) -> None:
+    assert find_layouts(format_styles(styles)) == {}
+
+
+def test_broken_selector_does_not_end_the_rule_of_the_others() -> None:
+    assert find_layouts("a[b { display: flex } .c { display: grid }") == {
+        (): {".c": None}
+    }
+
+
+@pytest.mark.parametrize(
     "css",
     [
         "a, b {" * 30 + "display: flex" + "}" * 30,
@@ -492,6 +533,15 @@ def test_layouts_of_hostile_styles(css: str) -> None:
     layouts = find_layouts(css)
     assert sum(len(item) for found in layouts.values() for item in found) < 20_000
     assert len(Head(style(css)).to_html()) < len(Head().to_html()) + 50_000
+
+
+def test_long_styles_are_not_kept_in_memory() -> None:
+    rule = ".a { display: flex }"
+    for length, kept in ((_MAX_CACHED, 1), (_MAX_CACHED + 1, 0)):
+        _find_layouts.cache_clear()
+        css = rule.ljust(length)
+        assert find_layouts(css) == find_layouts(css) == find_layouts(rule) != {}
+        assert _find_layouts.cache_info().currsize == kept + 1  # And the short one
 
 
 @pytest.mark.parametrize(

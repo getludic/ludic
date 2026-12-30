@@ -1,4 +1,5 @@
 import asyncio
+import json
 import re
 from collections import UserString
 from enum import StrEnum
@@ -17,7 +18,7 @@ from starlette.routing import Route as StarletteRoute
 from starlette.testclient import TestClient
 
 from ludic.attrs import NoAttrs
-from ludic.html import a, div
+from ludic.html import a, div, script
 from ludic.web import Endpoint, LudicApp, Request
 from ludic.web.datastructures import Headers, QueryParams
 from ludic.web.routing import Mount, Route
@@ -428,6 +429,29 @@ def test_quoted_mount_of_the_same_app_twice() -> None:
     inner = LudicApp(routes=[Route("/", index)])
     app = LudicApp(routes=[Mount("/a", app=inner), Mount("/b c", app=inner)])
     assert TestClient(app).get("/b%20c/").text == "<div>/b c/</div>"
+
+
+@pytest.mark.parametrize(
+    "value", ["O'Hara & co", "js:alert(1)", "javascript:alert(1)", "</script>", "`${x}"]
+)
+def test_address_stays_the_same_in_every_place(value: str) -> None:
+    def item(name: str) -> div:
+        return div(name)
+
+    app = LudicApp(routes=[Route("/files/{name:path}", item, name="item")])
+    url = app.url_path_for("item", name=value)
+    assert type(url) is not str
+    for address in (url, f"{url}?page=2&sort=a"):
+        for text in (address, t"{address}"):
+            for name in ("href", "hx_get", "action", "src"):
+                attrs: dict[str, Any] = {name: text}
+                html = div(**attrs).to_html().split('"')[1]
+                assert unescape(html) == address
+        for code in (t"go({address})", t"go('{address}')", t"go(`{address}`)"):
+            text = script(code).to_html().removeprefix("<script>go(")
+            text = text.removesuffix(")</script>")[1:-1]
+            # The slashes and other characters can be written as escapes
+            assert json.loads(f'"{text}"') == address
 
 
 def test_other_parameters_of_paths_stay_the_same() -> None:

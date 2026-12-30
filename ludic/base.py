@@ -7,6 +7,7 @@ from typing import Any, ClassVar, Final
 from .format import (
     PLAIN,
     ElementHTML,
+    RenderedHTML,
     Template,
     escape,
     expand,
@@ -152,8 +153,12 @@ def _write_base_element(
     out: list[str],
     context: Context,
     attrs: Mapping[str, Any] | None = None,
+    formatted_attrs: str | None = None,
 ) -> None:
-    """Write the HTML of an element, with other attributes than its own if given."""
+    """Write the HTML of an element, with other attributes than its own if given.
+
+    They can also be given as the text that is written in the tag.
+    """
     if element.html_header:
         out.append(f"{element.html_header}\n")
 
@@ -174,11 +179,11 @@ def _write_base_element(
         out.append("")
         write_children(element, out, context)
 
-    formatted_attrs = ""
-    if attrs:
-        formatted_attrs = format_html_attrs(attrs, name)
-    elif element.attrs:
-        formatted_attrs = element._format_attributes(is_html=True)
+    if formatted_attrs is None:
+        if attrs:
+            formatted_attrs = format_html_attrs(attrs, name)
+        elif element.attrs:
+            formatted_attrs = element._format_attributes(is_html=True)
     tag = f"<{name} {formatted_attrs}>" if formatted_attrs else f"<{name}>"
 
     if element.void_element:
@@ -221,14 +226,17 @@ class BaseElement(metaclass=ABCMeta):
         self.attrs = attrs
         for child in children:
             if type(child) not in PLAIN:
-                wrap_in = self.template_wrap_in
-                if len(children) == 1 and type(child) is Template:  # The most common
-                    self.children = process_template(child, wrap_in, True)
-                else:
-                    self.children = tuple(expand(children, wrap_in, self._keeps_lists))
+                self.children = self._expand_children(children)
                 break
         else:
             self.children = children
+
+    def _expand_children(self, children: tuple[Any, ...]) -> tuple[Any, ...]:
+        """Replace t-strings and lists in the children with their parts and items."""
+        wrap_in = self.template_wrap_in
+        if len(children) == 1 and type(children[0]) is Template:  # The most common
+            return process_template(children[0], wrap_in, True)
+        return tuple(expand(children, wrap_in, self._keeps_lists))
 
     @property
     def context(self) -> dict[str, Any]:
@@ -396,10 +404,14 @@ class BaseElement(metaclass=ABCMeta):
         return element
 
     def to_html(self) -> str:
-        """Convert an element tree to an HTML string."""
+        """Convert an element tree to an HTML string.
+
+        It is a string anywhere, so templates escape it. Pass the element itself to
+        them. Only the responses know it, see :class:`RenderedHTML`.
+        """
         out: list[str] = []
         _write_base_element(self, out, _INHERITED.contexts.get(id(self)))
-        return "".join(out)
+        return RenderedHTML("".join(out))
 
 
 WRITERS[BaseElement.to_html] = _write_base_element

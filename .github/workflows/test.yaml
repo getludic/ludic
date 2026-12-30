@@ -31,14 +31,16 @@ jobs:
         pre-commit run -a --show-diff-on-failure
 
   test:
-    name: Run Unit Tests
-    needs: [lint]
-    runs-on: ubuntu-latest
+    name: Run Unit Tests (${{ matrix.os }}, ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
 
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.14']
+        include:
+        - {os: ubuntu-latest, python-version: '3.14'}
+        - {os: ubuntu-latest, python-version: '3.15'}
+        - {os: windows-latest, python-version: '3.14'}
 
     steps:
     - uses: actions/checkout@v7
@@ -58,6 +60,7 @@ jobs:
         pytest --cov --cov-report xml:coverage.xml
 
     - name: Upload coverage to Codecov
+      if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
       uses: codecov/codecov-action@v7.2.0
       with:
         token: ${{ secrets.CODECOV_TOKEN }}

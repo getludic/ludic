@@ -235,4 +235,4 @@ def test_component_that_passes_its_children() -> None:
 def test_attributes_and_styles_do_not_change() -> None:
     assert div(title=t"{[1, 2]}").to_html() == '<div title="[1, 2]"></div>'
     assert process_template(t"{[1, 2]}") == ([1, 2],)
-    assert style(t"a {{ content: '{[1]}' }}").to_html().count("[1]") == 1
+    assert "a: [1]" in style(t"b {{ a: {[1]} }}").to_html()

@@ -127,7 +127,7 @@ textarea(b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 hgroup("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 selectedcontent("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 slot(name=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-script(t"let name = '{'x'}'")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+script(b("x"))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul("x")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 ul(["x"])  # type: ignore[list-item]  # ty: ignore[invalid-argument-type]
 ul(name for name in "ab")  # type: ignore[misc]  # ty: ignore[invalid-argument-type]
@@ -166,6 +166,7 @@ ButtonPrimary("x", type="nope")  # type: ignore[arg-type]  # ty: ignore[invalid-
 ButtonPrimary("x", commandfor=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 InputField(label=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 Stack("x", id=1)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+div("x", attrs={"x-data": {1, 2}})  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
 Table(TableHead("x"), head_attrs={"id": 1})  # type: ignore[typeddict-item]  # ty: ignore[invalid-argument-type]
 
 # The same for components with indirect or generic bases

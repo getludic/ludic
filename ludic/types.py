@@ -1,9 +1,10 @@
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from string.templatelib import Template
-from typing import Never, TypeAlias, TypedDict, TypeVar, TypeVarTuple
+from typing import Never, Self, TypeAlias, TypedDict, TypeVar, TypeVarTuple
 
 from .attrs import Attrs, NoAttrs, URLType
 from .base import BaseElement
+from .format import format_attr_value
 from .styles import CSSProperties, GlobalStyles
 
 
@@ -23,6 +24,15 @@ class Safe(str):
 
     escape = False
 
+    def __new__(cls, text: object = "") -> Self:
+        if isinstance(text, Template):
+            # Its str() is not HTML and has the values as they are.
+            raise TypeError(
+                f"{cls.__name__} cannot have a t-string, because its values would not "
+                "be escaped. Pass the t-string itself."
+            )
+        return super().__new__(cls, "" if text is None else text)
+
     def __html__(self) -> str:
         return str(self)
 
@@ -35,7 +45,18 @@ class JavaScript(Safe):
     Usage:
 
         js = JavaScript("alert('Hello World!')")
+
+    Never put a value into it, only into a t-string, as in ``t"greet({name})"``.
+
+    It takes the same as an event and writes it in the same way: a list has pieces of
+    code, ``None`` is empty, and values in a t-string are data. So a component can mark
+    the handler of its caller with ``JavaScript(self.attrs["on_click"])``.
     """
+
+    is_javascript = True
+
+    def __new__(cls, text: object = "") -> Self:
+        return super().__new__(cls, format_attr_value("onclick", text))
 
 
 JSONType = (

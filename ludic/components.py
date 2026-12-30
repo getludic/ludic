@@ -1,6 +1,7 @@
 from abc import ABCMeta, abstractmethod
 from collections.abc import MutableMapping, Sequence
 from copy import copy
+from functools import lru_cache
 from typing import Any, ClassVar, Final, Unpack, override
 
 from .attrs import AttrText, GlobalAttrs, _GlobalAttrs
@@ -15,6 +16,7 @@ from .base import (
 )
 from .elements import Blank as Blank
 from .elements import Element, ElementStrict
+from .format import RenderedHTML, format_html_attrs
 from .html import div, span
 from .styles import Theme
 from .styles.themes import get_context_theme
@@ -87,7 +89,7 @@ class BaseComponent(BaseElement, metaclass=ABCMeta):
     def to_html(self) -> str:
         out: list[str] = []
         _write_component(self, out, _INHERITED.contexts.get(id(self)))
-        return "".join(out)
+        return RenderedHTML("".join(out))
 
     @abstractmethod
     def render(self) -> BaseElement:
@@ -117,6 +119,31 @@ def _get_render_error(component: str, result: Any) -> Exception | None:
     return TypeError(f"{component}.render() returned {text}")
 
 
+_MAX_CACHED_CLASSES: Final = 500
+"""The length of classes to keep, enough for a long list of utilities of Tailwind.
+
+Classes can contain values of users, so a long text must not stay in the memory.
+"""
+
+
+def _are_plain(classes: list[Any]) -> bool:
+    """Check if all classes are texts, so that they can be joined to one.
+
+    An empty text would leave a space there. ``Safe`` is not escaped, so it must not
+    get to the cache, where ``Safe("a")`` and ``"a"`` are the same.
+    """
+    for name in classes:  # Faster than all(...)
+        if type(name) is not str or not name:
+            return False
+    return True
+
+
+@lru_cache(maxsize=1024)
+def _format_classes(classes: str) -> str:
+    """Format classes, of which a page has only a few combinations again and again."""
+    return format_html_attrs({"class_": classes}, None)
+
+
 def _write_with_classes(
     element: BaseElement, classes: list[str], out: list[str], context: Context
 ) -> None:
@@ -125,14 +152,24 @@ def _write_with_classes(
     The element and its list of classes can be used again, by the same component or
     elsewhere, so neither of them is changed.
     """
-    attrs = {**element.attrs}
-    attrs["classes"] = [*_get_list(attrs.get("classes")), *classes]
-
     cls = type(element)
-    if (
+    is_usual = (
         cls.to_html is BaseElement.to_html
         and cls._format_attributes is BaseElement._format_attributes
-    ):
+    )
+    if is_usual and not element.attrs and _are_plain(classes):
+        text = " ".join(classes)
+        if len(text) <= _MAX_CACHED_CLASSES:
+            formatted = _format_classes(text)
+            _write_base_element(element, out, context, None, formatted)
+            return
+
+    attrs = {**element.attrs}
+    if "classes" in attrs:
+        classes = [*_get_list(attrs["classes"]), *classes]
+    attrs["classes"] = classes
+
+    if is_usual:
         _write_base_element(element, out, context, attrs)
     else:  # It can use its attributes in any way
         element = copy(element)
@@ -151,7 +188,8 @@ def _write_component(
         # The same as isinstance, which is slow for abstract classes.
         while getattr(dom, "_is_component", False):
             path.append(type(dom).__name__)
-            classes += _get_list(dom.classes)
+            own = dom.classes
+            classes += own if type(own) is list else _get_list(own)
             dom, context = call_with_context(dom, dom.render, context)
 
         if classes:

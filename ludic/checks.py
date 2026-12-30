@@ -1,8 +1,8 @@
 """Warnings about unknown attributes during development, see ``check_attributes``.
 
-It also turns on the checks of whole pages in ``ludic.page_checks`` and of children in
-``ludic.child_checks``, of the values of inputs in ``ludic.value_checks``, and of
-styles in ``ludic.style_checks``.
+It also turns on the checks of whole pages in ``ludic.page_checks``, of children in
+``ludic.child_checks``, of the values of inputs in ``ludic.value_checks``, of styles in
+``ludic.style_checks``, and of values in JavaScript and CSS in ``ludic.code_checks``.
 
 It replaces the method that every element calls when it is created, so it costs nothing
 when it is off.
@@ -81,6 +81,10 @@ class ChildWarning(LudicWarning):
 
 class StyleWarning(LudicWarning):
     """Styles do something else than expected, or browsers skip a part of them."""
+
+
+class CodeWarning(LudicWarning):
+    """A value in JavaScript or CSS is not used as the code that it looks like."""
 
 
 class UnfilledParameterWarning(LudicWarning):
@@ -309,6 +313,7 @@ def _init_checked(
     self: BaseElement, children: tuple[Any, ...], attrs: Mapping[str, Any]
 ) -> None:
     from .child_checks import check_children
+    from .code_checks import check_code
     from .page_checks import remember_place
 
     known = _get_known(type(self))
@@ -324,13 +329,15 @@ def _init_checked(
         from .style_checks import check_style
 
         check_style(self, sys._getframe(1))
-    if not self._is_component:
+    if not self._is_component:  # Components pass on what they get to an element
         if isinstance(styles := attrs.get("style"), Mapping):
             from .style_checks import check_attribute
 
             check_attribute(self, styles, sys._getframe(1))
         if self.children:
             check_children(self, sys._getframe(1))
+        if attrs or children:
+            check_code(self, children, attrs, sys._getframe(1))
 
 
 def _get_caller(self: BaseElement, frame: FrameType | None) -> FrameType | None:
@@ -378,9 +385,10 @@ def check_attributes(enabled: bool = True) -> None:
     expected, for example a dictionary or a function that is not called. An
     ``InputValueWarning`` reports a value that browsers do not show, for example a
     ``datetime`` with a time zone in ``input(type="datetime-local")``. A
-    ``MissingFieldWarning`` reports that ``create_fields`` left out a field, and a
-    ``FormEncodingWarning`` that a form sent only the name of a file. A
-    ``PathValueWarning`` reports ``None`` or a query in a parameter of
+    ``CodeWarning`` reports a value in JavaScript or CSS that looks like code, but is
+    written as a value. A ``MissingFieldWarning`` reports that ``create_fields`` left
+    out a field, and a ``FormEncodingWarning`` that a form sent only the name of a file.
+    A ``PathValueWarning`` reports ``None`` or a query in a parameter of
     ``url_path_for``. A ``StyleWarning`` reports styles that do something else than
     expected, for example ``:hover`` instead of ``&:hover`` in a nested rule, or that
     browsers skip, for example a number without a unit.

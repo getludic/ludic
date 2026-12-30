@@ -3,6 +3,7 @@ import inspect
 from collections.abc import Generator, Iterator
 from http import HTTPStatus
 from itertools import count
+from string.templatelib import Template
 from typing import Any, override
 
 import pytest
@@ -17,7 +18,7 @@ from starlette.websockets import WebSocket
 
 from ludic.attrs import NoAttrs
 from ludic.base import BaseElement
-from ludic.components import Component
+from ludic.components import Blank, Component
 from ludic.html import b, li
 from ludic.types import JavaScript, NoChildren, Safe
 from ludic.web import Endpoint, LudicApp
@@ -337,6 +338,9 @@ class Rows(Endpoint[NoAttrs]):
         (lambda: ([li("a")], 201), 201, "<li>a</li>"),
         (lambda: Safe("<b>x</b>"), 200, "<b>x</b>"),
         (lambda: (Safe("<b>x</b>"), 404), 404, "<b>x</b>"),
+        (lambda: li("<").to_html(), 200, "<li>&lt;</li>"),
+        (lambda: str(li("<")), 200, "<li>&lt;</li>"),
+        (lambda: (li("<").to_html(), 404), 404, "<li>&lt;</li>"),
         (lambda: [Safe("<b>x</b>"), "<"], 200, "<b>x</b>&lt;"),
         (lambda: (numbers(), 201, {"X-A": "b"}), 201, "<li>1</li><li>2</li>"),
         (lambda: (li(i) for i in "ab"), 200, "<li>a</li><li>b</li>"),
@@ -391,6 +395,8 @@ def test_content_of_ludic_response() -> None:
     assert LudicResponse(t"{b('x')} {'<'}").body == b"<b>x</b> &lt;"
     assert LudicResponse("<b>").body == b"&lt;b&gt;"
     assert LudicResponse(Safe("<b>")).body == b"<b>"
+    assert LudicResponse(li("<").to_html()).body == b"<li>&lt;</li>"
+    assert LudicResponse(li("a").to_html() + "<").body == b"&lt;li&gt;a&lt;/li&gt;&lt;"
     assert LudicResponse(5).body == b"5"
     assert LudicResponse(b"<b>").body == b"<b>"
     assert LudicResponse(memoryview(b"<b>")).body == b"<b>"
@@ -439,9 +445,82 @@ def test_none_for_htmx(result: Any, method: str, is_htmx: bool, status: int) -> 
 
 
 def test_texts_that_are_not_html() -> None:
-    for text in ("<b>x</b>", li("x").to_html(), JavaScript("alert('x')")):
+    for text in ("<b>x</b>", li("x").to_html() + "<b>", JavaScript("alert('x')")):
         app = LudicApp()
         app.add_route("/", lambda text=text: text)
         response = TestClient(app).get("/")
         assert response.headers["content-type"] == "text/plain; charset=utf-8"
         assert response.text == text
+
+
+@pytest.mark.parametrize(
+    ("content_type", "template", "text"),
+    [
+        (
+            "text/javascript",
+            t"f('{"');g('"}')",
+            "f('\\u0027\\u0029\\u003bg\\u0028\\u0027')",
+        ),
+        ("Text/JavaScript; charset=utf-8", t"f({'a'})", 'f("a")'),
+        ("application/json", t"{ {'a': True} }", '{"a": true}'),
+        ("text/css", t"a {{ color: {'red}b{'} }}", "a { color: red\\7d b\\7b  }"),
+        ("text/plain", t"{'<'}", "&lt;"),
+    ],
+)
+def test_templates_with_a_content_type(
+    content_type: str, template: Template, text: str
+) -> None:
+    headers = {"Content-Type": content_type}
+    app = LudicApp()
+    app.add_route("/template", lambda: (template, headers))
+    app.add_route("/list", lambda: ([template], 201, headers))
+    app.add_route("/headers", lambda: LudicResponse(template, headers=headers))
+    app.add_route("/type", lambda: LudicResponse(template, media_type=content_type))
+    with TestClient(app) as client:
+        for path in ("/template", "/list", "/headers", "/type"):
+            assert client.get(path).text == text
+
+
+NOSNIFF = "x-content-type-options"
+
+
+@pytest.mark.parametrize(
+    ("result", "is_expected"),
+    [
+        (lambda: t"{'a'}", True),
+        (lambda: (t"{'a'}", 404), True),
+        (lambda: [li("a"), t"{'a'}"], True),
+        (lambda: [li("a"), (t"{x}" for x in "ab")], True),
+        (lambda: (t"{'a'}", {"Content-Type": "text/plain"}), True),
+        (lambda: (t"{'a'}", {"Content-Type": "image/svg+xml"}), True),
+        (lambda: LudicResponse(t"{'a'}"), True),
+        (lambda: LudicResponse(t"{x}" for x in "ab"), True),
+        (lambda: (t"{'a'}", {"Content-Type": "text/javascript"}), False),
+        (lambda: (t"{'a'}", {"Content-Type": "application/json"}), False),
+        (lambda: LudicResponse(t"{'a'}", media_type="text/css"), False),
+        (lambda: li("a"), False),
+        (lambda: li(t"{'a'}"), False),
+        (lambda: Blank(t"{'a'}"), False),
+        (lambda: [li("a"), "a"], False),
+        (lambda: Safe("a"), False),
+        (lambda: li("a").to_html(), False),
+        (lambda: "a", False),
+        (lambda: LudicResponse("a"), False),
+    ],
+)
+def test_browsers_do_not_run_a_template_without_its_type(
+    result: Any, is_expected: bool
+) -> None:
+    app = LudicApp()
+    app.add_route("/", result)
+    headers = TestClient(app).get("/").headers
+    assert headers.get_list(NOSNIFF) == (["nosniff"] if is_expected else [])
+
+
+def test_own_header_wins_over_nosniff() -> None:
+    app = LudicApp()
+    own = {"X-Content-Type-Options": "own"}
+    app.add_route("/tuple", lambda: (t"{'a'}", own))
+    app.add_route("/response", lambda: LudicResponse(t"{'a'}", headers=own))
+    for path in ("/tuple", "/response"):
+        assert TestClient(app).get(path).headers.get_list(NOSNIFF) == ["own"]

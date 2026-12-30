@@ -7,9 +7,9 @@ from ludic.catalog.forms import InputField
 from ludic.catalog.headers import H1
 from ludic.catalog.lists import List
 from ludic.catalog.navigation import NavItem
-from ludic.components import Component
+from ludic.components import _MAX_CACHED_CLASSES, Component, _format_classes
 from ludic.html import div, span, title
-from ludic.types import AnyChildren, NoChildren
+from ludic.types import AnyChildren, NoChildren, Safe
 
 
 class ClassesComponentAttrs(Attrs):
@@ -80,6 +80,78 @@ class Layout(Component[AnyChildren, NoAttrs]):
     @override
     def render(self) -> Wrapper:
         return Wrapper(span(*self.children))
+
+
+@pytest.mark.parametrize("own", ["card large", ["card", False, None, "large"], None])
+@pytest.mark.parametrize("given", [{}, {"classes": None}, {"classes": ["a", False]}])
+def test_every_way_to_write_classes(own: Any, given: dict[str, Any]) -> None:
+    class Card(Component[str, GlobalAttrs]):
+        classes = own
+
+        @override
+        def render(self) -> div:
+            return div(**given)
+
+    names = [*(["a"] if given.get("classes") else []), *(["card large"] if own else [])]
+    expected = f'<div class="{" ".join(names)}"></div>' if names else "<div></div>"
+    assert Card().to_html() == expected
+    assert Card().to_html() == expected  # The lists are not changed
+
+
+def test_equal_classes_of_other_types_are_escaped_differently() -> None:
+    class Card(Component[str, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            return div()
+
+    text = "a&b"
+    for name in (text, Safe(text), text, Safe(text)):
+        Card.classes = [name]
+        escaped = "a&b" if type(name) is Safe else "a&amp;b"
+        assert Card().to_html() == f'<div class="{escaped}"></div>'
+
+
+def test_long_classes_are_not_kept_in_memory() -> None:
+    class Card(Component[str, GlobalAttrs]):
+        @override
+        def render(self) -> div:
+            return div()
+
+    # The space between the classes counts too
+    for length, kept in (
+        (_MAX_CACHED_CLASSES, 1),
+        (_MAX_CACHED_CLASSES + 1, 0),
+        (50_000, 0),
+    ):
+        _format_classes.cache_clear()
+        Card.classes = ["a&b", "x" * (length - 4)]
+        expected = f'<div class="a&amp;b {"x" * (length - 4)}"></div>'
+        assert Card().to_html() == expected
+        assert Card().to_html() == expected
+        assert _format_classes.cache_info().currsize == kept
+
+
+def test_child_changes_the_attributes_of_its_parent() -> None:
+    attrs: GlobalAttrs = {}
+    parent = div()
+    parent.attrs = attrs
+
+    class Child(Component[NoChildren, NoAttrs]):
+        @override
+        def render(self) -> span:
+            attrs["id"] = "late"
+            return span()
+
+    class Card(Component[NoChildren, NoAttrs]):
+        classes = ["card"]
+
+        @override
+        def render(self) -> div:
+            return parent
+
+    parent.children = (Child(),)
+    assert Card().to_html() == '<div class="card"><span></span></div>'
+    assert Card().to_html() == '<div id="late" class="card"><span></span></div>'
 
 
 def test_render_error_notes_component_path() -> None:

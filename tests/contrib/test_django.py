@@ -1,15 +1,17 @@
 import os
-from typing import Any
+from typing import Any, cast, override
 
 import pytest
 from django.http import HttpRequest
 from django.template import Context, Engine
+from django.utils.functional import lazystr
 from django.utils.html import conditional_escape, format_html
 from django.utils.safestring import mark_safe
 
 from ludic.attrs import GlobalAttrs
 from ludic.components import Component
 from ludic.contrib.django import LudicMiddleware, LudicResponse
+from ludic.elements import Blank
 from ludic.html import b, div, p
 from ludic.types import Safe
 
@@ -57,6 +59,8 @@ def test_django_template_escapes_everything_else() -> None:
         "&lt;script&gt;<p>a</p>"
     )
     assert render("{{ text }}", text=element.to_html()) == escaped
+    evil = b('" onfocus="alert(1)').to_html()
+    assert render('<i title="{{ text }}">', text=evil).count('"') == 2
     assert render("{{ text }}", text=f"{element}{PAYLOAD}") == (
         f"{escaped}&lt;script&gt;"
     )
@@ -74,6 +78,141 @@ def test_django_response() -> None:
 def test_django_response_with_tstring() -> None:
     response = LudicResponse(t"{1.5:.2f} {t'{b("x")}'} {'<i>'} {Safe('<i>')!s}")
     assert response.content == b"1.50 <b>x</b> &lt;i&gt; &lt;i&gt;"
+
+
+def test_django_response_escapes_texts() -> None:
+    text = b"&lt;script&gt;"
+    assert LudicResponse(PAYLOAD).content == text
+    assert LudicResponse(f"Hi {PAYLOAD}").content == b"Hi " + text
+    assert LudicResponse(cast(Any, lazystr(PAYLOAD))).content == text
+    assert LudicResponse(cast(Any, ["<", p("<")])).content == b"&lt;<p>&lt;</p>"
+    # Only the exact HTML of an element is trusted
+    assert LudicResponse(p("a").to_html() + PAYLOAD).content == (
+        b"&lt;p&gt;a&lt;/p&gt;" + text
+    )
+    assert LudicResponse().content == b""
+
+
+@pytest.mark.parametrize("element", [p("<"), Greeting("<"), Blank("<", b("x"))])
+def test_django_response_with_html(element: Any) -> None:
+    expected = element.to_html().encode()
+    for content in (element, str(element), element.to_html()):
+        assert LudicResponse(content).content == expected
+    assert LudicResponse(Safe("<b>")).content == b"<b>"
+    assert LudicResponse(mark_safe("<b>")).content == b"<b>"  # noqa: S308
+
+
+def test_django_response_with_own_to_html() -> None:
+    class Own(p):
+        @override
+        def to_html(self) -> str:
+            return "<b>own</b>"
+
+    class OwnComponent(Greeting):
+        @override
+        def to_html(self) -> str:
+            return f"<main>{super().to_html()}</main>"
+
+    assert LudicResponse(Own()).content == b"<b>own</b>"
+    assert LudicResponse(OwnComponent("<")).content == (
+        b"<main><div><b>Hi </b>&lt;</div></main>"
+    )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"content_type": "text/plain"},
+        {"content_type": "application/json; charset=utf-8"},
+        {"headers": {"content-type": "text/csv"}},
+    ],
+)
+def test_django_response_with_another_type(kwargs: Any) -> None:
+    text = '{"a": "<&>"}'
+    assert LudicResponse(text, **kwargs).content == text.encode()
+    assert LudicResponse(p("<"), **kwargs).content == b"<p>&lt;</p>"
+    assert LudicResponse(cast(Any, lazystr(text)), **kwargs).content == text.encode()
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        *("text/html", "TEXT/HTML; charset=utf-8", "application/xhtml+xml"),
+        *("", "*/*", "unknown/unknown", "x"),  # Browsers can read these as HTML
+    ],
+)
+def test_django_response_with_type_of_html(content_type: str) -> None:
+    text = b"&lt;script&gt;"
+    assert LudicResponse(PAYLOAD, content_type).content == text
+    assert LudicResponse(PAYLOAD, content_type=content_type).content == text
+    headers = {"Content-Type": content_type}
+    assert LudicResponse(PAYLOAD, headers=headers).content == text
+
+
+@pytest.mark.parametrize(
+    ("content_type", "expected"),
+    [
+        *[
+            (name, "a '<\\'\"' 1 [<]")
+            for name in ("text/plain", "text/csv; a=b", "text/markdown", "text/yaml")
+        ],
+        *[
+            (name, "a '<\\'\"' 1 [<]")
+            for name in ("text/calendar", "text/tab-separated-values")
+        ],
+        *[
+            (name, "a '\\u003c\\u005c\\u0027\\u0022' 1 [\"\\u003c\"]")
+            for name in (
+                *("text/javascript", "application/x-javascript; a=b"),
+                # The name of a template for HTML in a script
+                *("text/html,text/javascript", "text/x-template+json"),
+            )
+        ],
+        *[
+            (name, "a '\\u003c\\u005c\\u0027\\u0022' 1 [\"\\u003c\"]")
+            for name in ("Application/JSON", "application/problem+json")
+        ],
+        ("text/css", "a '\\3c \\5c \\27 \\22 ' 1 [\\3c ]"),
+        *[
+            (name, "a '&lt;\\'\"' 1 [&lt;]")
+            for name in ("text/html", "image/svg+xml", "application/rss+xml", "")
+        ],
+        *[
+            (name, "a '&lt;\\'\"' 1 [&lt;]")
+            for name in ("text/event-stream", "*/*", "unknown/unknown", "a/b")
+        ],
+    ],
+)
+def test_django_response_with_tstring_of_a_type(
+    content_type: str, expected: str
+) -> None:
+    content = t"a '{'<\\\'"'}' {1} [{'<'}]"
+    response = LudicResponse(content, content_type=content_type)
+    assert response.content.decode() == expected
+
+
+def test_django_response_with_a_list_for_a_type() -> None:
+    def create(content: Any, content_type: str) -> Any:
+        return LudicResponse(content, content_type=content_type).content
+
+    items = [t"f({'a'}); ", "g()"]
+    assert create(items, "text/javascript") == b'f("a"); g()'
+    assert create([items, None, p("a")], "text/ecmascript") == (
+        b'f("a"); g()"\\u003cp\\u003ea\\u003c\\u002fp\\u003e"'
+    )
+    css = [t"a {{ color: {'red} b {top: 0'} }}", None, [" p {}"]]
+    assert create(css, "text/css") == (
+        b"a { color: red\\7d \\20 b\\20 \\7b top\\3a \\20 0 } p {}"
+    )
+    assert create([t"{'<'}{1}{None}{['>']}"], "text/plain") == b"<1>"
+    assert create(["<", p("<")], "image/svg+xml") == b"&lt;<p>&lt;</p>"
+    assert create(t"{ {'a': [1]} }", "application/json") == b'{"a": [1]}'
+    assert create(None, "text/plain") == b""
+
+
+def test_django_response_with_bytes() -> None:
+    for content in (b"<b>", memoryview(b"<b>")):
+        assert LudicResponse(cast(Any, content)).content == b"<b>"
 
 
 def test_django_does_not_escape_elements() -> None:

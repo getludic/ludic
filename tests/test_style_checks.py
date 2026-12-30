@@ -285,3 +285,21 @@ def test_no_warnings_when_the_checks_are_off() -> None:
 def test_styles_without_a_mapping_are_not_checked() -> None:
     assert not get_warnings(lambda: style("a { top: 0 }"))
     assert not get_warnings(lambda: style(lambda theme: {"a": {":hover": {}}}))
+
+
+class _Broken:
+    @override
+    def __repr__(self) -> str:
+        raise ValueError("No text")
+
+
+@pytest.mark.parametrize("value", [_Broken(), [10**5000], [_Broken()]])
+def test_value_without_a_text_does_not_stop_the_page(value: Any) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        styles: Any = {"p": {"color": value, "top": 0}}
+        assert "top: 0" in style(styles).to_html()
+        card = create_card(styles)
+        assert from_components(card)
+        attributes: Any = {"style": styles["p"]}
+        assert div("a", **attributes)

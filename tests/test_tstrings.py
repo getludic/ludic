@@ -19,7 +19,7 @@ from ludic.catalog.tabs import Tab, Tabs
 from ludic.catalog.typography import CodeBlock, Link, Paragraph
 from ludic.components import Component
 from ludic.format import process_template
-from ludic.html import a, b, div, i, p, script, span, style, textarea, title
+from ludic.html import a, b, div, i, p, span, style, textarea, title
 from ludic.styles.collect import format_styles
 from ludic.types import AnyChildren, Safe
 
@@ -189,7 +189,7 @@ def test_wrap_in() -> None:
 
 
 def test_text_only_elements() -> None:
-    for cls in (title, textarea, script):
+    for cls in (title, textarea):
         template: Any = t"{1.5:.2f} {t'{PAYLOAD}'}"
         name = cls.html_name
         assert cls(template).to_html() == f"<{name}>1.50 {ESCAPED}</{name}>"
@@ -241,7 +241,9 @@ def test_style_element() -> None:
         assert html.endswith("\n</style>")
 
     styles: Any = {"a": {"width": t"{1.5:.2f}px", "content": t"'{'</style>'}'"}}
-    assert format_styles(styles) == "a { width: 1.50px; content: '<\\/style>'; }"
+    assert (
+        format_styles(styles) == "a { width: 1.50px; content: '\\3c \\2f style\\3e '; }"
+    )
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,6 @@
 from collections.abc import Hashable, Iterator, Mapping
 from functools import cache, lru_cache
+from numbers import Number
 from types import MappingProxyType, get_original_bases
 from typing import (
     Any,
@@ -137,3 +138,15 @@ def get_annotations_metadata_of_type[T](
             if all_metadata and default is not None:
                 result[name] = default
     return result
+
+
+def has_only_repr(value: Any) -> bool:
+    """Check if ``str(value)`` is only the ``repr`` made for programmers."""
+    cls: Any = type(value)
+    return cls is bytes or (
+        cls.__str__ is object.__str__
+        and value is not None
+        and not isinstance(value, Number)
+        and not hasattr(value, "to_html")
+        and not hasattr(value, "__html__")
+    )

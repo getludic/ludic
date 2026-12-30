@@ -120,6 +120,7 @@ pyright and ty work without configuration but report less. See [what each type c
 - **[Catalog](https://getludic.dev/catalog/)**: plain HTML in an `HtmlPage` looks finished without CSS, and for the rest there are ready-made components and responsive layouts based on the book [Every Layout](https://every-layout.dev/).
 - **[Styles](https://getludic.dev/docs/styles) and [themes](https://getludic.dev/docs/themes)**: components can have their own CSS and read colors, fonts and sizes from a theme. Classes of Tailwind CSS 4 work too.
 - **[Web components](https://getludic.dev/docs/components#custom-html-elements)**: describe a custom element with a typed class.
+- **[Safe values](https://getludic.dev/docs/security)**: a value from a user in a t-string stays a value, also in a script, in CSS and in the address of a link.
 - **[Compiled functions](https://getludic.dev/docs/performance)**: a decorator for functions that render many times, such as the row of a long table.
 - **Coding agents**: a [skill](https://github.com/getludic/ludic/blob/main/skills/README.md) that teaches them to write Ludic, and the documentation as [llms.txt](https://getludic.dev/llms.txt).
 

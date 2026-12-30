@@ -202,11 +202,14 @@ def test_html_protocol_children_are_not_escaped() -> None:
 
 def test_string_of_element_is_trusted_only_by_other_libraries() -> None:
     element = p("a & <script>", title="<")
-    html = element.to_html()
+    html = element.__html__()
     text: Any = str(element)
     value: Any
 
-    assert type(html) is type(element.__html__()) is type(text.__html__()) is str
+    assert type(html) is type(text.__html__()) is str
+    # Templates would write it as it is, also in an attribute
+    assert not hasattr(element.to_html(), "__html__")
+    assert type(element.to_html() + "") is str
     assert text == html == text.__html__()
     assert hash(text) == hash(html)
     assert json.dumps(text) == json.dumps(html)
@@ -215,6 +218,7 @@ def test_string_of_element_is_trusted_only_by_other_libraries() -> None:
     # Ludic escapes it like the same text without the type.
     for value, plain in (
         (text, html),
+        (element.to_html(), html),
         (f"{element}", html),
         (t"{text}", html),
         (t"{element!s}", html),
@@ -239,13 +243,17 @@ def test_string_of_element_keeps_its_text_escaped_when_decoded(
 ) -> None:
     """A browser decodes both, so the source must be escaped once more."""
     element = p("<script>alert(1)</script>")
-    assert unescape(make(str(element))) == element.to_html()
+    for text in (str(element), element.to_html()):
+        assert unescape(make(text)) == text
 
 
-def test_text_added_to_string_of_element_is_not_trusted() -> None:
+@pytest.mark.parametrize("convert", [str, p.to_html])
+def test_text_added_to_string_of_element_is_not_trusted(
+    convert: Callable[[Any], str],
+) -> None:
     evil = "<script>"
     element = p("a")
-    text = str(element)
+    text = convert(element)
 
     changed = [
         *(text + evil, evil + text, text * 2, text[1:], text.upper()),
@@ -305,7 +313,7 @@ def test_attribute_value_cannot_break_out_of_quotes() -> None:
 
     assert div("x", title=payload).to_html() == f'<div title="{escaped}">x</div>'
     assert div("x", classes=[payload]).to_html() == f'<div class="{escaped}">x</div>'
-    assert div("x", style={"color": payload}).to_html() == (
+    assert div("x", style={"color": Safe(payload)}).to_html() == (
         f'<div style="color:{escaped}">x</div>'
     )
     assert div("x", dataset={"key": payload}).to_html() == (
@@ -653,7 +661,7 @@ def test_htmx_values_in_a_text_stay_as_they_are() -> None:
 @pytest.mark.parametrize(
     ("value", "error", "reason"),
     [
-        ({"a": {1}}, TypeError, "set is not a type that JSON knows"),
+        ({"a": {1}}, TypeError, "set cannot be written in JSON.*sorted"),
         ({(1, 2): 1}, TypeError, "keys must be"),
         ({"a": float("nan")}, ValueError, "not JSON compliant"),
     ],

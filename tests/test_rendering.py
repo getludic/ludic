@@ -95,7 +95,7 @@ def test_children_are_escaped(
         (lambda value: {"classes": [value]}, 'class="{}"'),
         (lambda value: {"classes": [value, value]}, 'class="{0} {0}"'),
         (lambda value: {"class_": value, "classes": ["x"]}, 'class="{} x"'),
-        (lambda value: {"style": {"color": value}}, 'style="color:{}"'),
+        (lambda value: {"data": {"color": value}}, 'data="color:{}"'),
         (lambda value: {"title": value, "alt": ""}, 'title="{}"'),
         (lambda value: {"not_declared": value}, 'not-declared="{}"'),
         (lambda value: {"dataset": {"x": value}}, 'data-x="{}"'),

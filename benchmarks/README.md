@@ -17,7 +17,7 @@ parses the HTML of all variants and stops if the content is not the same.
 
 ```bash
 uv run --python 3.14 --with ".[full,test]" \
-    --with jinja2,minijinja,django,htpy,python-fasthtml,simple-html \
+    --with jinja2,minijinja,django,htpy,python-fasthtml,simple-html,tdom \
     python -m benchmarks
 ```
 
@@ -39,6 +39,11 @@ the benchmark takes.
   measurement, autoescape is on, and `DEBUG` is off. `USE_I18N` is off too, because the
   other libraries do not localize numbers. It is on in new projects, which makes pages
   with many numbers slower. Django is configured only in the process that measures it.
+- `tdom` renders t-strings with the function `html`. Its templates are indented as in its
+  documentation, and the white space is a part of what it renders. Parsed templates stay
+  in its cache, which is filled before the measurement. *Build* only creates the t-strings:
+  components are called when the page renders, so compare the time *together*. Only
+  `catalog` uses a component, `cards` calls the same function directly.
 - *Tree* is the memory of the elements, *peak* also includes rendering.
 
 ## Compare with another version of Ludic

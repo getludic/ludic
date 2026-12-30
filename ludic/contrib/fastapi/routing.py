@@ -14,7 +14,7 @@ from string.templatelib import Template
 from types import NoneType, UnionType
 from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 
-from fastapi import Depends, Request
+from fastapi import Depends, Request, routing
 from fastapi._compat import lenient_issubclass
 from fastapi.datastructures import Default, DefaultPlaceholder
 from fastapi.dependencies.utils import (
@@ -28,6 +28,7 @@ from starlette.responses import Response
 from starlette.routing import get_name
 
 from ludic.base import BaseElement
+from ludic.format import get_source_language
 from ludic.types import Safe
 from ludic.web.parsers import BaseParser
 from ludic.web.requests import Request as LudicRequest
@@ -38,6 +39,7 @@ from ludic.web.responses import (
     get_element,
     get_empty_response,
     has_element,
+    has_template,
     is_from_htmx,
 )
 
@@ -55,6 +57,8 @@ _REMEMBER_RESPONSE = Depends(_remember_response)
 # The request of the route, which FastAPI does not give to the handler
 _REQUEST: ContextVar[Request | None] = ContextVar("request", default=None)
 _IS_NONE = "ludic.is_none"
+_SOURCE_TYPE = "ludic.source_type"
+_NOSNIFF = "x-content-type-options"
 
 
 def _create_response(
@@ -69,6 +73,9 @@ def _create_response(
     It has the headers, cookies and the status that the handler and dependencies set in
     the parameter ``response``. FastAPI adds them only to data. What the handler
     returned in a tuple wins over them.
+
+    A t-string has the type of the response class if that is JavaScript or CSS.
+    Browsers run a script with the type of HTML too, so its values must be data.
     """
     if request is None:  # Called in a test, or by a route class with its own handler
         status_code = status_code or route_status
@@ -82,15 +89,37 @@ def _create_response(
     if element is None or not is_body_allowed_for_status_code(status_code):
         result = get_empty_response(request, status_code, headers)
     else:
-        result = LudicResponse(element, status_code or 200, headers)
+        # The values of a t-string are written for this type, so it cannot come later
         content_type = given.headers.get("content-type")
+        class_type = request.scope[_SOURCE_TYPE] if has_template(element) else None
+        media_type = content_type or class_type
+        result = LudicResponse(element, status_code or 200, headers, media_type)
         if content_type and "content-type" not in (headers or {}):
             result.headers["content-type"] = content_type
+        # The one of `LudicResponse` must not win over the one of the application
+        if _NOSNIFF in given.headers and _NOSNIFF not in (headers or {}):
+            del result.headers[_NOSNIFF]
 
     names = {name for name, _ in result.raw_headers} - {b"set-cookie"}
     names |= {b"content-length", b"content-type"}
     result.raw_headers += [item for item in given.raw_headers if item[0] not in names]
     return result
+
+
+def _get_source_type(route: APIRoute) -> str | None:
+    """Get the media type of the response class if it is JavaScript or CSS.
+
+    The class can also come from a router or the application. New versions of FastAPI
+    have it in a context while they create the handler, and older ones in the route.
+    """
+    context = getattr(routing, "_effective_route_context_var", None)
+    effective: Any = context.get() if context else None
+    is_own = getattr(effective, "original_route", None) is route
+    cls: Any = effective.response_class if is_own else route.response_class
+    if isinstance(cls, DefaultPlaceholder):
+        cls = cls.value
+    media_type = getattr(cls, "media_type", None) or ""
+    return media_type if get_source_language(media_type) in ("js", "css") else None
 
 
 def _get_members(annotation: Any) -> Iterator[Any]:
@@ -282,6 +311,9 @@ class LudicRoute(APIRoute):
     ``response: Response`` are in the response, as for data. What the handler returns in
     a tuple wins over them.
 
+    With a response class for JavaScript or CSS, the values of a t-string are data in
+    this language, and the response has this type. An element is always HTML.
+
     Args:
         path (str): The API route path.
         endpoint (Callable[..., Any]): The FastAPI endpoint function.
@@ -344,9 +376,11 @@ class LudicRoute(APIRoute):
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         original_route_handler = super().get_route_handler()
+        source_type = _get_source_type(self)
 
         async def custom_route_handler(request: Request) -> Response:
             request = LudicRequest(request.scope, request.receive)
+            request.scope[_SOURCE_TYPE] = source_type
             token = _REQUEST.set(request)
             try:
                 response = await original_route_handler(request)

@@ -1,6 +1,15 @@
 from collections.abc import Mapping
 from string.templatelib import Template
-from typing import Annotated, Literal, Never, Protocol, TypeAlias, TypedDict, TypeVar
+from typing import (
+    Annotated,
+    Any,
+    Literal,
+    Never,
+    Protocol,
+    TypeAlias,
+    TypedDict,
+    TypeVar,
+)
 
 from .styles.types import CSSProperties
 
@@ -172,7 +181,9 @@ class _HtmlAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     # Special attributes
     classes: Annotated[list[str] | N, Alias("class")]  # merged with class_
     dataset: Mapping[str, T | int | bool | float] | N  # renders data-* attributes
-    attrs: Mapping[str, T | int | bool | float | list[str]] | N  # raw attributes
+    # Raw attributes. A dictionary or a list is data in names such as ``x-data``, and a
+    # mapping cannot have a type for each name.
+    attrs: Mapping[str, T | int | bool | float | Mapping[str, object] | list[Any]] | N
 
 
 class HtmlAttrsOf[T: AttrText](_HtmlAttrs[T, Never], total=False):
