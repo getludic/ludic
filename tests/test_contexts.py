@@ -6,11 +6,13 @@ The functions are checked by what they write, because these tests run without a 
 import json
 import random
 import re
+import sys
 import time
 from collections.abc import Iterator, Mapping
 from datetime import date
 from decimal import Decimal
 from enum import Enum
+from html import escape, unescape
 from pathlib import PurePosixPath
 from string.templatelib import Interpolation, Template
 from typing import Any, cast
@@ -19,14 +21,31 @@ from uuid import UUID
 import pytest
 
 from ludic import compiled
+from ludic.catalog.typography import Link
 from ludic.contexts import (
     _MAX_CACHED_NAME,
+    SCRIPT_URL_START,
     _get_language,
     format_css,
     format_js,
+    format_url,
     get_language,
+    is_script_url,
 )
-from ludic.html import a, b, button, div, iframe, p, script, style, svg
+from ludic.html import (
+    a,
+    b,
+    button,
+    div,
+    embed,
+    form,
+    iframe,
+    object,
+    p,
+    script,
+    style,
+    svg,
+)
 from ludic.styles import format_styles
 from ludic.types import JavaScript, Safe
 
@@ -376,7 +395,14 @@ def test_code_inside_of_data() -> None:
         # Unknown directives are code
         *(("x-tooltip", "js"), ("x-mask:dynamic", "js"), ("x-sort:config", "js")),
         *(("x-datafile", "js"), ("x-refs", "js"), ("X-DATA", "js"), ("STYLE", "css")),
-        *(("x-teleport", None), ("once", None), ("only", None), ("hx-get", None)),
+        *(
+            ("x-teleport", None),
+            ("once", None),
+            ("only", None),
+            ("hx-get", "htmx"),
+            ("hx-confirm:inherited", "htmx"),
+            ("hx-target", None),
+        ),
         *(("class", None), ("title", None), ("data-on", None), ("styles", None)),
     ],
 )
@@ -995,6 +1021,151 @@ def test_srcdoc() -> None:
         "&#34;&#60;<hr>"
     )
     assert element.to_html().count("<") == 2
+
+
+# Addresses
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        *("javascript:go()", "JavaScript:go()", " \x01javascript:go()"),
+        *("java\nscript\t:go()", "javascript:void(0);go()", "javascript:;go()"),
+        "js:go()",  # For a button in a form with "hx-boost"
+    ],
+)
+def test_script_in_an_address_does_not_run(url: str) -> None:
+    @compiled
+    def link(x: Any) -> a:
+        return a("a", href=x)
+
+    anya: Any = a
+    for element in (
+        *(a("a", href=url), a("a", href=t"{url}"), a("a", attrs={"href": url})),
+        *(a("a", attrs={"HREF": url}), a("a", attrs={"xlink:href": url}), link(url)),
+        *(anya("a", href=url, foo="x"), anya("a", href=Safe(url)), Link("a", to=url)),
+        *(form(action=url), button(formaction=url), iframe(src=url), embed(src=url)),
+        *(object(data=url), iframe(srcdoc=t"<a href='{url}'>a</a>")),
+        iframe(srcdoc=t"<a HREF = {''}{url}>a</a>"),
+    ):
+        # In srcdoc, the HTML inside has entities too
+        assert "unsafe:" in unescape(unescape(element.to_html())), element
+
+
+def test_first_characters_of_a_script_in_an_address() -> None:
+    """Only addresses that start with them are checked as a whole."""
+    urls = ("javascript:go()", "avascript:go()", "s:go()")
+    refused = {
+        char
+        for char in map(chr, range(sys.maxunicode + 1))
+        if any(is_script_url(f"{char}{url}") for url in urls)
+    }
+    assert refused == SCRIPT_URL_START
+    assert not is_script_url("")
+
+
+def test_first_character_does_not_change_the_check_of_an_address() -> None:
+    @compiled
+    def link(x: Any) -> a:
+        return a("a", href=x)
+
+    anya: Any = a
+    starts = [
+        "",
+        *map(chr, range(0x250)),
+        *"\u2028\u3000\ufeff\uff4a\U0001d423\U0010ffff",
+    ]
+    starts += [
+        "&#106;",
+        "&#x6A;",
+        "&Tab;",
+        "&#1;",
+        "&nbsp;",
+        "\t\xa0",
+        "\xa0\t",
+        "\0 J",
+    ]
+    for start in starts:
+        for url in ("javascript:go()", "avascript:go()", "s:go()", "", ":"):
+            text = f"{start}{url}"
+            expected = format_url(text, escape(text, quote=False)).replace(
+                '"', "&quot;"
+            )
+            # An empty value leaves the attribute out
+            html = f'<a href="{expected}">a</a>' if text else "<a>a</a>"
+            assert a("a", href=text).to_html() == html
+            assert link(text).to_html() == html
+            assert anya("a", href=text, foo="").to_html() == html
+            assert a("a", attrs={"href": text}).to_html() == html
+            assert a("a", href=t"{text}").to_html() == html
+
+
+def test_script_in_an_address_of_alpine_does_not_run() -> None:
+    value: Any
+    url = "javascript:go()"
+    text = r"unsafe\u003ajavascript\u003ago\u0028\u0029"
+    for value in (t"{url}", t"'{url}'", t"open ? {url} : ''", t"{t'{url}'}"):
+        for name in (":href", "x-bind:src", "x-bind:formaction.camel", ":HREF"):
+            attrs = anydiv(attrs={name: value}).aliased_attrs
+            assert text in attrs[name]
+    for value in ({"href": url}, {":src": t"{url}"}, t"{{src: {url}}}"):
+        assert "unsafe" in anydiv(x_bind=value).to_html()
+    for value in (t"{'/a:b'}", t"{JavaScript('link')}", t"'/a?b={url}'", t"{None}"):
+        assert "unsafe" not in anydiv(attrs={":href": value}).to_html()
+    assert "unsafe" not in anydiv(attrs={":title": t"{url}"}).to_html()
+
+
+def test_value_cannot_start_code_in_htmx() -> None:
+    """In version 4, ``hx-confirm`` and addresses that start with js: run."""
+
+    class Text:
+        def __str__(self) -> str:
+            return "js:go()"
+
+    for name in ("hx_confirm", "hx_get", "hx_action", "data-hx-post", "hx-query"):
+        for value in ("js:go()", " JavaScript:go()", Safe("js&#58;go()")):
+            for template in (t"{value}", t"{''}{value}", t"{value[:1]}{value[1:]}"):
+                html = anydiv(attrs={name.replace("_", "-"): template}).to_html()
+                if value != "js&#58;go()" or template.strings == ("", ""):
+                    assert '="unsafe:' in html, html
+        assert '="unsafe:js:go()"' in anydiv(**{name: Text()}).to_html()
+        for text in (t"Delete {'js:go()'}?", t"/a/{'js:'}", "js:go()", t"{'/a'}"):
+            assert "unsafe" not in anydiv(**{name: text}).to_html()
+    # The developer can write code, in which a value is data
+    assert anydiv(hx_confirm=t"js:ask({'a b'}, '{"'"}')").aliased_attrs == {
+        "hx-confirm": "js:ask(\"a b\", '\\u0027')"
+    }
+    code = JavaScript("js:go()")
+    assert anydiv(hx_confirm=t"{code}").aliased_attrs == {"hx-confirm": "js:go()"}
+
+
+def test_entity_in_a_safe_address() -> None:
+    url: Any = Safe("java&#115;cript&colon;go()")
+    assert a("a", href=url).to_html().startswith('<a href="unsafe:java&#115;')
+    # In a text, they are no entities
+    assert a("a", href=str(url)).to_html() == (
+        '<a href="java&amp;#115;cript&amp;colon;go()">a</a>'
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        *("/a:b", "https://a.b/javascript:x", "mailto:a@b.c", "javascript:void(0)"),
+        *("javascript:;", "javascript:", "#a:b", "data:image/png;base64,AA==", "a:"),
+        JavaScript("javascript:go()"),
+    ],
+)
+def test_other_addresses_stay_the_same(url: str) -> None:
+    assert a("a", href=url).to_html() == f'<a href="{url}">a</a>'
+    assert a("a", attrs={"href": url}).to_html() == f'<a href="{url}">a</a>'
+
+
+def test_address_in_a_text_stays_the_same() -> None:
+    url = "javascript:go()"
+    assert p(url, title=url).to_html() == f'<p title="{url}">{url}</p>'
+    srcdoc = iframe(srcdoc=t"<p title='{url}'>{url}</p>").to_html()
+    assert "unsafe:" not in srcdoc
 
 
 # Other places

@@ -313,6 +313,20 @@ def _change_text() -> Iterator[tuple[str, Callable[[str], Any]]]:
     yield "srcdoc with an element", lambda x: iframe(srcdoc=p(x))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     yield "t-string with !r", lambda x: p(t"{x!r}", title=t"{x!a} {x:_>300}")
     yield "hx_vals", lambda x: div(hx_vals={"a": x, x: [x]}, hx_headers={x: t"{x}"})
+    yield "event", lambda x: div(on_click=t"f({x}, '{x}', `{x}`)")
+    yield "hx_on", lambda x: anything.div(hx_on={"click": t"f({x})"})
+    yield "x-data", lambda x: anything.div(x_data={"a": x, x: [x]})
+    yield (
+        "style with a t-string",
+        lambda x: anything.div(style=t"color: {x}; top: '{x}'"),
+    )
+    yield (
+        "style with a dictionary",
+        lambda x: anything.div(style={"color": x, "--a": t"{x}"}),
+    )
+    yield "srcdoc with a t-string", lambda x: iframe(srcdoc=t"<b title='{x}'>{x}</b>")
+    yield "script with a t-string", lambda x: html.script(t"f({x}, '{x}', /* {x} */ 1)")
+    yield "script address", lambda x: a("a", href=f"javascript:{x}")
     yield "htmx_config", lambda x: pages.Head(htmx_config={x: x}, load_styles=False)
     yield "styles_url", lambda x: pages.Head(styles_url=x)
     yield "H1", lambda x: headers.H1(x, anchor=True)

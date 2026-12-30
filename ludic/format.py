@@ -10,6 +10,8 @@ from string.templatelib import Template as Template
 from typing import Any, Final
 
 from .contexts import (
+    SCRIPT_URL_START,
+    URL_ATTRS,
     JSFormatter,
     escape_html,
     format_css,
@@ -17,10 +19,14 @@ from .contexts import (
     format_css_value,
     format_interpolation,
     format_js_data,
+    format_url,
     get_language,
     is_escaped,
     is_event,
+    is_javascript,
     read_template,
+    runs_in_htmx,
+    starts_url,
 )
 
 # Characters that end an attribute name or are not allowed in one.
@@ -137,22 +143,26 @@ def escape(text: str) -> str:
     return text
 
 
-def _format_html(value: Any) -> str:
+def _format_html_template(template: Template) -> str:
     """Format a t-string with HTML, in which the values are texts or elements."""
+    result: list[str] = []
+    before = ""
+    for text, part in read_template(template, lambda value: not is_escaped(value)):
+        if part is not None:
+            value = part.value
+            if part.conversion or part.format_spec:
+                value = format_interpolation(value, part.conversion, part.format_spec)
+            if starts_url(before):
+                value = format_url(value, str(value))
+            text = _format_html(value)
+        result.append(text)
+        before = f"{before}{text}"[-50:]
+    return "".join(result)
+
+
+def _format_html(value: Any) -> str:
     if isinstance(value, Template):
-        parts = read_template(value, lambda part: not is_escaped(part))
-        return "".join(
-            [
-                text
-                if part is None
-                else escape_html(
-                    format_interpolation(part.value, part.conversion, part.format_spec)
-                )
-                if part.conversion or part.format_spec
-                else _format_html(part.value)
-                for text, part in parts
-            ]
-        )
+        return _format_html_template(value)
     if value is None:
         return ""
     if is_expanded(type(value)):
@@ -173,10 +183,31 @@ def _format_template(key: str, template: Template, is_html: bool) -> str:
         case "css":
             code = format_css(template)
         case "html":
-            code = _format_html(template)
+            code = _format_html_template(template)
+        case "htmx":
+            return _format_htmx(template, is_html)
         case _:
             code = format_code(key, template)
     return escape(code) if is_html else code
+
+
+def _format_htmx(template: Template, is_html: bool) -> str:
+    """Format a text that htmx 4 runs if it starts with ``js:``.
+
+    Only the developer can start it so, and then the values are written for JavaScript.
+    """
+    start = ""
+    for text, part in read_template(template, is_javascript):
+        if part is not None:
+            break
+        start += text
+    if runs_in_htmx(start):
+        code = JSFormatter().format(template)
+        return escape(code) if is_html else code
+    text = "".join(
+        [_format_attr_text(part, is_html) for part in process_template(template)]
+    )
+    return f"unsafe:{text}" if runs_in_htmx(html.unescape(text)) else text
 
 
 def _format_attr_text(value: Any, is_html: bool, key: str = "") -> str:
@@ -187,6 +218,8 @@ def _format_attr_text(value: Any, is_html: bool, key: str = "") -> str:
     if key and not isinstance(value, str) and get_language(key) in ("js", "json"):
         code = format_code(key, value)
         return escape(code) if is_html else code
+    if key and not isinstance(value, str) and get_language(key) == "htmx":
+        return _format_htmx(t"{value}", is_html)
     if is_html and is_escaped(value):
         return html.escape(str(value), False)
     return str(value)
@@ -205,7 +238,9 @@ def _bind_attrs(attrs: Mapping[Any, Any]) -> dict[str, Any]:
         if value is None:
             continue
         if get_language(name) or not isinstance(value, bool):
-            value = format_attr_value(name, value)
+            text = format_attr_value(name, value)
+            is_url = name.lower() in URL_ATTRS
+            value = format_url(value, text) if is_url else text
         if not name.lower().startswith(("x-", "@", ":")):
             name, value = f"x-bind:{name}", JSFormatter().write(t"{value}")
         result[name] = value
@@ -445,6 +480,8 @@ def _add_attr(
         check_attr_name(name)
     if current := result.get(name):
         formatted_value = f"{current} {formatted_value}" if formatted_value else current
+    if name.lower() in URL_ATTRS:
+        formatted_value = format_url(value, formatted_value)
     result[name] = formatted_value
 
 
@@ -488,7 +525,10 @@ def format_attrs(
                 _add_attr(result, name, value, is_html, html_name, check_name=True)
         elif value and type(value) is str and name not in result:
             # Most attributes are declared and have a text, so nothing else is needed.
-            result[name] = escape(value) if is_html else value
+            text = escape(value) if is_html else value
+            if value[:1] in SCRIPT_URL_START and name in URL_ATTRS:
+                text = format_url(value, text)
+            result[name] = text
         else:
             _add_attr(result, name, value, is_html, html_name)
     for key, value in dataset_attrs.items():
@@ -549,10 +589,14 @@ def format_html_attrs(attrs: Mapping[str, Any], html_name: str | None) -> str:
                 break
             if type(value) is str:
                 text = escape(value)
+                if value[:1] in SCRIPT_URL_START and name in URL_ATTRS:
+                    text = format_url(value, text)
             elif value is None or (value is False and name not in _BOOL_KEYWORD_ATTRS):
                 continue
             else:
                 text = format_attr_value(name, value, is_html=True)
+                if name in URL_ATTRS:
+                    text = format_url(value, text)
             if not text:
                 break
             if '"' in text:
