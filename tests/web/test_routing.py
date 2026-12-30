@@ -93,7 +93,7 @@ def test_kw_only_params() -> None:
 
 
 def test_query_params_are_not_converted() -> None:
-    """The ludic-web skill documents this behavior."""
+    """The skill in ``skills/ludic`` documents this behavior."""
     with TestClient(app) as client:
         response = client.get("/query-params?page=2&tag=a&tag=b")
         assert response.text == "<div>'2' ['a', 'b']</div>"
