@@ -43,10 +43,12 @@ class Toast(Inline):
                 "font-size": theme.fonts.size * 0.9,
                 "border-radius": "3px",
                 "opacity": "0",
-                "transition": "opacity 3s ease-out",
             },
-            f"{Toast.target}.htmx-settling": {
-                "opacity": "100",
+            f"{Toast.target}:not(:empty)": {
+                "animation": "toast-fade 3s ease-out",
+            },
+            "@keyframes toast-fade": {
+                "from": {"opacity": "1"},
             },
         }
     )
@@ -108,5 +110,5 @@ class PeopleTable(Endpoint[PeopleAttrs]):
             ),
             hx_post=self.url_for(PeopleTable).path,
             hx_target=Toast.target,
-            hx_swap="outerHTML settle:3s",
+            hx_swap="outerHTML",
         )

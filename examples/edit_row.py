@@ -2,7 +2,7 @@ from typing import Annotated, NotRequired, Self, override
 
 from examples import Page, PersonData, init_db
 
-from ludic.attrs import Attrs, GlobalAttrs
+from ludic.attrs import Attrs
 from ludic.catalog.buttons import (
     ButtonPrimary,
     ButtonSecondary,
@@ -16,7 +16,7 @@ from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow
 from ludic.types import JavaScript
 from ludic.web import Endpoint, LudicApp
 from ludic.web.exceptions import NotFoundError
-from ludic.web.parsers import Parser
+from ludic.web.parsers import Parser, not_empty
 
 db = init_db()
 app = LudicApp(debug=True)
@@ -24,8 +24,8 @@ app = LudicApp(debug=True)
 
 class PersonAttrs(Attrs):
     id: NotRequired[str]
-    name: Annotated[str, ColumnMeta()]
-    email: Annotated[str, ColumnMeta()]
+    name: Annotated[str, not_empty, ColumnMeta()]
+    email: Annotated[str, not_empty, ColumnMeta()]
 
 
 class PeopleAttrs(Attrs):
@@ -96,9 +96,11 @@ class PersonRow(Endpoint[PersonAttrs]):
             ButtonPrimary(
                 "Edit",
                 hx_get=self.url_for(PersonForm).path,
+                hx_target="closest tr",
+                hx_swap="outerHTML",
                 hx_trigger="edit",
                 on_click=self.on_click_script,
-                classes=["small"],
+                size="small",
             ),
         )
 
@@ -117,19 +119,33 @@ class PersonForm(Endpoint[PersonAttrs]):
     @override
     def render(self) -> TableRow:
         return TableRow(
-            InputField(name="name", value=self.attrs["name"], aria_label="Name"),
-            InputField(name="email", value=self.attrs["email"], aria_label="Email"),
+            InputField(
+                name="name",
+                value=self.attrs["name"],
+                aria_label="Name",
+                required=True,
+            ),
+            InputField(
+                name="email",
+                value=self.attrs["email"],
+                aria_label="Email",
+                required=True,
+            ),
             Cluster(
                 ButtonSecondary(
                     "Cancel",
                     hx_get=self.url_for(PersonRow).path,
-                    classes=["small"],
+                    hx_target="closest tr",
+                    hx_swap="outerHTML",
+                    size="small",
                 ),
                 ButtonSuccess(
                     "Save",
                     hx_put=self.url_for(PersonRow).path,
+                    hx_target="closest tr",
+                    hx_swap="outerHTML",
                     hx_include="closest tr",
-                    classes=["small"],
+                    size="small",
                 ),
                 classes=["cluster-small", "centered"],
             ),
@@ -148,6 +164,5 @@ class PeopleTable(Endpoint[PeopleAttrs]):
         return Table[TableHead, PersonRow](
             TableHead("Name", "Email", "Action"),
             *(PersonRow(**person) for person in self.attrs["people"]),
-            body_attrs=GlobalAttrs(hx_target="closest tr", hx_swap="outerHTML"),
             classes=["text-align-center"],
         )

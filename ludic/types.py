@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from decimal import Decimal
 from string.templatelib import Template
 from typing import Never, Self, TypeAlias, TypedDict, TypeVar, TypeVarTuple
 
@@ -84,10 +85,10 @@ HXHeaders = TypedDict(
 NoChildren: TypeAlias = Never
 """Type alias for elements that are not allowed to have children."""
 
-PrimitiveChildren: TypeAlias = str | bool | int | float
+PrimitiveChildren: TypeAlias = str | bool | int | float | Decimal
 """Type alias for elements that are allowed to have only primitive children.
 
-Primitive children are ``str``, ``bool``, ``int`` and ``float``.
+Primitive children are ``str``, ``bool``, ``int``, ``float`` and ``Decimal``.
 """
 
 ComplexChildren: TypeAlias = BaseElement
@@ -101,8 +102,16 @@ The element splits it into its parts when it is created, so ``children``
 never contains the ``Template`` itself.
 """
 
-type Nested[T] = T | Sequence[T] | Iterator[T]
+type Nested[T] = (
+    T
+    | Sequence[T | Sequence[T] | Iterator[T]]
+    | Iterator[T | Sequence[T] | Iterator[T]]
+)
 """One child, or a list, a tuple, a generator or another iterator of them.
+
+The items can be lists, tuples or generators too, such as pairs of ``dt`` and ``dd``.
+It is not recursive, because a ``str`` is a sequence of ``str``, so ``ul("x")``
+would be accepted.
 
 The element replaces a list with its items when it is created. This is not ``Iterable``,
 because every element is iterable, so ``title(b())`` would be accepted too.

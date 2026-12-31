@@ -1185,3 +1185,20 @@ def test_handler_gets_the_parameters_that_it_declares() -> None:
     assert client.get("/projects/1/tasks/2").text == "<div>2</div>"
     with pytest.raises(AssertionError, match=r"The address of tag got name='a/x'"):
         client.get("/tags/a")
+
+
+def test_query_is_read_by_fastapi_and_not_by_ludic() -> None:
+    """The rules of ``LudicApp`` for values from the address are not for FastAPI."""
+    app = FastAPI()
+    app.router.route_class = LudicRoute
+
+    @app.get("/")
+    def show(page: int = 1, _size: int = 5, tags: str | None = None) -> p:
+        return p(repr((page, _size, tags)))
+
+    client = TestClient(app)
+    assert client.get("/?page=2&_size=6&tags=").text == "<p>(2, 6, '')</p>"
+    for url in ("/?page=abc", "/?page="):
+        response = client.get(url)
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["query", "page"]

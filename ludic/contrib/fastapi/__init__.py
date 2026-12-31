@@ -1,5 +1,6 @@
-from ludic.web import LudicResponse
+from ludic.web import LinkedStyles, LudicResponse
 
+from .applications import add_ludic
 from .routing import LudicRoute
 
-__all__ = ("LudicRoute", "LudicResponse")
+__all__ = ("LinkedStyles", "LudicRoute", "LudicResponse", "add_ludic")

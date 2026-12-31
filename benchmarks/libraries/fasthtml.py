@@ -125,7 +125,7 @@ def _card(card: dict[str, Any]) -> Any:
                         h.Dt("Open Tasks"),
                         h.Dd(card["tasks"]),
                     ),
-                    h.Span(
+                    h.Div(
                         h.Button("Join", hx_post=card["url"], cls="btn primary"),
                         h.A("Detail", href=card["url"], cls="btn"),
                         cls="cluster",

@@ -1,26 +1,24 @@
 import inspect
-from collections.abc import Callable, Mapping
-from datetime import date, datetime, time
-from decimal import Decimal
-from enum import Enum
+from collections.abc import Callable, Container, Mapping
 from string.templatelib import Template
 from types import NoneType, UnionType
 from typing import (
-    Annotated,
     Any,
-    Literal,
-    NewType,
-    TypeAliasType,
+    Final,
+    NamedTuple,
+    NotRequired,
+    TypedDict,
     get_args,
     get_origin,
     get_type_hints,
 )
-from uuid import UUID
+from weakref import WeakKeyDictionary
 
 from starlette._utils import is_async_callable
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, Headers, QueryParams
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import (
     FileResponse,
@@ -31,17 +29,33 @@ from starlette.responses import (
     Response,
     StreamingResponse,
 )
+from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from ludic import checks
+from ludic.annotations import Field, fits, get_form_meta, is_starting, read_field
 from ludic.base import BaseElement, call_with_context, render_element
 from ludic.contexts import is_javascript
 from ludic.elements import Blank
 from ludic.format import RenderedHTML, format_source, get_source_language, is_expanded
+from ludic.link_checks import Unlinked, find_unlinked
 from ludic.styles.linked import rendering_response
 from ludic.types import AnyChildren, Nested, Safe
 from ludic.web import datastructures as ds
-from ludic.web.parsers import BaseParser
+from ludic.web.addresses import _walk
+from ludic.web.conversions import (
+    can_convert,
+    convert,
+    get_message,
+    has_right_type,
+    is_empty,
+    is_option,
+    read_value,
+)
+from ludic.web.exceptions import BadRequestError, NotFoundError
+from ludic.web.function_checks import get_form_fields, reading_at_start
+from ludic.web.middleware import warn_if_unlinked
+from ludic.web.parsers import BaseParser, Parser, ValidationError, read_class
 
 __all__ = (
     "LudicResponse",
@@ -53,18 +67,6 @@ __all__ = (
     "StreamingResponse",
     "RedirectResponse",
 )
-
-
-async def run_in_threadpool_safe[T, **P](
-    func: Callable[P, T], *args: P.args, **kwargs: P.kwargs
-) -> T:
-    """Run a synchronous function in a thread pool.
-
-    With t-strings in Python 3.14, we no longer need the FormatContext
-    wrapper, simplifying this function significantly.
-    """
-    response: T = await run_in_threadpool(func, *args, **kwargs)
-    return response
 
 
 def _read_content(content: Any) -> Any:
@@ -91,7 +93,7 @@ async def call_handler(handler: Callable[..., Any], *args: Any, **kwargs: Any) -
 
     if is_async_callable(handler):
         return read(await handler(*args, **kwargs))
-    return await run_in_threadpool_safe(lambda: read(handler(*args, **kwargs)))
+    return await run_in_threadpool(lambda: read(handler(*args, **kwargs)))
 
 
 def has_element(content: Any) -> bool:
@@ -253,7 +255,13 @@ async def prepare_response(
         The prepared response.
     """
     handler_kw = await extract_from_request(handler, request)
-    raw_response = await call_handler(handler, **handler_kw)
+    try:
+        raw_response = await call_handler(handler, **handler_kw)
+    except TypeError as err:
+        from .handler_checks import explain_missing
+
+        explain_missing(handler, err)
+        raise
     raw_response, status_code, headers = extract_response_status_headers(
         raw_response, status_code, headers
     )
@@ -261,23 +269,243 @@ async def prepare_response(
     return create_response(raw_response, request, status_code, headers)
 
 
+def _read_field(annotation: Any) -> Field:
+    """Read the annotation, also one with a name that only type checkers know."""
+    try:
+        return read_field(annotation)
+    except NameError:
+        if is_starting.get():
+            raise
+        return Field(annotation, ())
+
+
+def _get_types(annotation: Any) -> list[Any]:
+    """Get the types of a union without ``None``, or the only one."""
+    type_ = _read_field(annotation).type
+    if not isinstance(type_, UnionType):
+        return [type_]
+    args = [arg for arg in get_args(type_) if arg is not NoneType]
+    return [item for arg in args for item in _get_types(arg)]
+
+
 def _can_be_text(type_: Any) -> bool:
-    """Check if a text from the query can stand for a value of the type."""
-    if isinstance(type_, NewType):
-        return _can_be_text(type_.__supertype__)
-    if isinstance(type_, TypeAliasType):
-        try:
-            return _can_be_text(type_.__value__)
-        except Exception:  # For example a name that only type checkers know
-            return False
-    if get_origin(type_) is Annotated:
-        return _can_be_text(type_.__origin__)
-    if isinstance(type_, UnionType):
-        return any(map(_can_be_text, get_args(type_)))
-    if isinstance(type_, type) and issubclass(type_, str | Enum):
-        return True
-    types = (int, float, bool, Decimal, date, datetime, time, UUID, Any, object)
-    return get_origin(type_) is Literal or type_ in types
+    """Check if a text is a value of the type, or stands for one that is converted."""
+    is_text = isinstance(type_, type) and issubclass(type_, str)
+    return is_text or can_convert(type_) or type_ in (Any, object)
+
+
+class _Parameter(NamedTuple):
+    annotation: Any
+    is_required: bool
+    field: Field
+    is_from_query: bool
+    can_be_text: bool
+    """A text is a value of one of the types, or can be converted to one."""
+
+    spec: Any
+    """The type for a ``Parser`` if the annotation has a function."""
+
+
+_PARAMETERS: Final[WeakKeyDictionary[Any, dict[str, _Parameter]]] = WeakKeyDictionary()
+
+
+def _get_item(field: Field) -> Field:
+    """Get what the annotation says about one value, also for a list."""
+    return _read_field(get_args(field.type)[0]) if field.collection else field
+
+
+def _get_parameters(handler: Callable[..., Any]) -> dict[str, _Parameter]:
+    """Read the signature of a handler once, because it takes longer than a request."""
+    function = getattr(handler, "__func__", handler)  # A method is always a new object
+    if (known := _PARAMETERS.get(function)) is not None:
+        return known
+    type_hints = get_type_hints(handler)
+    full_hints = get_type_hints(handler, include_extras=True)
+    create_spec: Any = TypedDict  # Type checkers know only constant names
+    is_decorated = hasattr(function, "__wrapped__")
+    parameters = {}
+    for name, param in inspect.signature(handler).parameters.items():
+        annotation = type_hints.get(name, Any)
+        full_annotation = full_hints.get(name, annotation)
+        field = _read_field(full_annotation)
+        type_ = (item := _get_item(field)).type
+        has_function = any(x.functions or get_form_meta(x) for x in (field, item))
+        has_more_types = field.is_optional or isinstance(type_, UnionType)
+        is_required = param.default is param.empty
+        is_from_query = (
+            not name.startswith("_")
+            and param.kind in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY)
+            and (
+                any(map(_can_be_text, _get_types(type_)))
+                if has_more_types
+                else type_ is str or can_convert(type_)
+            )
+            # A decorator can give the value, for example the user who is logged in
+            and not (is_decorated and is_required and not field.is_optional)
+        )
+        spec = None
+        if is_from_query and has_function:
+            value = full_annotation if is_required else NotRequired[full_annotation]
+            spec = create_spec("Query", {name: value})
+        types = [] if field.collection else _get_types(field.type)
+        parameters[name] = _Parameter(
+            annotation,
+            is_required,
+            field,
+            is_from_query,
+            any(map(_can_be_text, types)),
+            spec,
+        )
+    _PARAMETERS[function] = parameters
+    return parameters
+
+
+def check_functions(handler: Callable[..., Any], path: Container[str]) -> None:
+    """Report a function that can never work when the route is added.
+
+    Args:
+        handler: The handler, whose parameters are also remembered for the requests.
+        path: The names in the path. There, only the value that a function returns
+            counts, so the application can work with a wrong return type.
+    """
+    parameters: dict[str, _Parameter] = {}
+    with reading_at_start(handler):
+        parameters = _get_parameters(handler)
+    for name, parameter in parameters.items():
+        with reading_at_start(handler, name):
+            if name in path:
+                _ = parameter.field.parameters
+            elif parameter.spec is not None:
+                get_form_fields(parameter.spec)
+            else:
+                read_class(parameter.annotation)
+
+
+def _run_functions(name: str, spec: Any, texts: list[str]) -> dict[str, Any]:
+    """Read the values like a form. An exception with a status stays as in the path."""
+    try:
+        form = FormData([(name, text) for text in texts])
+        result: dict[str, Any] = Parser(form, spec).validate()
+        return result
+    except ValidationError as err:
+        cause = err.__cause__
+        if isinstance(cause, HTTPException) and not isinstance(cause, ValidationError):
+            raise cause
+        message = err.errors.get(name, err.detail)
+        raise BadRequestError(f"{name}: {message}") from err
+
+
+def _read_query(
+    name: str, field: Field, is_required: bool, spec: Any, texts: list[str]
+) -> dict[str, Any]:
+    """Convert the values from the query like those of a form, ``{}`` for the default.
+
+    An empty text counts only for a ``str`` and as an option.
+    """
+    item = _get_item(field)
+    texts = texts if field.collection or field.takes.collection else texts[-1:]
+    if all(map(can_convert, types := _get_types(item.type))):
+        texts = [
+            text
+            for text in texts
+            if not is_empty(text) or any(is_option(type_, text) for type_ in types)
+        ]
+    if not texts:
+        if not is_required:
+            return {}
+        if field.is_optional:
+            return {name: None}
+        if field.collection and not field.takes.collection:
+            return {name: field.collection()}  # Nothing is chosen
+        if spec is None:
+            raise BadRequestError(f"{name}: {get_message(field)}")
+    if spec is not None:
+        return _run_functions(name, spec, texts)
+    try:
+        # Without ``None``, for which an empty text would stand in a form
+        values = [convert(Field(item.type, ()), text) for text in texts]
+    except Exception as err:
+        raise BadRequestError(f"{name}: {get_message(field, texts)}") from err
+    return {name: field.collection(values) if field.collection else values[0]}
+
+
+def _read_path(name: str, parameter: _Parameter, value: Any) -> Any:
+    """Read a value of the path. There is no page for one that does not fit.
+
+    Other errors of a function are not about the value, for example those of a database.
+    """
+    field = parameter.field
+    is_text = isinstance(value, str)
+    type_name = getattr(field.type, "__name__", field.type)
+    if not field.functions:
+        if not is_text or field.type is str:
+            return value  # Starlette converted it, or there is nothing to do
+        if not parameter.can_be_text:
+            raise TypeError(
+                f"{name!r} in the path is a text and not {type_name}. Write a function "
+                f"that reads it: {name}: Annotated[{type_name}, get_{name}]"
+            )
+        field = Field(field.type, ())  # An empty text is not ``None`` as in a form
+    elif not is_text and (field.union or not fits(value, field.takes)):
+        value = str(value)
+    try:
+        result = read_value(field, value)
+    except ValidationError as err:
+        raise NotFoundError(err.detail) from err
+    except (ValueError, LookupError, ArithmeticError, StopIteration) as err:
+        raise NotFoundError from err
+    if not field.functions or has_right_type(field, result):
+        return result
+    if result is None or can_convert(field.type):
+        raise NotFoundError
+    raise TypeError(
+        f"The function of {name!r} in the path returned {type(result).__name__} and "
+        f"not {type_name}"
+    )
+
+
+_CHANGING: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _can_change(request: Request) -> bool:
+    """Check if the handler of the request also runs for a method such as ``POST``.
+
+    In doubt it does: for a route without a list of methods, which accepts all, and for
+    a handler that is not found.
+    """
+    endpoint = request.scope.get("endpoint")
+    while inner := getattr(endpoint, "__dict__", {}).get("ludic_handler"):
+        endpoint = inner
+    if inspect.isclass(endpoint):
+        # ``HEAD`` runs ``get`` if the class has no method for it
+        names = ("head", "get") if request.method == "HEAD" else ("get",)
+        methods: list[Any] = [
+            [getattr(endpoint, name, None) for name in names],
+            [getattr(endpoint, name.lower(), None) for name in _CHANGING],
+        ]
+        own, others = (
+            {inspect.unwrap(getattr(x, "__func__", x)) for x in items if x}
+            for items in methods
+        )
+        return bool(own & others)
+    # The same function can be in two routes, or in one of them inside of a decorator
+    handler: Any = inspect.unwrap(endpoint) if callable(endpoint) else None
+    outer, app = request.scope.get("router"), request.scope.get("app")
+    routes = [*getattr(outer, "routes", ()), *getattr(app, "routes", ())]
+    places = [*_walk(routes, handler, inside=True)] if handler else []
+    found = [getattr(place.route, "methods", None) for place in places]
+    return not found or any(not x or _CHANGING & {*x} for x in found)
+
+
+def get_sent_query(request: Request) -> FormData | None:
+    """Get the values of a form with ``method="get"``, or ``None`` for one in the body.
+
+    If the handler can also change something, a ``GET`` has an empty form. Otherwise a
+    link on another website could send what only a ``POST`` could send before.
+    """
+    if request.method not in ("GET", "HEAD") or _can_change(request):
+        return None
+    return FormData([*request.query_params.multi_items()])
 
 
 async def extract_from_request(  # noqa
@@ -289,20 +517,59 @@ async def extract_from_request(  # noqa
     This function scans the signature of the handler and tries to extract
     the parameters from the request. It passes them to the handler as
     keyword arguments.
+
+    A parameter of the path is converted by its type, unless Starlette did it for
+    ``{id:int}``. A function can return anything: ``game: Annotated[Game, get_game]``
+    gets the game for ``/games/{game}``. A value that does not fit is an error 404, also
+    if the function raises a ``ValueError`` or a ``KeyError`` or returns ``None``. Other
+    exceptions, such as ``ForbiddenError``, stay as they are. Decorators get the result.
+
+    A parameter that is not in the path is read from the query and converted like a
+    field of a form. A list gets all values with its name. If it is missing there or
+    empty, it has its default value, only a ``str`` and an option can be empty. Without
+    a default, ``X | None`` is ``None``, a list is ``[]`` and the others are an error
+    400, like a text that cannot be converted. For ``int | str``, it is the first type
+    that accepts the text. A function in ``Annotated`` runs as in
+    :class:`Parser`, but not for the default value, and its ``NotFoundError`` or
+    another ``HTTPException`` stays as it is. Behind a decorator with
+    ``functools.wraps``, a parameter without a default and without ``| None`` is not
+    read, because the decorator can give it.
+    A name that starts with ``_`` is never read from the query. Use it for a default
+    value that only your own code or a decorator changes.
+
+    A ``Parser`` has the form, which is in the query for ``method="get"``, see
+    :func:`get_sent_query`.
     """
-    parameters = inspect.signature(handler).parameters
+    parameters = _get_parameters(handler)
     handler_kwargs: dict[str, Any] = {}
-    type_hints = get_type_hints(handler)
+    # They are on only during development, see ``ludic.checks``.
+    is_checked = BaseElement._init_element is not checks._init_element
 
     # Only those that the handler declares. ``**kwargs`` does not get the others.
-    for key, value in request.path_params.items():
-        if key in parameters:
-            handler_kwargs[key] = value
+    for name, value in request.path_params.items():
+        if (parameter := parameters.get(name)) is None:
+            continue
+        if parameter.field.functions and not is_async_callable(handler):
+            # In a thread like the handler, because it can wait for a database
+            value = await run_in_threadpool(_read_path, name, parameter, value)
+        else:
+            value = _read_path(name, parameter, value)
+        handler_kwargs[name] = value
 
-    for name, param in parameters.items():
-        annotation = type_hints.get(name, param.annotation)
-        # Defensive: skip if annotation is inspect._empty
-        if annotation is inspect._empty:
+    for name, parameter in parameters.items():
+        if name in handler_kwargs:  # A path parameter wins
+            continue
+        annotation, is_required, field, is_from_query, _, spec = parameter
+        if is_from_query:
+            texts = request.query_params.getlist(name)
+            try:
+                handler_kwargs |= _read_query(name, field, is_required, spec, texts)
+            except BadRequestError:
+                if is_checked and not texts:
+                    from .handler_checks import check_body
+
+                    check_body(handler, request, name)
+                raise
             continue
         try:
             # Defensive: issubclass only if annotation is a class
@@ -313,22 +580,17 @@ async def extract_from_request(  # noqa
                 origin := get_origin(annotation) or annotation, type
             ) and issubclass(origin, BaseParser):
                 # The request is closed with its files after the response is sent.
-                handler_kwargs[name] = annotation(await request.form())
+                query = get_sent_query(request)
+                form = await request.form() if query is None else query
+                handler_kwargs[name] = annotation(form)
             elif isinstance(annotation, UnionType):
-                args = get_args(annotation)
-                # Defensive: Only allow Optional[X] (X | NoneType)
-                if not (args and len(args) == 2 and args[1] is NoneType):
+                # Nothing in the request is a value for it
+                if NoneType not in get_args(annotation):
                     raise TypeError(
                         f"Request handler has an invalid signature: {annotation!r}"
                     )
-                # A path parameter wins. A missing query parameter is None unless the
-                # handler declares a default, which applies when nothing is passed.
-                is_text = _can_be_text(args[0])
-                value = request.query_params.get(name) if is_text else None
-                if name not in handler_kwargs and (
-                    value is not None or param.default is param.empty
-                ):
-                    handler_kwargs[name] = value
+                if is_required:
+                    handler_kwargs.setdefault(name, None)
             elif isinstance(annotation, type) and issubclass(annotation, FormData):
                 handler_kwargs[name] = await request.form()
             elif isinstance(annotation, type) and issubclass(annotation, Request):
@@ -337,17 +599,20 @@ async def extract_from_request(  # noqa
                 handler_kwargs[name] = request.query_params
             elif isinstance(annotation, type) and issubclass(annotation, Headers):
                 handler_kwargs[name] = request.headers
+        except HTTPException:
+            raise  # A form that cannot be read, or is too large, is not our mistake
         except Exception as exc:
             raise TypeError(
                 f"Error extracting parameter '{name}' "
                 f"with annotation {annotation!r}: {exc}"
             ) from exc
 
-    # They are on only during development, see ``ludic.checks``.
-    if BaseElement._init_element is not checks._init_element and request.query_params:
-        from .handler_checks import check_query
+    if is_checked:
+        from .handler_checks import check_body, check_query
 
         check_query(handler, handler_kwargs, request.query_params)
+        if any(isinstance(value, BaseParser) for value in handler_kwargs.values()):
+            check_body(handler, request)
 
     return handler_kwargs
 
@@ -363,6 +628,8 @@ class LudicResponse(HTMLResponse):
     script. Browsers would run such a response in ``<script src>`` if somebody forgot
     the type, so it has the header ``X-Content-Type-Options: nosniff``.
     """
+
+    _unlinked: Unlinked | None = None
 
     def __init__(
         self,
@@ -390,5 +657,12 @@ class LudicResponse(HTMLResponse):
             if text is not None:
                 return text.encode("utf-8")
         element: Any = content if hasattr(content, "to_html") else Blank(content)
-        with rendering_response():
-            return render_element(element).encode("utf-8")
+        with rendering_response() as unlinked:
+            html = render_element(element).encode("utf-8")
+        self._unlinked = find_unlinked(unlinked)
+        return html
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if self._unlinked:
+            warn_if_unlinked(self._unlinked, scope)
+        await super().__call__(scope, receive, send)

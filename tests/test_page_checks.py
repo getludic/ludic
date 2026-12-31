@@ -6,7 +6,7 @@ from _thread import start_new_thread
 from collections.abc import Callable, Iterator
 from copy import deepcopy
 from queue import Queue
-from typing import Annotated, Any, override
+from typing import Annotated, Any, cast, override
 
 import pytest
 
@@ -26,7 +26,11 @@ from ludic.catalog.forms import (
 from ludic.catalog.pages import Body, Head, HtmlPage
 from ludic.catalog.tables import ColumnMeta, Table, create_rows
 from ludic.catalog.tabs import Tab, Tabs
-from ludic.checks import AccessibilityWarning, check_attributes
+from ludic.checks import (
+    AccessibilityWarning,
+    UnknownAttributeWarning,
+    check_attributes,
+)
 from ludic.types import AnyChildren, Safe
 from ludic.web import LudicApp
 
@@ -146,6 +150,46 @@ def test_no_false_alarm(create: Callable[[], Any]) -> None:
     assert get_warnings(lambda: get_page(create())) == []
 
 
+def get_htmx_warnings(*children: AnyChildren, version: str, **head: Any) -> list[str]:
+    page = HtmlPage(
+        Head(load_styles=False, **head), Body(*children, htmx_version=version)
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", UnknownAttributeWarning)
+        page.to_html()
+    return [str(item.message) for item in caught]
+
+
+@pytest.mark.parametrize(
+    ("element", "name", "advice"),
+    [
+        (h.div(hx_disable=True), "hx-disable", "hx_ignore"),
+        (h.button(hx_disabled_elt="this"), "hx-disabled-elt", "hx_disable"),
+    ],
+)
+def test_what_htmx_4_ignores(element: AnyChildren, name: str, advice: str) -> None:
+    (message,) = get_htmx_warnings(element, version="4.0.2")
+    assert f"HtmlPage loads htmx 4, which ignores {name!r} here." in message
+    assert advice in message
+    assert not get_htmx_warnings(element, version="2.0.11")
+    compat = h.script(src="https://unpkg.com/htmx.org@4/dist/ext/htmx-2-compat.js")
+    assert not get_htmx_warnings(element, compat, version="4.0.2")
+
+
+@pytest.mark.parametrize(
+    "element",
+    [
+        h.button(hx_post="/", hx_target="this", hx_confirm="Sure?", hx_vals={"a": 1}),
+        h.div(hx_confirm="Sure?", attrs={"hx-confirm:inherited": "Sure?"}),
+        h.div(hx_disable=True, hx_ignore=True),
+        h.button(hx_get="/", hx_disable="this", hx_on_my_event="x"),
+        Form(refresh=["results"], method="get"),
+    ],
+)
+def test_what_works_in_htmx_4(element: AnyChildren) -> None:
+    assert not get_htmx_warnings(element, version="4.0.2")
+
+
 def test_fragments_are_not_checked() -> None:
     assert get_warnings(lambda: h.div(h.input(), InputField(name="x"))) == []
     assert get_warnings(lambda: h.body(h.input())) == []
@@ -161,6 +205,10 @@ def test_page_without_lang(monkeypatch: pytest.MonkeyPatch) -> None:
     assert str(warning.message).startswith("HtmlPage has no lang,")
 
     assert get_warnings(lambda: HtmlPage(Head(), Body(), lang="cs")) == []
+    whole = {"title": "A", "htmx_version": "2", "viewport": None, "lang": "cs"}
+    assert get_warnings(lambda: HtmlPage("x", **cast(Any, whole))) == []
+    (warning,) = get_warnings(lambda: HtmlPage("x", title="A"))
+    assert str(warning.message).startswith("HtmlPage has no lang,")
     # An empty one says that the language is not known
     assert get_warnings(lambda: HtmlPage(Head(), Body(), lang="")) == []
 

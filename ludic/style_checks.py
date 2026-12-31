@@ -19,13 +19,16 @@ from types import FrameType
 from typing import Any, Final
 
 from .base import BaseElement
-from .checks import CodeWarning, StyleWarning, _get_caller
+from .checks import AccessibilityWarning, CodeWarning, StyleWarning, _get_caller
 from .contexts import format_css_name
 from .format import to_css_property
 from .page_checks import Place, _find_place, warn_at
-from .styles.collect import CollectedStyles
+from .styles.collect import CachedStyles, CollectedStyles
 from .styles.selectors import split_selectors
+from .styles.themes import Theme
 from .styles.types import CSSProperties
+from .styles.utils import get_contrast, is_dark
+from .styles.values import is_chosen
 
 # Elements in the parent seldom have a state or a content of their own to be styled.
 _OF_THE_PARENT: Final = frozenset(
@@ -177,22 +180,50 @@ def _get_value_message(
     return None
 
 
-def check_component(cls: type[BaseElement], styles: Mapping[Any, Any]) -> None:
-    """Warn about the styles of a component at the line of its class.
+def check_text(theme: Theme) -> None:
+    """Warn about a text of the page that nobody can read, if the application chose it.
 
-    A ``style`` element with a dictionary was checked at its own line already.
+    The other ones follow the background.
     """
-    if getattr(styles, "__dict__", {}).get(_IS_CHECKED):
+    background, text = theme.colors.background, theme.colors.dark
+    try:
+        contrast = get_contrast(text, background)
+    except ValueError:  # Not a hex code
         return
-    owner: Any = next((base for base in cls.__mro__ if "styles" in vars(base)), cls)
+    if contrast >= 3 or not is_chosen("dark", text):
+        return
+    cls = type(theme)
+    kind = "a light" if is_dark(background) else "a dark"
+    message = (
+        f"{cls.__name__}(name={theme.name!r}) has the text {str(text)!r} on the "
+        f"background {str(background)!r}, with a contrast of {contrast:.1f}. People "
+        f"need at least 4.5. Leave the text out of Colors(...), or write {kind} one."
+    )
+    warn_at(_get_place(cls), message, AccessibilityWarning)
+
+
+def _get_place(owner: Any) -> Place:
     module = sys.modules.get(owner.__module__)
-    place = Place(
+    return Place(
         file=getattr(module, "__file__", None) or f"<{owner.__module__}>",
         line=getattr(owner, "__firstlineno__", 1),
         module=owner.__module__,
         cls=owner,
     )
-    classes = owner.classes
+
+
+def check_component(cls: type, styles: Mapping[Any, Any]) -> None:
+    """Warn about the styles of a component or a theme at the line of its class.
+
+    A ``style`` element with a dictionary was checked at its own line already.
+    """
+    if getattr(styles, "__dict__", {}).get(_IS_CHECKED):
+        return
+    owner: Any = cls
+    if issubclass(cls, BaseElement):
+        owner = next((base for base in cls.__mro__ if "styles" in vars(base)), cls)
+    place = _get_place(owner)
+    classes = getattr(owner, "classes", ())
     names = classes if isinstance(classes, str) else " ".join(classes)
     class_name = next(iter(names.split()), "name")
     for message in _ignore_errors(_find_mistakes(styles, class_name=class_name)):
@@ -210,7 +241,9 @@ def check_style(element: BaseElement, frame: FrameType | None) -> None:
     Those collected from components were checked with the name of the component.
     """
     styles = element.children[0] if element.children else None
-    if not isinstance(styles, Mapping) or isinstance(styles, CollectedStyles):
+    if not isinstance(styles, Mapping):
+        return
+    if isinstance(styles, CollectedStyles | CachedStyles):
         return
     if place := _find_place(element, _get_caller(element, frame)):
         vars(element)[_IS_CHECKED] = True

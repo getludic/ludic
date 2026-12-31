@@ -9,7 +9,7 @@
     {
       "name": "ludic",
       "source": "./",
-      "description": "Agent skill for Ludic, typed HTML components in pure Python: components with t-strings, the catalog, htmx, and web apps with LudicApp, FastAPI or Django.",
+      "description": "Agent skill for Ludic, type-safe HTML components in plain Python: components with t-strings, the catalog, htmx, and web apps with LudicApp, FastAPI or Django.",
       "category": "development"
     }
   ]

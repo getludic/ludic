@@ -242,7 +242,7 @@ def test_htmx_attributes() -> None:
         "Get Info!",
         hx_get="/info", hx_on__before_request="alert('Making a request!')",
     ).to_html() == (
-        '<button hx-get="/info" hx-on--before-request="alert(\'Making a request!\')">'
+        '<button hx-get="/info" hx-on::before-request="alert(\'Making a request!\')">'
             "Get Info!"
         "</button>"
     )  # fmt: skip
@@ -274,6 +274,20 @@ def test_htmx_sse_attributes() -> None:
             '<div sse-swap="message"></div>'
         "</div>"
     )  # fmt: skip
+
+
+def test_htmx_events_have_the_name_for_all_versions() -> None:
+    """htmx 4 does not know ``hx-on-click``, and the colon works since htmx 1.9.3."""
+    assert html.div(hx_on_click="a()", hx_on_my_event="b()").to_html() == (
+        '<div hx-on:click="a()" hx-on:my-event="b()"></div>'
+    )
+    # Only the first dashes are changed, and names in ``attrs`` stay as they are
+    assert html.div(hx_on__x_on_y="a()", dataset={"hx_on_click": "b()"}).to_html() == (
+        '<div hx-on::x-on-y="a()" data-hx-on:click="b()"></div>'
+    )
+    assert html.div(attrs={"hx-on-click": "a()"}).to_html() == (
+        '<div hx-on-click="a()"></div>'
+    )
 
 
 def test_htmx_disable_and_ignore() -> None:

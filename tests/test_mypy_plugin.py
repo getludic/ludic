@@ -118,7 +118,7 @@ def test_unpacked_mapping_is_reported_once(tmp_path: Path) -> None:
     config = tmp_path / "mypy.ini"
     config.write_text("[mypy]\nstrict = True\nplugins = ludic.mypy_plugin\n")
     module = tmp_path / "example.py"
-    module.write_text(CODE)
+    module.write_text(CODE, "utf-8")
 
     expected = [
         (number, error)

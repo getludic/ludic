@@ -7,42 +7,43 @@ from ludic.types import AnyChildren, Nested, URLType
 
 
 class Loading(Component[AnyChildren, GlobalAttrs]):
+    """Moving dots to show while something is loading, with a text or without."""
+
     classes = ["loader"]
     styles = style.use(
         lambda theme: {
             ".loader": {
                 "text-align": "center",
             },
+            # Quiet dots, whose size is the one of the letters here
             ".lds-ellipsis": {
                 "display": "inline-block",
                 "position": "relative",
-                "width": theme.sizes.m * 5,
-                "height": theme.sizes.m,
-                "margin": theme.sizes.xl,
+                "width": "5em",
+                "height": "1em",
+                "margin": theme.sizes.m,
+                "font-size": theme.sizes.m * 0.5,
+                "opacity": "0.7",
             },
             ".lds-ellipsis div": {
                 "position": "absolute",
-                "width": theme.sizes.m,
-                "height": theme.sizes.m,
+                "width": "1em",
+                "height": "1em",
                 "border-radius": "50%",
-                "background": theme.colors.dark,
+                "background": "currentcolor",
                 "animation-timing-function": "cubic-bezier(0, 1, 1, 0)",
             },
-            ".lds-ellipsis div:nth-child(1)": {
-                "left": "8px",
-                "animation": "lds-ellipsis1 0.6s infinite",
-            },
-            ".lds-ellipsis div:nth-child(2)": {
-                "left": "8px",
-                "animation": "lds-ellipsis2 0.6s infinite",
-            },
-            ".lds-ellipsis div:nth-child(3)": {
-                "left": "32px",
-                "animation": "lds-ellipsis2 0.6s infinite",
-            },
-            ".lds-ellipsis div:nth-child(4)": {
-                "left": "56px",
-                "animation": "lds-ellipsis3 0.6s infinite",
+            **{
+                f".lds-ellipsis div:nth-child({index})": {
+                    "left": left,
+                    "animation": f"lds-ellipsis{name} 0.6s infinite",
+                }
+                for index, left, name in (
+                    (1, "0.5em", 1),
+                    (2, "0.5em", 2),
+                    (3, "2em", 2),
+                    (4, "3.5em", 3),
+                )
             },
             "@keyframes lds-ellipsis1": {
                 "0%": {
@@ -65,7 +66,7 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
                     "transform": "translate(0, 0)",
                 },
                 "100%": {
-                    "transform": "translate(24px, 0)",
+                    "transform": "translate(1.5em, 0)",
                 },
             },
         }
@@ -82,6 +83,7 @@ class Loading(Component[AnyChildren, GlobalAttrs]):
     def render(self) -> div:
         return div(
             div(div(), div(), div(), div(), classes=["lds-ellipsis"]),
+            div(*self.children) if self.children else None,
             **self.attrs_for(div),
         )
 
@@ -121,6 +123,11 @@ class LazyLoader(Component[AnyChildren, LazyLoaderAttrs]):
         if self.attrs.get("hx_trigger") is None:
             self.attrs["hx_trigger"] = "load"
         if self.attrs.get("hx_get") is None:
+            if "load_url" not in self.attrs:
+                raise TypeError(
+                    "LazyLoader() needs the address of what it loads, such as "
+                    'LazyLoader(load_url="/orders").'
+                )
             self.attrs["hx_get"] = self.attrs["load_url"]
         if self.attrs.get("hx_swap") is None:
             self.attrs["hx_swap"] = "outerHTML"

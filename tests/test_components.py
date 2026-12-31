@@ -187,9 +187,8 @@ def test_render_without_error_adds_no_note() -> None:
 @pytest.mark.parametrize("key", ["hx_on_click", "hx-on:click"])
 def test_attrs_for_passes_events(key: str) -> None:
     attrs: dict[str, Any] = {key: "x"}
-    name = key.replace("_", "-")
     for component in (H1("x", **attrs), InputField(name="x", **attrs)):
-        assert component.to_html().count(f'{name}="x"') == 1
+        assert component.to_html().count('hx-on:click="x"') == 1
 
 
 @pytest.mark.parametrize("key", ["data_item_id", "data-item-id"])

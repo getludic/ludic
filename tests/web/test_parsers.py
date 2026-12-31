@@ -1,10 +1,10 @@
-import builtins
-import subprocess
-import sys
+from datetime import date
+from io import BytesIO
 from typing import Annotated, Any, Literal, TypedDict, override
 
 import pytest
-from starlette.datastructures import FormData
+from fastapi import UploadFile as FastAPIUploadFile
+from starlette.datastructures import FormData, UploadFile
 
 from ludic.catalog.forms import FieldMeta
 from ludic.catalog.tables import ColumnMeta
@@ -161,7 +161,8 @@ class Upper:
 
 def validate(annotation: Any, text: str, is_list: bool) -> Any:
     """Read one value with ``Parser`` or ``ListParser``."""
-    spec: Any = TypedDict("Spec", {"x": annotation})  # type: ignore[name-match]
+    create: Any = TypedDict  # The type is known only when the test runs
+    spec: Any = create("spec", {"x": annotation})
     if is_list:
         return ListParser[spec](FormData({"x:_index:0": text})).validate()[0]["x"]
     return Parser[spec](FormData({"x": text})).validate()["x"]
@@ -199,50 +200,190 @@ def test_function_next_to_metadata(
 
 
 @pytest.mark.parametrize("is_list", [False, True])
-def test_only_the_first_function_runs(is_list: bool) -> None:
+def test_functions_run_one_after_another(is_list: bool) -> None:
     for first in (
-        str.upper,
-        FieldMeta(parser=str.upper),
-        ColumnMeta(parser=str.upper),
-        ColumnMeta(kind=FieldMeta(parser=str.upper)),
+        str.strip,
+        FieldMeta(parser=str.strip),
+        ColumnMeta(parser=str.strip),
+        ColumnMeta(kind=FieldMeta(parser=str.strip)),
     ):
-        assert validate(Annotated[str, first, short], "abcd", is_list) == "ABCD"
-    # Also one of another class with the same names of attributes
-    assert validate(Annotated[str, Upper(), short], "abcd", is_list) == "ABCD"
+        annotation = Annotated[str, first, short, FieldMeta(), Upper()]
+        assert validate(annotation, "  abc  ", is_list) == "ABC"
+        with pytest.raises(ValidationError, match="At most 3"):
+            validate(annotation, "abcd", is_list)
     # The method of a subclass is a function too
     for meta in (ShortMeta(), ColumnMeta(kind=ShortMeta())):
+        assert validate(Annotated[str, meta, str.upper], "abc", is_list) == "ABC"
         with pytest.raises(ValidationError):
             validate(Annotated[str, meta, str.upper], "abcd", is_list)
 
 
-def test_module_can_be_imported_without_typeguard(
-    monkeypatch: pytest.MonkeyPatch,
+type Checked[X] = Annotated[X, at_most_100]
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+def test_function_of_an_alias_with_a_type(is_list: bool) -> None:
+    for annotation in (
+        Checked[int],
+        Checked[int] | None,
+        Annotated[Checked[int], int],
+        Annotated[int, at_most_100] | date,
+        Annotated[int, FieldMeta(parser=at_most_100)] | date,
+        date | Annotated[int, at_most_100],
+        date | Checked[int] | None,
+    ):
+        assert validate(annotation, "5", is_list) == 5
+        with pytest.raises(ValidationError, match="At most 100"):
+            validate(annotation, "5000", is_list)
+
+
+def check_email(text: str) -> str:
+    if "@" not in text:
+        raise ValidationError("Enter an email.")
+    return text.lower()
+
+
+def check_phone(text: str) -> str:
+    if not text.startswith("+"):
+        raise ValidationError("Enter a phone.")
+    return text.replace(" ", "")
+
+
+def is_email(text: str) -> str:
+    if "@" not in text:
+        raise ValueError
+    return text.lower()
+
+
+def is_phone(text: str) -> str:
+    return {"+420 1": "+4201"}[text]
+
+
+type Email = Annotated[str, check_email]
+type Contact = Email | Annotated[str, check_phone]
+type MaybeEmail = Email | None
+WRONG = "Enter a valid value."
+EMPTY = "Fill in this field."
+UNIONS: list[tuple[Any, dict[str, Any], dict[str, str]]] = [
+    (
+        Contact,
+        {"Ann@b.cz": "ann@b.cz", "+420 1": "+4201"},
+        {"<script>": "Enter an email.", "": "Enter an email."},
+    ),
+    (
+        Annotated[str, is_email] | Annotated[str, is_phone],
+        {"Ann@b.cz": "ann@b.cz", "+420 1": "+4201"},
+        {"<script>": WRONG, "": EMPTY},
+    ),
+    (
+        Annotated[str, FieldMeta(parser=is_email)] | Annotated[str, check_phone],
+        {"Ann@b.cz": "ann@b.cz", "+420 1": "+4201"},
+        {"<script>": "Enter a phone."},
+    ),
+    (Annotated[str, is_email] | int, {"A@b": "a@b", "5": 5}, {"<script>": WRONG}),
+    # The order decides
+    (Annotated[int, at_most_100] | str, {"5": 5, "5000": "5000", "": ""}, {}),
+    (str | Annotated[int, at_most_100], {"5": "5", "a": "a"}, {}),
+    (Annotated[int, at_most_100] | float, {"5": 5, "500": 500.0}, {"a": WRONG}),
+    # An empty text is None only if no part takes it
+    (Contact | None, {"": None, " ": None, "+1": "+1"}, {"x": "Enter an email."}),
+    (
+        Annotated[Contact, FieldMeta(label="Contact")] | None,
+        {"": None, "+1": "+1"},
+        {"x": "Enter an email."},
+    ),
+    (
+        Email | Annotated[str, check_phone] | None,
+        {"": None, "+1": "+1"},
+        {"x": "Enter an email."},
+    ),
+    (Annotated[str, is_email] | int | None, {"": None, "5": 5}, {"x": WRONG}),
+    (Annotated[str, is_email] | str | None, {"": "", "A@b": "a@b"}, {}),
+    (MaybeEmail | int, {"": None, "5": 5}, {"x": "Enter an email."}),
+    # What a function returns is converted, and has to have the type of its part
+    (Annotated[int, str.strip] | date, {" 5 ": 5}, {"x": WRONG}),
+    (Annotated[int, str.split] | Email, {"A@b": "a@b"}, {"5": "Enter an email."}),
+    (Annotated[int, lambda _: None] | Email, {"A@b": "a@b"}, {"5": "Enter an email."}),
+    # FieldMeta without a function only describes its part
+    (Email | Annotated[int, FieldMeta()], {"5": 5}, {"x": "Enter an email."}),
+    (Annotated[int, FieldMeta()] | str, {"5": 5, "a": "a"}, {}),
+    # A function around all of them stays as it was
+    (Annotated[str | int, check_phone], {"+1 2": "+12"}, {"5": "Enter a phone."}),
+    (
+        Annotated[Contact | int, str],
+        {"+4 2": "+42", "5": "5"},
+        {"x": "Enter an email."},
+    ),
+]
+
+
+@pytest.mark.parametrize("is_list", [False, True])
+@pytest.mark.parametrize(("annotation", "right", "wrong"), UNIONS)
+def test_first_part_of_a_union_that_takes_the_value(
+    annotation: Any, right: dict[str, Any], wrong: dict[str, str], is_list: bool
 ) -> None:
-    def fake_import(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "typeguard":
-            raise ImportError("No module named 'some_module'")
-        return real_import(name, *args, **kwargs)
-
-    real_import = builtins.__import__
-    monkeypatch.setattr(builtins, "__import__", fake_import)
-    monkeypatch.delitem(sys.modules, "typeguard", raising=False)
-    monkeypatch.delitem(sys.modules, "ludic.web.parsers")
-
-    from ludic.web.parsers import TypeCheckError, check_type
-
-    with pytest.warns(UserWarning, match="install typeguard"):
-        assert check_type(1, int) == 1
-    assert TypeCheckError is TypeError
+    for text, expected in right.items():
+        value = validate(annotation, text, is_list)
+        assert (value, type(value)) == (expected, type(expected))
+    for text, message in wrong.items():
+        with pytest.raises(ValidationError) as error:
+            validate(annotation, text, is_list)
+        assert (error.value.errors or error.value.detail) in ({"x": message}, message)
 
 
-def test_typeguard_is_imported_when_it_is_needed() -> None:
-    code = "import sys, ludic.web.parsers; assert 'typeguard' not in sys.modules"
-    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603
+@pytest.mark.parametrize(("annotation", "right", "wrong"), UNIONS)
+def test_union_in_a_list_of_values(
+    annotation: Any, right: dict[str, Any], wrong: dict[str, str]
+) -> None:
+    create: Any = TypedDict
+    spec: Any = create("spec", {"x": list[annotation]})
+    form: list[Any] = [("x", text) for text in right]
+    assert Parser[spec](FormData(form)).validate()["x"] == [*right.values()]
+    for text, message in wrong.items():
+        with pytest.raises(ValidationError) as error:
+            Parser[spec](FormData([*form, ("x", text)])).validate()
+        assert error.value.errors["x"] in (message, WRONG)
 
-    import typeguard
 
-    from ludic.web import parsers
+def small_file(file: UploadFile) -> UploadFile:
+    if file.filename != "small.txt":
+        raise ValidationError("Choose a small file.")
+    return file
 
-    assert parsers.TypeCheckError is typeguard.TypeCheckError
-    with pytest.raises(AttributeError, match="has no attribute 'missing'"):
-        _ = parsers.missing
+
+@pytest.mark.parametrize("type_", [UploadFile, FastAPIUploadFile])
+def test_file_in_a_union(type_: Any) -> None:
+    small, large, nothing = (
+        UploadFile(BytesIO(), filename=name) for name in ("small.txt", "large.txt", "")
+    )
+
+    def read(annotation: Any, value: Any) -> Any:
+        create: Any = TypedDict
+        spec: Any = create("spec", {"x": annotation})
+        return Parser[spec](FormData({"x": value})).validate()["x"]
+
+    checked = Annotated[type_, small_file]
+    for annotation in (checked | Email, Email | checked, checked | Email | None):
+        assert read(annotation, small) is small
+        assert read(annotation, "A@b") == "a@b"
+        for value in (large, "x"):
+            with pytest.raises(ValidationError):
+                read(annotation, value)
+    assert read(checked | Email | None, nothing) is None
+    # A file is not a text, and one that is not chosen is nothing
+    for value in (large, nothing):
+        with pytest.raises(ValidationError, match="Choose a small file"):
+            read(checked | str, value)
+    assert read(type_ | Email, large) is large
+    with pytest.raises(ValidationError):
+        read(type_ | Email, nothing)
+    assert read(type_ | Email | None, nothing) is None
+
+
+def test_select_without_a_choice_in_a_union() -> None:
+    options: Any = [{"label": "One", "value": "1"}]
+    meta = FieldMeta(kind="select", attrs={"options": options})
+    union = Annotated[int, at_most_100] | date
+    assert validate(Annotated[union | None, meta], "", False) is None
+    with pytest.raises(ValidationError, match="Choose one of the options"):
+        validate(Annotated[union, meta], "", False)

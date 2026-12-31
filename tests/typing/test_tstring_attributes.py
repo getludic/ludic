@@ -32,9 +32,15 @@ CHILDREN: dict[str, tuple[Any, ...]] = {
     "Switcher": (),
     "Tabs": (),
     "ChoiceField": (),
+    "BarChart": ({"Mon": 1},),
+    "Pairs": ({"x": "y"},),
+    "Navigation": ({"x": "/"},),
 }
 REQUIRED: dict[str, Any] = {
     "to": "/",
+    "page": 1,
+    "pages": 3,
+    "url": "/",
     "target": "x",
     "label": "x",
     "load_url": "/",
@@ -57,7 +63,10 @@ def _accepts_tstring(hint: Any) -> bool:
     )
 
 
-CLASSES = {cls.__qualname__: cls for cls, _, _ in typed_elements()}
+CLASSES = {
+    f"svg.{cls.__name__}" if cls.__module__ == "ludic.svg" else cls.__name__: cls
+    for cls, _, _ in typed_elements()
+}
 
 
 @pytest.mark.filterwarnings("ignore:The hrgroup element:DeprecationWarning")

@@ -225,6 +225,8 @@ class _HtmxAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
             "afterend",
             "delete",
             "none",
+            "innerMorph",  # This one and the next are new in htmx 4
+            "outerMorph",
         ]
         | T
         | N,
@@ -273,6 +275,9 @@ class _HtmxAttrs[T: AttrText, N: Literal[None]](Attrs, total=False):
     hx_morph_skip_children: Annotated[
         Literal[True] | N, Alias("hx-morph-skip-children")
     ]
+    # Extensions that come with htmx 4
+    hx_live: Annotated[T | N, Alias("hx-live")]
+    hx_preload: Annotated[T | N, Alias("hx-preload")]
 
     # Extensions
     ws_connect: Annotated[T | N, Alias("ws-connect")]
@@ -584,7 +589,37 @@ class HeadLinkAttrs(HeadLinkAttrsOf[str], total=False):
     pass
 
 
-class _InputAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
+InputType: TypeAlias = Literal[
+    "checkbox",
+    "button",
+    "color",
+    "date",
+    "datetime-local",
+    "email",
+    "file",
+    "hidden",
+    "image",
+    "month",
+    "number",
+    "password",
+    "radio",
+    "range",
+    "reset",
+    "search",
+    "submit",
+    "tel",
+    "text",
+    "time",
+    "url",
+    "week",
+]
+
+
+class _UntypedInputAttrs[T: AttrText, N: Literal[None]](
+    _GlobalAttrs[T, N], total=False
+):
+    """The attributes of ``input`` except for its ``type``."""
+
     accept: T | N
     alt: T | N
     autocomplete: T | N  # "on", "off" or space-separated autofill tokens
@@ -621,35 +656,12 @@ class _InputAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False
     size: int | N
     src: T | N
     step: float | Literal["any"] | N
-    type: (
-        Literal[
-            "checkbox",
-            "button",
-            "color",
-            "date",
-            "datetime-local",
-            "email",
-            "file",
-            "hidden",
-            "image",
-            "month",
-            "number",
-            "password",
-            "radio",
-            "range",
-            "reset",
-            "search",
-            "submit",
-            "tel",
-            "text",
-            "time",
-            "url",
-            "week",
-        ]
-        | N
-    )
-    value: T | N
+    value: float | T | N
     width: int | N
+
+
+class _InputAttrs[T: AttrText, N: Literal[None]](_UntypedInputAttrs[T, N], total=False):
+    type: InputType | N
 
 
 class InputAttrsOf[T: AttrText](_InputAttrs[T, Never], total=False):
@@ -678,7 +690,7 @@ class _OptionAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=Fals
     disabled: bool | N
     label: T | N
     selected: bool | N
-    value: T | N
+    value: float | T | N
 
 
 class OptionAttrsOf[T: AttrText](_OptionAttrs[T, Never], total=False):
@@ -865,7 +877,7 @@ class _ButtonAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=Fals
     popovertargetaction: Literal["show", "hide", "toggle"] | N
     name: T | N
     type: Literal["submit", "reset", "button"] | N
-    value: T | N
+    value: float | T | N
 
 
 class ButtonAttrsOf[T: AttrText](_ButtonAttrs[T, Never], total=False):
@@ -979,13 +991,13 @@ class _SvgAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     fill: T | N
     fill_rule: Annotated[T | N, Alias("fill-rule")]
     stroke: T | N
-    stroke_dasharray: Annotated[T | N, Alias("stroke-dasharray")]
-    stroke_dashoffset: Annotated[T | N, Alias("stroke-dashoffset")]
+    stroke_dasharray: Annotated[float | T | N, Alias("stroke-dasharray")]
+    stroke_dashoffset: Annotated[float | T | N, Alias("stroke-dashoffset")]
     stroke_linecap: Annotated[T | N, Alias("stroke-linecap")]
     stroke_linejoin: Annotated[T | N, Alias("stroke-linejoin")]
-    stroke_miterlimit: Annotated[T | N, Alias("stroke-miterlimit")]
-    stroke_opacity: Annotated[T | N, Alias("stroke-opacity")]
-    stroke_width: Annotated[T | N, Alias("stroke-width")]
+    stroke_miterlimit: Annotated[float | T | N, Alias("stroke-miterlimit")]
+    stroke_opacity: Annotated[float | T | N, Alias("stroke-opacity")]
+    stroke_width: Annotated[float | T | N, Alias("stroke-width")]
     transform: T | N
 
 
@@ -998,9 +1010,9 @@ class SvgAttrs(SvgAttrsOf[str], total=False):
 
 
 class _CircleAttrs[T: AttrText, N: Literal[None]](_SvgAttrs[T, N], total=False):
-    cx: T | N
-    cy: T | N
-    r: T | N
+    cx: float | T | N
+    cy: float | T | N
+    r: float | T | N
 
 
 class CircleAttrsOf[T: AttrText](_CircleAttrs[T, Never], total=False):
@@ -1012,10 +1024,10 @@ class CircleAttrs(CircleAttrsOf[str], total=False):
 
 
 class _LineAttrs[T: AttrText, N: Literal[None]](_SvgAttrs[T, N], total=False):
-    x1: T | N
-    x2: T | N
-    y1: T | N
-    y2: T | N
+    x1: float | T | N
+    x2: float | T | N
+    y1: float | T | N
+    y2: float | T | N
 
 
 class LineAttrsOf[T: AttrText](_LineAttrs[T, Never], total=False):
@@ -1240,7 +1252,7 @@ class CanvasAttrs(CanvasAttrsOf[str], total=False):
 
 
 class _DataAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
-    value: T | N
+    value: float | T | N
 
 
 class DataAttrsOf[T: AttrText](_DataAttrs[T, Never], total=False):
@@ -1357,7 +1369,7 @@ class OlAttrs(OlAttrsOf[str], total=False):
 
 class _ParamAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     name: T | N
-    value: T | N
+    value: float | T | N
 
 
 class ParamAttrsOf[T: AttrText](_ParamAttrs[T, Never], total=False):

@@ -35,7 +35,7 @@ _SCRIPT: Final = re.compile(
     r"|/tailwindcss-browser/4\.",  # cdnjs
     re.IGNORECASE,
 )
-_SCRIPT_TAG: Final = re.compile(r"<script\s[^>]*\bsrc\s*=[^>]*>", re.IGNORECASE)
+_SCRIPT_TAG: Final = re.compile(r"<script\s[^<>]*\bsrc\s*=[^<>]*>", re.IGNORECASE)
 
 
 def is_tailwind(src: str) -> bool:

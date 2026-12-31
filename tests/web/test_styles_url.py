@@ -53,6 +53,15 @@ def stylesheets(page: str) -> list[str]:
     ]
 
 
+def get_dark_styles(page: str) -> str:
+    return (
+        page.partition(f'id="{DARK_STYLES_ID}"')[2]
+        .partition(">")[2]
+        .partition("</style>")[0]
+        .strip()
+    )
+
+
 @pytest.fixture
 def late_component() -> Iterator[type[Component[AnyChildren, NoAttrs]]]:
     class LateComponent(Component[AnyChildren, NoAttrs]):
@@ -67,6 +76,7 @@ def late_component() -> Iterator[type[Component[AnyChildren, NoAttrs]]]:
 
 
 def test_page_links_to_the_styles_of_both_themes() -> None:
+    """There is no style element, which a Content Security Policy could block."""
     with TestClient(create_app()) as client:
         page = client.get("/").text
         light, dark = stylesheets(page)
@@ -83,6 +93,34 @@ def test_page_links_to_the_styles_of_both_themes() -> None:
     assert light_css.text == format_styles(from_loaded(theme=LightTheme()))
     assert dark_css.text == format_styles(from_loaded(theme=DarkTheme()))
     assert light_css.text != dark_css.text
+
+
+@pytest.mark.parametrize("size", [1, 1000])
+def test_styles_of_the_light_theme_are_for_the_dark_one_too(size: int) -> None:
+    """The application makes the CSS of every theme without the other one."""
+    rules: Any = {f".rule-{i}": {"content": "'long text'"} for i in range(size)}
+    light = LightTheme(styles={".btn": {"border-radius": "0"}, "h1": {"top": "0"}})
+    dark = DarkTheme(styles=rules)
+    page = Head(theme=light, dark_theme=dark, styles_url="/styles.css").to_html()
+    [url] = stylesheets(page)
+    assert "theme=light" in url
+    css = get_dark_styles(page)
+    # Either only the changes, or everything if it is long, but not without the rule
+    is_complete = "--ludic-measure: 70ch;" in css  # Both have the same one
+    assert is_complete == (size > 1)
+    assert (".btn { border-radius: 0; }" in css) == is_complete
+    assert css.count(".rule-") == size
+
+
+def test_both_themes_with_the_same_styles_have_links() -> None:
+    styles: Any = {".btn": {"border-radius": "0"}}
+    themes: Any = {
+        "theme": LightTheme(styles=styles),
+        "dark_theme": DarkTheme(styles=styles),
+    }
+    page = Head(styles_url="/styles.css", **themes).to_html()
+    assert ["theme=light" in url for url in stylesheets(page)] == [True, False]
+    assert "<style" not in page
 
 
 def test_mounted_app_behind_a_path_prefix() -> None:

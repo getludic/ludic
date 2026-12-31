@@ -1,165 +1,178 @@
-from typing import Unpack, override
+from typing import Any, Literal, Unpack, override
 
-from ludic.attrs import AttrText, ButtonAttrs, _ButtonAttrs
-from ludic.components import ComponentStrict
-from ludic.html import button, style
-from ludic.types import PrimitiveChildren
+from ludic import attrs
+from ludic.attrs import AttrText, ButtonAttrs
+from ludic.components import Component
+from ludic.html import a, button, style
+from ludic.styles.themes import Theme
+from ludic.styles.types import GlobalStyles
+from ludic.types import AnyChildren, Nested
 
-from . import looks
-from .typography import Link
+from . import shared
+from .typography import Link, _LinkAttrs
 
 
-class Button(ComponentStrict[PrimitiveChildren, ButtonAttrs]):
-    """Simple component creating an HTML button.
+# Only ``__init__`` takes them, so a subclass can pass ``self.attrs`` to ``button``.
+class _LookAttrs[N: Literal[None]](attrs.Attrs, total=False):
+    kind: shared.ButtonKind | N
+    size: shared.ButtonSize | N
 
-    The component creates a button. A theme can set its colors with
-    :class:`ludic.styles.themes.Buttons`.
+
+class _ButtonAttrs[T: AttrText, N: Literal[None]](
+    attrs._ButtonAttrs[T, N], _LookAttrs[N], total=False
+):
+    pass
+
+
+class _ButtonLinkAttrs[T: AttrText, N: Literal[None]](_LinkAttrs[T, N], _LookAttrs[N]):
+    pass
+
+
+def _get_attrs(component: Button | ButtonLink, attrs: Any) -> dict[str, Any]:
+    return shared.add_classes(
+        component, attrs, kind=shared.BUTTON_KINDS, size=shared.BUTTON_SIZES
+    )
+
+
+def _get_quiet_secondary(theme: Theme) -> GlobalStyles:
+    """Get a tint for the secondary button, which was louder than the primary one.
+
+    The primary button is filled, and one without a kind has only a line. The tint is
+    from the color of the text around, so it is right on light and on dark areas.
+    An area of a design can say another one in ``--look-shade``.
+    """
+    # Only for the designs, because finished applications know the filled one
+    if getattr(theme, "look", None) is None:
+        return {}
+    return {
+        ".btn.secondary": {
+            "background-color": "var(--look-shade, "
+            "color-mix(in srgb, currentcolor 11%, transparent))",
+            "border-color": "transparent",
+            "color": "inherit",
+        },
+        # A stronger tint would make the text of a dark theme hard to read
+        ".btn.secondary:is(:hover, :focus)": {
+            "border-color": "currentcolor",
+            "background-image": "none",
+        },
+    }
+
+
+class Button(Component[AnyChildren, ButtonAttrs]):
+    """A button, quiet or in the color of its ``kind``.
+
+    Example usage:
+
+        Button("Edit", size="small")
+        Button("Delete", kind="danger", hx_delete="/orders/1")
+
+    A theme can set the colors of a quiet one with
+    :class:`ludic.styles.themes.Buttons`. In a form, the first button is filled with the
+    primary color, because it sends the form.
     """
 
     classes = ["btn"]
     styles = style.use(
         lambda theme: {
-            ".btn": looks.get_button(theme),
+            ".btn": shared.get_button(theme),
             ".btn:enabled": {
                 "cursor": "pointer",
             },
-            ":not(a).btn": looks.get_button_background(theme),
-            (".btn:hover", ".btn:focus"): looks.get_active_button(),
-            ".btn:disabled": looks.get_disabled_button(),
+            f".btn:where(button){shared.SUBMIT}": shared.get_primary_button(theme),
+            (".btn:hover", ".btn:focus"): shared.get_active_button(),
+            ".btn:disabled": shared.get_disabled_button(),
             ".btn.small": {
-                "font-size": theme.fonts.size * 0.9,
+                "font-size": "0.9em",
                 "padding": f"{theme.sizes.xxxxs * 0.6} {theme.sizes.xxs}",
             },
             ".btn.large": {
-                "font-size": theme.fonts.size * 1.2,
-                "padding": f"{theme.sizes.xxxxs} {theme.sizes.m}",
+                "font-size": "1.2em",
+                "padding": f"{theme.sizes.xs} {theme.sizes.l}",
             },
-            (".invert .btn", ".active .btn"): {
-                "background-color": theme.colors.dark,
-                "color": theme.colors.white,
-                "border-color": theme.colors.dark,
+            ".invert .btn": {
+                "background-color": theme.colors.text,
+                "color": theme.colors.background,
+                "border-color": shared.get_quiet_text(theme, 50),
+            },
+            **{
+                f".btn.{kind}": shared.get_filled_button(getattr(theme.colors, kind))
+                for kind in shared.BUTTON_KINDS
+            },
+            ".btn.primary": shared.get_primary_button(theme),
+            **_get_quiet_secondary(theme),
+            "@media print": {
+                ".btn.btn": shared.get_printed_button(),  # As strong as with a kind
             },
         }
     )
 
     def __init__(
         self,
-        *children: *tuple[PrimitiveChildren],
+        *children: Nested[AnyChildren | None],
         **attrs: Unpack[_ButtonAttrs[AttrText, None]],
     ) -> None:
         self._init_element(children, attrs)
 
     @override
     def render(self) -> button:
-        return button(*self.children, **self.attrs)
-
-
-class ButtonPrimary(Button):
-    """Simple component creating an HTML button.
-
-    The component creates a button with the ``primary`` class.
-    """
-
-    classes = ["btn", "primary"]
-    styles = style.use(
-        lambda theme: {
-            ".btn.primary": {
-                "color": theme.colors.primary.readable(),
-                "background-color": theme.colors.primary,
-            }
-        }
-    )
-
-
-class ButtonSecondary(Button):
-    """Simple component creating an HTML button.
-
-    The component creates a button with the ``secondary`` class.
-    """
-
-    classes = ["btn", "secondary"]
-    styles = style.use(
-        lambda theme: {
-            ".btn.secondary": {
-                "color": theme.colors.secondary.readable(),
-                "background-color": theme.colors.secondary,
-            }
-        }
-    )
+        return button(*self.children, **_get_attrs(self, self.attrs))
 
 
 class ButtonLink(Link):
-    """Simple component creating an HTML button.
+    """A link that looks like :class:`Button`, for example to a page with a form.
 
-    The component creates a button with the ``secondary`` class.
+    Example usage:
+
+        ButtonLink("New order", to="/orders/new", kind="primary")
     """
 
     classes = ["btn"]
 
+    def __init__(
+        self,
+        *children: Nested[AnyChildren | None],
+        **attrs: Unpack[_ButtonLinkAttrs[AttrText, None]],
+    ) -> None:
+        self._init_element(children, attrs)
+
+    @override
+    def render(self) -> a:
+        link = super().render()
+        return a(*link.children, **_get_attrs(self, link.attrs))
+
+
+class ButtonPrimary(Button):
+    """The same as ``Button(..., kind="primary")``."""
+
+    classes = ["btn", "primary"]
+
+
+class ButtonSecondary(Button):
+    """The same as ``Button(..., kind="secondary")``."""
+
+    classes = ["btn", "secondary"]
+
 
 class ButtonSuccess(Button):
-    """Simple component creating an HTML button.
-
-    The component creates a button with the ``success`` class.
-    """
+    """The same as ``Button(..., kind="success")``."""
 
     classes = ["btn", "success"]
-    styles = style.use(
-        lambda theme: {
-            ".btn.success": {
-                "color": theme.colors.success.readable(),
-                "background-color": theme.colors.success,
-            },
-        }
-    )
 
 
 class ButtonDanger(Button):
-    """Simple component creating an HTML button.
-
-    The component creates a button with the ``danger`` class.
-    """
+    """The same as ``Button(..., kind="danger")``."""
 
     classes = ["btn", "danger"]
-    styles = style.use(
-        lambda theme: {
-            ".btn.danger": {
-                "color": theme.colors.danger.readable(),
-                "background-color": theme.colors.danger,
-            },
-        }
-    )
 
 
 class ButtonWarning(Button):
-    """Simple component creating an HTML button.
-
-    The component creates a button with the ``warning`` class.
-    """
+    """The same as ``Button(..., kind="warning")``."""
 
     classes = ["btn", "warning"]
-    styles = style.use(
-        lambda theme: {
-            ".btn.warning": {
-                "color": theme.colors.warning.readable(),
-                "background-color": theme.colors.warning,
-            }
-        }
-    )
 
 
 class ButtonInfo(Button):
-    """Simple component creating an HTML button.
-
-    The component creates a button with the ``info`` class.
-    """
+    """The same as ``Button(..., kind="info")``."""
 
     classes = ["btn", "info"]
-    styles = style.use(
-        lambda theme: {
-            ".btn.info": {
-                "color": theme.colors.info.readable(),
-                "background-color": theme.colors.info,
-            }
-        }
-    )

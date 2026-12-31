@@ -1,15 +1,16 @@
 # Examples
 
-Start with [`books.py`](books.py), a small app in one file. [uv](https://docs.astral.sh/uv/) runs it without a copy of the repository:
+Start with [`boats.py`](boats.py), a small app in one file. [uv](https://docs.astral.sh/uv/) runs it without a copy of the repository:
 
 ```bash
-uv run https://raw.githubusercontent.com/getludic/ludic/main/examples/books.py
+uv run https://raw.githubusercontent.com/getludic/ludic/main/examples/boats.py
 ```
 
 Most of the others are the [examples from htmx.org](https://htmx.org/examples/) written with Ludic:
 
 | Example | What it shows | Live |
 |---|---|---|
+| [`boats.py`](boats.py) | A page in a finished design, with prices that change with a form | |
 | [`books.py`](books.py) | A table and a form that adds a row | |
 | [`click_to_edit.py`](click_to_edit.py) | Edit a contact in its place | [Open](https://getludic.dev/examples/click-to-edit) |
 | [`bulk_update.py`](bulk_update.py) | Change several rows at once with checkboxes | [Open](https://getludic.dev/examples/bulk-update) |
@@ -25,6 +26,7 @@ Most of the others are the [examples from htmx.org](https://htmx.org/examples/) 
 | [`browser_dialogs.py`](browser_dialogs.py) | Ask with the dialogs of the browser | |
 | [`update_other_content.py`](update_other_content.py) | One response replaces a button and updates a text elsewhere | |
 | [`fastapi_example.py`](fastapi_example.py) | The two selects in an app with FastAPI | [Open](https://getludic.dev/examples/cascading-selects) |
+| [`chart.py`](chart.py) | A chart with bars and a line, drawn with SVG | |
 | [`server_sent_events.py`](server_sent_events.py) | The server updates an open page | |
 
 ## Run One of Them

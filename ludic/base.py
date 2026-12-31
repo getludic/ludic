@@ -1,7 +1,9 @@
 import sys
 import threading
+import warnings
 from abc import ABCMeta
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from types import FrameType
 from typing import Any, ClassVar, Final
 
 from .format import (
@@ -43,6 +45,40 @@ RESPONSE_MODULES: Final = frozenset(
 
 They get the HTML of an element as the only item, see ``BaseElement.__iter__``.
 """
+
+
+_FASTAPI_HINT: Final = (
+    "Call add_ludic(app) from ludic.contrib.fastapi before the routes of the "
+    "application, and create a router with APIRouter(route_class=LudicRoute)."
+)
+
+
+def _is_used_by_fastapi() -> bool:
+    """Check if FastAPI asks Pydantic about the type, and not a model or somebody else.
+
+    Those can catch the error of Pydantic, as ``pydantic.InstanceOf`` does.
+    """
+    frame: FrameType | None = sys._getframe(2)
+    while frame:
+        name: str = frame.f_globals.get("__name__", "")
+        if name == "pydantic.functional_validators":
+            return False
+        if not name.startswith("pydantic."):
+            return name.startswith("fastapi.")
+        frame = frame.f_back
+    return False
+
+
+def _warn_about_json(element: BaseElement) -> None:
+    from .checks import LudicWarning  # It imports this module
+
+    name = type(element).__name__
+    warnings.warn(
+        f"FastAPI sends {name} as JSON and not as HTML. {_FASTAPI_HINT} "
+        f"Inside of other data, write {name}(...).to_html().",
+        LudicWarning,
+        stacklevel=3,
+    )
 
 
 class _Inherited(threading.local):
@@ -298,10 +334,31 @@ class BaseElement(metaclass=ABCMeta):
         send the items. Nothing but the caller tells them from ``*element``.
         """
         try:
-            is_response = sys._getframemodulename(1) in RESPONSE_MODULES
+            module = sys._getframemodulename(1)
         except Exception:  # Not every Python has the function
-            is_response = False
+            module = None
+        if module == "fastapi.encoders":  # The route is not a `LudicRoute`
+            _warn_about_json(self)
+        is_response = module in RESPONSE_MODULES
         return iter((render_element(self),) if is_response else self.children)
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls, source: Any, handler: Callable[[Any], Any]
+    ) -> Any:
+        """Say what to do if FastAPI takes an element for data.
+
+        A model of Pydantic can have an element with ``arbitrary_types_allowed``.
+        """
+        try:
+            return handler(source)
+        except Exception as error:
+            if not _is_used_by_fastapi():
+                raise
+            raise TypeError(
+                f"{cls.__name__} is an element of Ludic, so FastAPI cannot use it as "
+                f"data. If a handler returns it: {_FASTAPI_HINT}"
+            ) from error
 
     def __repr__(self) -> str:
         return self.to_string(pretty=False)

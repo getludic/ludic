@@ -1,8 +1,8 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "Ludic",
-  "description": "Typed HTML components in pure Python with t-strings. Type checkers validate the markup. Pairs with htmx and works with Starlette, FastAPI, Django or no framework.",
-  "excludeFolders": ["tests", "dist", ".github"],
+  "description": "Type-safe HTML components for humans and agents, in plain Python with t-strings. Type checkers find many mistakes before a page renders. Pairs with htmx and works with Starlette, FastAPI, Django or no framework.",
+  "excludeFolders": ["tests", "looks", "dist", ".github"],
   "excludeFiles": ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "SECURITY.md"],
   "rules": [
     "Ludic 1.x needs Python 3.14+ and mixes text with elements in t-strings: p(t\"Hello {b('World')}!\"). Use f-strings only in projects on Ludic 0.5.x.",

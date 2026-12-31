@@ -1,11 +1,14 @@
 import re
+from time import process_time
 from typing import Annotated, Any
 
 import pytest
 
 from ludic.attrs import Attrs
 from ludic.base import BaseElement
-from ludic.catalog.buttons import ButtonLink
+from ludic.catalog import buttons, shared
+from ludic.catalog.badges import Badge
+from ludic.catalog.buttons import Button, ButtonLink
 from ludic.catalog.forms import (
     ChoiceField,
     FieldMeta,
@@ -19,6 +22,7 @@ from ludic.catalog.forms import (
 from ludic.catalog.headers import H1, H2, H3, H4, Anchor, WithAnchor
 from ludic.catalog.items import Key, Pairs, Value
 from ludic.catalog.lists import Item, List, NumberedList
+from ludic.catalog.loaders import Loading
 from ludic.catalog.messages import (
     Message,
     MessageDanger,
@@ -28,15 +32,23 @@ from ludic.catalog.messages import (
     Title,
 )
 from ludic.catalog.navigation import Navigation, NavItem
-from ludic.catalog.pages import Body
+from ludic.catalog.pages import Body, Head
 from ludic.catalog.quotes import Quote
 from ludic.catalog.tables import ColumnMeta, Table, TableHead, TableRow, create_rows
 from ludic.catalog.typography import Code, Link, Paragraph
 from ludic.components import Blank
-from ludic.html import b, h2, li, meta, span, style
-from ludic.styles import themes
-from ludic.types import Safe
+from ludic.html import a, b, br, cite, footer, h2, li, meta, p, q, span, style, ul
+from ludic.styles import format_styles, themes
+from ludic.styles.collect import from_components
+from ludic.styles.selectors import get_selector_of_class as weak
+from ludic.styles.types import Color
+from ludic.types import AnyChildren, Safe
 from ludic.utils import get_element_attrs_annotations
+
+
+def get_classes(element: BaseElement) -> set[str]:
+    found = re.search(r'class="([^"]*)"', element.to_html())
+    return set(found[1].split()) if found else set()
 
 
 def test_link() -> None:
@@ -77,7 +89,7 @@ def test_navigation() -> None:
     )
     assert navigation.to_html() == (
         '<nav id="nav" class="navigation">'
-            '<ul class="stack small">'
+            '<ul class="stack tiny">'
                 '<li class="nav-item"><a href="/" class="btn">Home</a></li>'
                 '<li class="nav-item">'
                     '<a href="/about" class="btn">About</a>'
@@ -131,7 +143,7 @@ def test_tables() -> None:
 
     assert table.to_html() == (
         '<div class="table">'
-            "<table>"
+            '<table class="number-2">'
                 "<thead>"
                     '<tr><th>Name</th><th>Age</th></tr>'
                 "</thead>"
@@ -257,6 +269,12 @@ def test_messages() -> None:
         '<div class="content">Content message</div>'
         "</div>"
     )
+    for nothing in ([], [None], [""]):
+        message = Message(Title("Nobody drives"), *nothing)
+        html = '<div class="message"><div class="title">Nobody drives</div>'
+        assert message.to_html() == f"{html}</div>"
+        with_1_6 = themes.LightTheme(look="1.6").use(message)
+        assert with_1_6.to_html() == f'{html}<div class="content"></div></div>'
     assert MessageSuccess("test").to_html() == (
         '<div class="message success"><div class="content">test</div></div>'
     )
@@ -282,13 +300,14 @@ def test_choice_field() -> None:
             '<p id="yes_no-label" class="form-label">Test</p>'
             '<div class="choice-field">'
                 '<input '
-                    'id="yes" value="yes" checked="checked" name="yes_no" type="radio"'
+                    'id="yes_no-yes" value="yes" checked="checked" '
+                    'name="yes_no" type="radio"'
                 '>'
-                '<label for="yes">Yes</label>'
+                '<label for="yes_no-yes">Yes</label>'
             '</div>'
             '<div class="choice-field">'
-                '<input id="no" value="no" name="yes_no" type="radio">'
-                '<label for="no">No</label>'
+                '<input id="yes_no-no" value="no" name="yes_no" type="radio">'
+                '<label for="yes_no-no">No</label>'
             '</div>'
         '</div>'
     )  # fmt: skip
@@ -422,7 +441,7 @@ def test_field_id() -> None:
     assert SelectField(
         Option("One", value="1"), name="number", id="new-number", label="Number"
     ).to_html() == (
-        '<div class="form-field">'
+        '<div class="short-field form-field">'
         '<label for="new-number">Number</label>'
         '<select name="number" id="new-number"><option value="1">One</option></select>'
         "</div>"
@@ -478,6 +497,8 @@ def test_accepted_attributes_are_rendered(
             value = ["sentinel"]
         elif name in ("style", "dataset", "attrs"):
             value = {"x": "sentinel"}
+        elif name == "type" and cls is InputField:
+            continue  # It has to be one of its types
         assert "sentinel" in cls(**attrs, **{name: value}).to_html(), name
 
 
@@ -554,6 +575,173 @@ def test_quote_paragraphs() -> None:
     )  # fmt: skip
 
 
+def test_blocks_in_a_quote_are_not_in_a_paragraph() -> None:
+    def get_quote(*children: AnyChildren | None) -> str:
+        return Quote(*children).to_html().split("blockquote>")[1].removesuffix("</")
+
+    assert get_quote(p("One.")) == "<p>One.</p>"
+    assert get_quote(t"{p('One.')}\n  {p('Two.')}\n") == "<p>One.</p><p>Two.</p>"
+    assert get_quote("Take ", b("two"), ul(li("a")), "and go.\n\n", b("Now")) == (
+        "<p>Take <b>two</b></p><ul><li>a</li></ul><p>and go.</p><p><b>Now</b></p>"
+    )
+    assert get_quote("One", None, " two") == "<p>One two</p>"
+    # Components too, and HTML that comes for example from Markdown
+    assert get_quote(Paragraph("One.")) == Paragraph("One.").to_html()
+    html = "<p>One.</p>\n\n<p>Two.</p>"
+    assert get_quote(Safe(html)) == html
+    assert get_quote("<p>") == "<p>&lt;p&gt;</p>"
+
+
+def test_a_quote_gets_marks_unless_it_has_some() -> None:
+    def has_marks(*children: AnyChildren | None) -> bool:
+        return "no-marks" not in Quote(*children, id="a").to_html()
+
+    quote: list[Any]
+    for quote in (
+        ["One."],
+        ["One.\n\n“Two.”"],
+        [p("One.")],
+        [b("One"), " two."],
+        [Paragraph("One.")],
+        [p("One."), ul(li("Two.")), p("Three.")],
+        [Safe("<p>One.</p>")],
+        [t"One {q('two')}."],
+    ):
+        assert has_marks(*quote)
+    for quote in (
+        ["“One.”"],
+        [' "One."'],
+        ["„Jedna.“"],
+        ["«Une.»"],
+        [p(b("“One"), ".”")],
+        [Paragraph(t"“One {b('two')}.”")],
+        [Safe("<p>&ldquo;One.&rdquo;</p>")],
+        [q("One.")],
+        # A mark at the end would be in a line of its own
+        [p("One."), ul(li("Two."))],
+        [ul(li("One.")), p("Two.")],
+    ):
+        assert not has_marks(*quote)
+    assert (
+        Quote("'One.'", classes=["a"])
+        .to_html()
+        .startswith('<div class="a no-marks quote">')
+    )
+    assert Quote().to_html() == '<div class="quote"><blockquote></blockquote></div>'
+
+
+TEXT = "The elephant has been chewed on."
+
+
+@pytest.mark.parametrize(
+    ("children", "said", "source"),
+    [
+        ([p(TEXT), p("— Ann, no. 8")], p(TEXT), "— Ann, no. 8"),
+        ([p(TEXT), p("— ", b("Ann"), ", no. 8")], p(TEXT), ["— ", b("Ann"), ", no. 8"]),
+        ([p(TEXT), p(t"— {'Ann'}")], p(TEXT), "— Ann"),
+        ([[p("One."), p("Two.")], p("– Ann")], [p("One."), p("Two.")], "– Ann"),
+        ([p(TEXT), "― Ann"], p(TEXT), "― Ann"),
+        ([p(TEXT), "- ", b("Ann")], p(TEXT), ["- ", b("Ann")]),
+        ([p(TEXT), p(b("-- Ann"))], p(TEXT), b("-- Ann")),
+        ([p(TEXT), p(None, "— Ann")], p(TEXT), "— Ann"),
+        ([p(TEXT), p(None, cite("Ann"))], p(TEXT), cite("Ann")),
+        ([p(TEXT), Paragraph("-Ann")], p(TEXT), Paragraph("-Ann")),
+        ([ul(li("One")), p("— Ann")], ul(li("One")), "— Ann"),
+        ([Safe("<p>One.</p>"), p("— Ann")], Safe("<p>One.</p>"), "— Ann"),
+        # A blank line in a text
+        (["Text\n\n— Ann"], "Text", "— Ann"),
+        ([t"One\n\nTwo {b('x')}\n\n— {'Ann'}"], ["One\n\nTwo ", b("x")], "— Ann"),
+        ([Safe("One\n\n&mdash; <b>A</b>")], "One", Safe("&mdash; <b>A</b>")),
+        # Elements for a source
+        ([p(TEXT), footer("Ann")], p(TEXT), "Ann"),
+        ([TEXT, footer(a("Ann", href="/"))], TEXT, a("Ann", href="/")),
+        ([p("— Yes?"), p("— No."), footer("Ann")], [p("— Yes?"), p("— No.")], "Ann"),
+        ([p(TEXT), cite("Ann")], p(TEXT), cite("Ann")),
+        ([p(TEXT), "\n", cite("Ann"), "\n"], p(TEXT), ["\n", cite("Ann"), "\n"]),
+    ],
+)
+def test_the_last_block_of_a_quote_can_be_its_source(
+    children: list[Any], said: Any, source: Any
+) -> None:
+    expected = Quote(*(said if isinstance(said, list) else [said]), source_text="@")
+    html = expected.to_html().replace("@", Blank(source).to_html())
+    assert Quote(*children).to_html() == html
+
+
+@pytest.mark.parametrize(
+    "children",
+    [
+        # Only a source, or all of it in one child
+        ["— Ann"],
+        [p("— Ann")],
+        [None, " ", p("— Ann"), "\n"],
+        [" ", "— Ann"],
+        [br(), "— Ann"],
+        [footer("Ann")],
+        [cite("Dune")],
+        [p(TEXT, " — Ann")],
+        ["Text. — Ann"],
+        [Safe("<p>One.</p><p>— Ann</p>")],
+        # Everything in one line stays as it is written
+        [TEXT, "— Ann"],
+        [TEXT, br(), "— Ann"],
+        [TEXT, " ", cite("Ann")],
+        [b("Ludic"), " — typed HTML"],
+        ["Ludic ", "— typed HTML"],
+        [t"{'Ludic'} — typed HTML"],
+        [t"{'Ludic'}—typed HTML"],
+        [p("One."), b("Ludic"), " — typed HTML"],
+        [b("well"), "-known"],
+        ["It was ", "-5 degrees"],
+        [p("It was cold."), p("-5 degrees")],
+        [p("It was cold."), p(t"-{5} degrees")],
+        ["I like ", cite("Dune")],
+        [TEXT, " In ", cite("Dune"), " too."],
+        [p("Read this."), cite("Dune"), " is good."],
+        [p("Read this."), cite("Dune"), 0],
+        [p("Read this."), cite("Dune"), Safe("<b>is good</b>")],
+        [p("Read this."), Safe("<cite>Dune</cite> is good.")],
+        # A conversation
+        [p("— How are you?"), p("— Fine.")],
+        ["— How are you?\n\n— Fine."],
+        [p("He asked:"), p("— How are you?"), p("— Fine.")],
+        # Other elements and more than one paragraph
+        [p(TEXT), p("Ann")],
+        [p(TEXT), ul(li("— Ann"))],
+        [p(TEXT), Safe("<p>— Ann</p><p>Two.</p>")],
+        [p("— Ann"), p(TEXT)],
+    ],
+)
+def test_other_children_of_a_quote_were_said(children: list[Any]) -> None:
+    html = Quote(*children).to_html()
+    assert html.endswith("</blockquote></div>")
+    # An empty source changes nothing
+    assert Quote(*children, source_text="").to_html() == html
+
+
+def test_a_quote_with_a_source_has_no_other_one() -> None:
+    children = [p(TEXT), p("— Ann")]
+    for attrs in ({"source_text": "Eva"}, {"source_url": "/"}, {"source_text": ""}):
+        html = Quote(*children, **attrs).to_html()  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        assert "<p>— Ann</p></blockquote>" in html
+    # ``None`` is the same as nothing
+    html = Quote(*children, source_text=None, source_url=None).to_html()
+    assert html == Quote(*children).to_html()
+    # The attributes of the paragraph stay
+    html = Quote(p(TEXT), p("— Ann", id="who", class_="own")).to_html()
+    assert '<footer id="who" class="own">— Ann</footer>' in html
+
+
+@pytest.mark.parametrize("part", ["<", "<p ", "<meta ", "<script src="])
+def test_html_with_many_open_tags_is_fast(part: str) -> None:
+    # With 60,000 of them, the time was more than a second, and minutes for a script
+    html = Safe(part * 60_000)
+    start = process_time()
+    Quote(html).to_html()
+    Head(html).to_html()
+    assert process_time() - start < 0.5
+
+
 def test_head_with_dark_theme() -> None:
     from ludic.catalog.pages import DARK_STYLES_ID, Head
 
@@ -569,9 +757,15 @@ def test_head_with_dark_theme() -> None:
         f'<style media="(prefers-color-scheme: dark)" id="{DARK_STYLES_ID}" '
         'type="text/css">'
     ) in head
-    assert "html { color-scheme: light; " in head
-    assert "html { color-scheme: dark; " in head
-    assert 'localStorage.getItem("ludic-color-scheme")' in head
+    assert "html { color-scheme: var(--ludic-color-scheme); " in head
+    light, dark = head.split(DARK_STYLES_ID, 1)
+    assert "; --ludic-color-scheme: light; " in light
+    assert ":root { --ludic-color-scheme: dark; " in dark
+    # Only the values are there again
+    assert ".btn" in light
+    assert ".btn" not in dark
+    assert 'key = "ludic-color-scheme"' in head
+    assert "localStorage.getItem(key)" in head
     # The script restoring the scheme must run after the dark styles exist.
     assert head.index("localStorage") > head.index(DARK_STYLES_ID)
 
@@ -658,15 +852,23 @@ def test_color_scheme_toggle() -> None:
     from ludic.catalog.pages import ColorSchemeToggle
 
     toggle = ColorSchemeToggle().to_html()
-    assert toggle.startswith('<button type="button" onclick="')
+    assert toggle.startswith('<button type="button" aria-label="')
+    assert "onclick" not in toggle
     assert 'aria-label="Switch between light and dark theme"' in toggle
     assert 'class="color-scheme-toggle"' in toggle
     assert '<span class="when-light"><svg' in toggle
     assert '<span class="when-dark"><svg' in toggle
-    assert "&quot;ludic-dark-styles&quot;" in toggle
 
     custom = ColorSchemeToggle("Theme", aria_label="Theme").to_html()
     assert ">Theme</button>" in custom
+
+    # The script of the page listens to it, also with a strict policy, and to those
+    # that come later. Without scripts, the button could do nothing.
+    head = Head(theme=themes.LightTheme(), dark_theme=themes.DarkTheme()).to_html()
+    assert 'document.addEventListener("click"' in head
+    assert '".color-scheme-toggle:not([onclick])"' in head
+    css = format_styles(from_components(ColorSchemeToggle, theme=themes.LightTheme()))
+    assert "@media (scripting: none) { .color-scheme-toggle { display: none; } }" in css
 
 
 def test_tabs() -> None:
@@ -804,19 +1006,82 @@ def test_code_block_wrapper_styles() -> None:
     from ludic.html import style
 
     css = style.from_components(CodeBlock, theme=themes.LightTheme()).to_html()
-    assert "div.code-block > pre { padding-block:" in css
+    assert f"{weak('div.code-block > pre')} {{ padding-block:" in css
     assert "color: inherit;" in css
-    assert "div.code-block:has(> .copy-button) > pre {" in css
+    # The button has its own place, also above the code, but not next to a label
+    without_label = "div.code-block:has(> pre:first-child + .copy-button)"
+    assert f"{weak(without_label)} {{ display: flex; flex-wrap: wrap-reverse; }}" in css
+    assert f"{weak(without_label)}::after" in css
+    assert weak(".code-block > .code-block-label:has(~ .copy-button)") in css
 
 
-def test_code_block_is_not_limited_by_the_measure() -> None:
-    from ludic.catalog.typography import CodeBlock
-    from ludic.html import style
+def test_badge() -> None:
+    assert Badge("Paid", kind="success").to_html() == (
+        '<span class="success badge">Paid</span>'
+    )
+    assert Badge("Draft", id="a", classes=["b"]).to_html() == (
+        '<span id="a" class="b badge">Draft</span>'
+    )
+    wrong: Any = "error"
+    with pytest.raises(ValueError, match="Badge got kind='error'. It can be 'info', "):
+        Badge("x", kind=wrong).to_html()
 
-    css = style.from_components(CodeBlock, theme=themes.LightTheme()).to_html()
-    rules = {line.split(" {")[0]: line for line in css.splitlines() if " {" in line}
-    assert "max-inline-size: none;" in rules[".code-block"]
-    assert "max-inline-size: none;" in rules["div.code-block > pre"]
+
+def test_pairs_of_a_dictionary() -> None:
+    items = {"first_name": "Ann", "E-mail": "a@b.cz", "VAT": 1, "Order date": None}
+    html = Pairs(items=items).to_html()
+    assert html == Pairs(items=items.items()).to_html()
+    assert re.findall("<dt>(.*?)</dt>", html) == [
+        "First Name",
+        "E-mail",
+        "VAT",
+        "Order date",
+    ]
+
+
+def test_quote_of_a_person_and_loading_with_a_text() -> None:
+    assert (
+        Quote("x", source_text="Ann").to_html().endswith("<footer>Ann</footer></div>")
+    )
+    assert "footer" not in Quote("x", source_text="").to_html()
+    assert (
+        Loading("Please ", b("wait"))
+        .to_html()
+        .endswith("</div><div>Please <b>wait</b></div></div>")
+    )
+
+
+def test_kind_and_size_are_the_same_as_the_short_way() -> None:
+    for kind in shared.BUTTON_KINDS:
+        expected = getattr(buttons, f"Button{kind.title()}")("x").to_html()
+        for element in (
+            buttons.Button("x", kind=kind),  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+            buttons.ButtonLink("x", to="/", kind=kind),  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+        ):
+            assert get_classes(element) == {"btn", kind}
+        assert expected == f'<button class="btn {kind}">x</button>'
+    for kind in shared.KINDS:
+        assert get_classes(Message("x", kind=kind)) == {"message", kind}
+    link = buttons.ButtonLink(b("New"), " order", to="/", size="small", classes=["a"])
+    assert link.to_html() == '<a href="/" class="a small btn"><b>New</b> order</a>'
+    assert get_classes(buttons.Button("x", kind=None, size=None)) == {"btn"}
+
+    wrong: Any = "error"
+    for create, message in (
+        (lambda: buttons.Button("x", kind=wrong), "Button got kind='error'. It can be"),
+        (lambda: buttons.ButtonLink("x", to="/", size=wrong), "ButtonLink got size="),
+        (lambda: MessageInfo("x", kind=wrong), "MessageInfo got kind='error'"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            create().to_html()
+
+
+def test_styles_of_all_kinds_come_with_the_component() -> None:
+    css = format_styles(from_components(buttons.Button, Message))
+    for kind in shared.BUTTON_KINDS:
+        assert css.count(f".btn:where(.{kind}) {{") == 1
+    for kind in shared.KINDS:
+        assert css.count(f".message:where(.{kind}) {{") == 1
 
 
 def test_button_colors_from_theme() -> None:
@@ -829,7 +1094,7 @@ def test_button_colors_from_theme() -> None:
         return {line.split(" {")[0]: line for line in css.splitlines() if " {" in line}
 
     default = button_rules(themes.LightTheme())
-    assert "background-color: #f2f2f2;" in default[".btn"]
+    assert "background-color: #fff;" in default[".btn"]
     assert "color: #222;" in default[".btn"]
 
     soft = button_rules(
@@ -842,7 +1107,18 @@ def test_button_colors_from_theme() -> None:
     )
     assert "background-color: #ccfbf1;" in soft[".btn"]
     assert "color: #0b5f59;" in soft[".btn"]
-    assert "background-color: #ccfbf1;" in soft[":not(a).btn"]
+    assert "border: 0.1rem solid color-mix(" in soft[".btn"]
+
+
+@pytest.mark.parametrize(
+    ("color", "border"),
+    [("#1b1035", "#1b1035"), ("#e0f2e1", "color-mix("), (Color("red"), "color-mix(")],
+)
+def test_border_of_buttons(color: str, border: str) -> None:
+    """It is there only if nobody would see the button on the page without it."""
+    theme = themes.LightTheme(buttons=themes.Buttons(background_color=color))
+    css = style.from_components(Button, theme=theme).to_html()
+    assert f"border: 0.1rem solid {border}" in css
 
 
 def test_table_of_contents_with_heading_subclass() -> None:
@@ -887,7 +1163,7 @@ def test_option_with_elements() -> None:
         Option(t"{b('Slovakia')} & co", value="sk"),
         name="country",
     ).to_html() == (
-        '<div class="form-field"><select name="country" id="country">'
+        '<div class="short-field form-field"><select name="country" id="country">'
         '<option value="cz"><span>Czechia</span> (CZ)</option>'
         '<option value="sk"><b>Slovakia</b> &amp; co</option>'
         "</select></div>"
@@ -922,9 +1198,14 @@ def test_nav_item_with_active_subsection_does_not_change_the_list_of_classes() -
 def test_form_fields_are_as_wide_as_buttons() -> None:
     """The limit of an input would be narrower, because its text is smaller."""
     css = style.from_components(InputField, theme=themes.LightTheme()).to_html()
-    assert ".form-field { max-inline-size: 70ch; }" in css
-    (rule,) = re.findall(r"\.form-field select \{(.*?)\}", css)[:1]
-    assert "max-inline-size: none;" in rule
+    width = "var(--_ludic-form-width, 70ch)"
+    assert f".form-field {{ max-inline-size: {width}; }}" in css
+    theme = themes.LightTheme(style_plain_elements=False)
+    plain = style.from_components(InputField, theme=theme).to_html()
+    assert ".form-field { max-inline-size: 70ch; }" in plain
+    rule = css.partition(f".form-field {shared._FIELDS} {{")[2].partition("}")[0]
+    assert rule
+    assert "max-inline-size" not in rule
 
 
 def test_attributes_of_the_body() -> None:
@@ -962,3 +1243,54 @@ def test_attributes_of_with_anchor() -> None:
     assert 'id="my"' in html.partition(">")[0]
     assert '<h2 id="own">' in html
     assert 'href="#own"' in html
+
+
+def test_lazy_loader_needs_an_address() -> None:
+    from ludic.catalog.loaders import LazyLoader
+
+    create: Any = LazyLoader
+    with pytest.raises(TypeError, match=r'LazyLoader\(load_url="/orders"\)'):
+        create(url="/").to_html()
+    assert 'hx-get="/x"' in create(hx_get="/x").to_html()
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        *("", "2/../evil", "2 ", "2?x", '2"', "2\n", "é", "^", "2^"),
+        *("2/../../other@1/x.js", "2/..", "2/.", "2/./x.js", "2/.../x.js", "2/x/../y"),
+        *("2/", "2//x.js", "/x.js", "2/x.js/", "2/x.js?a", "2/x.js#a", "2/x y.js"),
+        *("2/%2e%2e/x.js", "2/..\\x.js", "2/x.js\n", "2/..\n", "2/é.js", "2/@a/x.js"),
+    ],
+)
+def test_a_version_of_htmx_is_only_a_version(version: str) -> None:
+    for page in (Head(htmx_version=version), Body(htmx_version=version)):
+        with pytest.raises(ValueError, match="is not a version. It can have letters"):
+            page.to_html()
+    for right in (
+        *("4.0.0-beta2", "^2", "~2.0", "2.0.4/dist/htmx.js", "^2/dist/htmx.min.js"),
+        *("2/dist/ext/json-enc.js", "2/a_b/.x/..y.js"),
+    ):
+        assert f'/htmx.org@{right}"' in Body(htmx_version=right).to_html()
+
+
+def test_a_button_with_a_color_in_its_name_has_no_other() -> None:
+    from ludic.catalog import buttons, messages, shared
+
+    for module, names in ((buttons, shared.BUTTON_KINDS), (messages, shared.KINDS)):
+        base = "Button" if module is buttons else "Message"
+        for name in names:
+            cls: Any = getattr(module, f"{base}{name.title()}")
+            assert name in cls("x", kind=name).to_html()
+            other = "danger" if name != "danger" else "info"
+            with pytest.raises(ValueError) as error:
+                cls("x", kind=other).to_html()
+            assert str(error.value) == (
+                f"{base}{name.title()} got kind={other!r}, but it is always "
+                f"{name!r}. Write {base}(..., kind={other!r})."
+            )
+
+    class Save(buttons.Button):
+        classes = ["btn", "info"]  # A name of the application
+
+    assert "danger" in Save("x", kind="danger").to_html()

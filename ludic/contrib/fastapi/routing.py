@@ -24,13 +24,14 @@ from fastapi.dependencies.utils import (
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
 from starlette.datastructures import Headers
-from starlette.responses import Response
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import get_name
 
 from ludic.base import BaseElement
 from ludic.format import get_source_language
 from ludic.types import Safe
-from ludic.web.parsers import BaseParser
+from ludic.web.function_checks import reading_at_start
+from ludic.web.parsers import BaseParser, read_class
 from ludic.web.requests import Request as LudicRequest
 from ludic.web.responses import (
     LudicResponse,
@@ -38,6 +39,7 @@ from ludic.web.responses import (
     extract_response_status_headers,
     get_element,
     get_empty_response,
+    get_sent_query,
     has_element,
     has_template,
     is_from_htmx,
@@ -178,10 +180,39 @@ def is_base_element(type_: Any) -> bool:
     )
 
 
-def _read_form(parser: Any) -> Any:
+def _is_only_html(annotation: Any) -> bool:
+    """Check if a handler with this return type sends no data, but a page or nothing.
+
+    A response of the user can be in the union too.
+    """
+    return is_base_element(annotation) and all(
+        type_ in (None, NoneType)
+        or lenient_issubclass(type_, Response)
+        or is_base_element(type_)
+        for type_ in _get_types(annotation)
+    )
+
+
+class _DescribedAsHTML(HTMLResponse):
+    """The default class of a route that returns elements, for OpenAPI.
+
+    An element is already a response when FastAPI gets it. If the handler returns data
+    in spite of its return type, they are JSON as always.
+    """
+
+    def __new__(cls, content: Any, **kwargs: Any) -> Any:
+        return JSONResponse(content, **kwargs)
+
+
+def _read_form(handler: Callable[..., Any], name: str, parser: Any) -> Any:
     """Create a dependency that makes the parser from the form of the request."""
+    with reading_at_start(handler, name):
+        read_class(parser)
 
     async def read(request: Request) -> AsyncIterator[Any]:
+        if (query := get_sent_query(request)) is not None:
+            yield parser(query)
+            return
         async with request.form() as form:  # Closes the files after the response
             yield parser(form)
 
@@ -196,7 +227,9 @@ def _fill_parsers(handler: Callable[..., Any]) -> inspect.Signature | None:
     """
     signature = get_typed_signature(handler)
     parameters = [
-        parameter.replace(annotation=Annotated[Any, _read_form(annotation)])
+        parameter.replace(
+            annotation=Annotated[Any, _read_form(handler, parameter.name, annotation)]
+        )
         if parameter.default is parameter.empty
         and lenient_issubclass(get_origin(annotation) or annotation, BaseParser)
         else parameter
@@ -305,7 +338,8 @@ class LudicRoute(APIRoute):
     ``tuple[None, int]``, it is an empty response for all requests.
 
     A parameter such as ``data: Parser[OrderAttrs]`` or ``data: ListParser[OrderAttrs]``
-    gets the form of the request, like in a ``LudicApp``.
+    gets the form of the request, like in a ``LudicApp``, also one with
+    ``method="get"``.
 
     Headers, cookies and a status that the handler or a dependency sets in a parameter
     ``response: Response`` are in the response, as for data. What the handler returns in
@@ -313,6 +347,8 @@ class LudicRoute(APIRoute):
 
     With a response class for JavaScript or CSS, the values of a t-string are data in
     this language, and the response has this type. An element is always HTML.
+
+    If the return type is an element, the documentation of the API says ``text/html``.
 
     Args:
         path (str): The API route path.
@@ -334,8 +370,10 @@ class LudicRoute(APIRoute):
         status_code: int | None = None,
         **kwargs: Any,
     ) -> None:
+        return_annotation = get_typed_return_annotation(endpoint)
+        response_class = kwargs.get("response_class", Default(None))
+        has_default_class = isinstance(response_class, DefaultPlaceholder)
         if isinstance(response_model, DefaultPlaceholder):
-            return_annotation = get_typed_return_annotation(endpoint)
             if is_base_element(return_annotation) or any(
                 lenient_issubclass(type_, Response)
                 for type_ in _get_types(return_annotation)
@@ -344,12 +382,14 @@ class LudicRoute(APIRoute):
             elif all(map(_is_none_with_status, _get_members(return_annotation))):
                 response_model = None
                 # The usual class would describe the response as JSON in OpenAPI
-                if isinstance(
-                    kwargs.get("response_class", Default(None)), DefaultPlaceholder
-                ):
+                if has_default_class:
                     kwargs["response_class"] = Response
             else:
                 response_model = return_annotation
+        if response_model is None and has_default_class and _is_handler(endpoint):
+            if _is_only_html(return_annotation):
+                # Still a default, so the class of a router or the application wins
+                kwargs["response_class"] = Default(_DescribedAsHTML)
 
         name = get_name(endpoint) if name is None else name
         wrapped_route = endpoint

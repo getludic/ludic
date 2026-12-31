@@ -1,37 +1,22 @@
-import inspect
 import warnings
-from annotationlib import Format
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from functools import wraps
-from types import UnionType
-from typing import Any, Literal, get_args, get_type_hints
+from typing import Any, Literal
 
-from starlette._utils import get_route_path, is_async_callable
+from starlette._utils import is_async_callable
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
-from starlette.requests import HTTPConnection, Request
-from starlette.responses import Response
 from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
-from starlette.websockets import WebSocket
 
 from ludic.attrs import Attrs
-from ludic.checks import check_attributes
-from ludic.styles.linked import (
-    app_serves_styles,
-    find_styles,
-    remember_startup_styles,
-)
+from ludic.checks import check_if_debug
 
 from .addresses import find_address, quote_address
 from .datastructures import URLPath
 from .endpoints import Endpoint
-from .responses import (
-    call_handler,
-    create_response,
-    extract_response_status_headers,
-)
+from .exception_handlers import wrap_exception_handler
+from .middleware import add_linked_styles, linking_styles
 from .routing import Router
 
 
@@ -56,73 +41,6 @@ def _build_lifespan(
     return lifespan
 
 
-class _StylesMiddleware:
-    """Serves the styles that the pages link to, see :mod:`ludic.styles.linked`."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope["method"] not in ("GET", "HEAD")
-            or (styles := find_styles(get_route_path(scope))) is None
-        ):
-            await self.app(scope, receive, send)
-            return
-
-        # Not public, because the middleware of the user can add a cookie.
-        cache = "private, max-age=31536000, immutable"
-        response = Response(
-            styles.css,
-            media_type="text/css",
-            headers={"Cache-Control": cache if styles.is_exact else "no-store"},
-        )
-        if scope["method"] == "HEAD":
-            response.body = b""
-        await response(scope, receive, send)
-
-
-def _has_type(annotation: Any, type_: type[Any]) -> bool:
-    is_union = isinstance(annotation, UnionType)
-    return any(
-        isinstance(item, type) and issubclass(item, type_)
-        for item in (get_args(annotation) if is_union else (annotation,))
-    )
-
-
-def _get_exception_parameters(
-    handler: Callable[..., Any], request: Request | WebSocket, exc: Exception
-) -> dict[str, Any]:
-    """Get the request and the exception for the parameters of a handler."""
-    # A name that is imported only for type checkers must not hide the exception
-    signature = inspect.signature(handler, annotation_format=Format.FORWARDREF)
-    hints = get_type_hints(handler, format=Format.FORWARDREF)
-
-    result: dict[str, Any] = {}
-    others: list[str] = []
-    for name, param in signature.parameters.items():
-        annotation = hints.get(name, param.annotation)
-        if _has_type(annotation, Exception):
-            result[name] = exc
-        elif _has_type(annotation, HTTPConnection):
-            result[name] = request
-        elif param.default is param.empty and param.kind not in (
-            param.VAR_POSITIONAL,
-            param.VAR_KEYWORD,
-        ):
-            others.append(name)
-
-    if len(others) == 1:
-        (name,) = others
-        has_exc = any(value is exc for value in result.values())
-        is_request = has_exc or (not result and name == "request")
-        result[name] = request if is_request else exc
-    else:
-        result.update(zip(others, (request, exc), strict=False))
-    return result
-
-
 class LudicApp(Starlette):
     """Starlette application with Ludic adoption.
 
@@ -141,14 +59,15 @@ class LudicApp(Starlette):
             return button(...)
 
     The pages returned from handlers link to the styles of the loaded components,
-    which the app serves on a path starting with ``/_ludic/styles/``. The path must be
-    available to everyone who can see a page, also through a middleware that checks
-    the login. With ``link_styles=False``, every page contains the styles instead.
+    which the app serves on a path starting with ``/_ludic/styles/``. A middleware that
+    checks the login does not stop them, and they are compressed also without
+    ``GZipMiddleware``. With ``link_styles=False``, every page contains the styles
+    instead.
 
     A page still contains the styles when another process of the app might not have
-    them: with a theme created with arguments, unless it was the default one when the
-    app started, and with components imported after the start. It is the same for an
-    app mounted in FastAPI or Starlette. In nested apps, the outer one serves them.
+    them: with a theme or a component created after the start. It is the same for an
+    app mounted in FastAPI or Starlette without :class:`ludic.web.LinkedStyles`. In
+    nested apps, the outer one serves them.
     """
 
     router: Router
@@ -166,8 +85,7 @@ class LudicApp(Starlette):
     ) -> None:
         super().__init__(debug, middleware=middleware)
         self.link_styles = link_styles
-        if debug:
-            check_attributes()
+        check_if_debug(debug)
 
         for key, value in (exception_handlers or {}).items():
             self.add_exception_handler(key, value)
@@ -189,22 +107,15 @@ class LudicApp(Starlette):
         self.router = Router(routes, lifespan=lifespan)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        is_mounted = "app" in scope
-        if not is_mounted:
-            remember_startup_styles()
-
-        if scope["type"] != "http" or (is_mounted and self.link_styles):
-            await super().__call__(scope, receive, send)
-            return
-
-        root_path = scope.get("root_path", "") if self.link_styles else None
-        with app_serves_styles(root_path):
+        with linking_styles(scope, self.link_styles):
             await super().__call__(scope, receive, send)
 
     def build_middleware_stack(self) -> ASGIApp:
-        """Build the middleware stack with the styles behind the user's middleware."""
+        """Build the middleware stack with the styles in front of a login."""
+        check_if_debug(self.debug)
         user_middleware = self.user_middleware
-        self.user_middleware = [*user_middleware, Middleware(_StylesMiddleware)]
+        if self.link_styles:
+            self.user_middleware = add_linked_styles(user_middleware)
         try:
             return super().build_middleware_stack()
         finally:
@@ -370,20 +281,7 @@ class LudicApp(Starlette):
             exc_class_or_status_code: The exception class or status code.
             handler: The exception handler function.
         """
-
-        @wraps(handler)
-        async def wrapped_handler(request: Request | WebSocket, exc: Exception) -> Any:
-            handler_kw = _get_exception_parameters(handler, request, exc)
-            raw_response = await call_handler(handler, **handler_kw)
-            if raw_response is None and isinstance(request, WebSocket):
-                return None  # There can be nobody to send a response to
-            content, status_code, headers = extract_response_status_headers(
-                raw_response
-            )
-            if status_code is None:
-                status_code = getattr(exc, "status_code", 500)
-            return create_response(content, request, status_code, headers)
-
+        wrapped_handler = wrap_exception_handler(handler, self)
         self.exception_handlers[exc_class_or_status_code] = wrapped_handler
 
     def exception_handler[TCallable: Callable[..., Any]](

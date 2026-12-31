@@ -70,10 +70,10 @@ def catalog(_: Any) -> str:
         f'<a href="{esc(card["url"])}">Read more</a></p><div class="box">'
         f'<div class="box"><div class="stack"><dl><dt>Owner</dt>'
         f"<dd>{esc(card['owner'])}</dd><dt>Open Tasks</dt>"
-        f'<dd>{esc(card["tasks"])}</dd></dl><span class="cluster">'
+        f'<dd>{esc(card["tasks"])}</dd></dl><div class="cluster">'
         f'<button hx-post="{esc(card["url"])}" class="btn primary">Join</button>'
         f'<a href="{esc(card["url"])}" class="btn">Detail</a>'
-        "</span></div></div></div></div>"
+        "</div></div></div></div></div>"
         for card in CARDS
     )
     return f'<div class="stack"><h1>Projects</h1><div class="grid">{cards}</div></div>'

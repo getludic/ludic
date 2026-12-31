@@ -4,13 +4,22 @@ from numbers import Number
 from types import MappingProxyType, get_original_bases
 from typing import (
     Any,
+    Final,
     Never,
+    Unpack,
     get_args,
     get_origin,
     get_type_hints,
 )
 
 from ludic.annotations import read_field
+
+# The start of these ends a paragraph.
+NOT_IN_P: Final = frozenset(
+    "address article aside blockquote details dialog div dl fieldset figcaption figure "
+    "footer form h1 h2 h3 h4 h5 h6 header hgroup hr main menu nav ol p pre search "
+    "section table ul".split()
+)
 
 
 @lru_cache
@@ -31,9 +40,14 @@ def get_element_generic_args(obj_or_type: Hashable) -> tuple[type, ...] | None:
         if attrs and children:
             return (children, attrs)
 
-    for base in getattr(obj_or_type, "__orig_bases__", []):
-        if issubclass(get_origin(base), BaseElement):
-            return get_args(base)
+    for cls in getattr(obj_or_type, "__mro__", ()):
+        for base in vars(cls).get("__orig_bases__", ()):
+            if issubclass(get_origin(base), BaseElement):
+                return get_args(base)
+        # A layout of the catalog is a ``Block`` with more attributes
+        init: Any = getattr(vars(cls).get("__init__"), "__annotations__", {})
+        if get_origin(attrs := init.get("attrs")) is Unpack:
+            return (init.get("children"), *get_args(attrs))
     return None
 
 
@@ -74,6 +88,22 @@ def never_has_children(cls: type[Any]) -> bool:
         return True
     types = [*_get_children_types(cls)]
     return bool(types) and all(type_ in ((), (Never,)) for type_ in types)
+
+
+def get_tag(cls: Any) -> str | None:
+    """Get the name of the element that a component says it renders."""
+    from ludic.base import BaseElement
+
+    seen = set()
+    while isinstance(cls, type) and issubclass(cls, BaseElement) and cls not in seen:
+        if not cls._is_component:
+            return cls.html_name
+        seen.add(cls)
+        try:
+            cls = cls.render.__annotations__.get("return")  # type: ignore[attr-defined]
+        except Exception:  # It can be a name that is there only for type checkers
+            return None
+    return None
 
 
 @lru_cache

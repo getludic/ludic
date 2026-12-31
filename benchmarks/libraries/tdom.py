@@ -121,10 +121,10 @@ def Card(*, title: str, text: str, url: str, owner: str, tasks: int) -> Template
                             <dt>Open Tasks</dt>
                             <dd>{tasks}</dd>
                         </dl>
-                        <span class="cluster">
+                        <div class="cluster">
                             <button hx-post={url} class="btn primary">Join</button>
                             <a href={url} class="btn">Detail</a>
-                        </span>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -34,7 +34,8 @@ from .test_tstring_attributes import CHILDREN, CLASSES, REQUIRED, _get_attrs
 
 # ``None`` leaves out what these add, see the docstring of ``Head``.
 KEPT = {
-    ("Head", key)
+    (name, key)
+    for name in ("Head", "HtmlPage")
     for key in ("title", "charset", "viewport", "load_styles", "htmx_config")
 }
 
@@ -186,7 +187,7 @@ def component(x):
 
 def test_none_in_compiled_functions(tmp_path: Path) -> None:
     path = tmp_path / "source.py"
-    path.write_text(SOURCE)
+    path.write_text(SOURCE, "utf-8")
     scope: dict[str, Any] = {"__name__": "source"}
     exec(compile(SOURCE, str(path), "exec"), scope)  # noqa: S102
     with warnings.catch_warnings():

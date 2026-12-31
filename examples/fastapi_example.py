@@ -12,13 +12,13 @@ from ludic.catalog.messages import MessageInfo, Title
 from ludic.catalog.quotes import Quote
 from ludic.catalog.typography import Code
 from ludic.components import Component
-from ludic.contrib.fastapi import LudicRoute
+from ludic.contrib.fastapi import add_ludic
 from ludic.html import b
 from ludic.web import Request
 from ludic.web.exceptions import NotFoundError
 
 app = FastAPI()
-app.router.route_class = LudicRoute
+add_ludic(app)
 
 
 class CarSelect(Component[str, SelectFieldAttrs]):

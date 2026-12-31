@@ -156,7 +156,7 @@ def local() -> None:
 
     expected = [
         (str(number), line.rpartition("# ")[2])
-        for number, line in enumerate(module.read_text().splitlines(), start=1)
+        for number, line in enumerate(module.read_text("utf-8").splitlines(), start=1)
         if "  # " in line
     ]
     reported = re.findall(r"example\.py:(\d+): error: .*\[([\w-]+)\]", output)

@@ -7,6 +7,8 @@ from ludic.types import AnyChildren, NoChildren
 
 
 class Icon(Component[NoChildren, ImgAttrs]):
+    """A picture as high as a small letter. Its ``alt`` is empty next to a text."""
+
     classes = ["icon"]
     styles = {
         ".icon": {
@@ -26,6 +28,13 @@ class Icon(Component[NoChildren, ImgAttrs]):
 
 
 class WithIcon(ComponentStrict[Icon, AnyChildren, GlobalAttrs]):
+    """An icon and its text, which can be in a paragraph too.
+
+    Example usage:
+
+        WithIcon(Icon(src="/truck.svg", alt=""), "Delivery in two days")
+    """
+
     classes = ["with-icon"]
     styles = style.use(
         lambda theme: {

@@ -60,7 +60,7 @@ _LANGUAGES: Final[Mapping[Language, re.Pattern[str]]] = {
     ),
     "js": re.compile(
         r"on-?[a-z]{3,}$"  # Events, but not "once" or "only"
-        r"|(data-)?hx-(on([:-]|$)|(vars|request|config)(:|$))"
+        r"|(data-)?hx-(on([:-]|$)|(vars|request|config|live)(:|$))"
         rf"|[@:]|x-(?!{_ALPINE_TEXTS})"
     ),
 }
@@ -241,6 +241,19 @@ class _Reader:
         self.text = ""
 
 
+def ascii_except(more: str) -> str:
+    r"""Get the ASCII characters for a set, except ``more``, letters, digits and "_".
+
+    So ``[^{ascii_except("-")}]`` is every character that can be in a name of CSS, and
+    the same as ``[\w\x80-\U0010ffff-]``. For that one, Python makes a table with
+    65,536 characters whenever it compiles a pattern, so the import would take twice
+    as long.
+    """
+    known = f"_{more}"
+    found = [x for x in map(chr, range(128)) if not x.isalnum() and x not in known]
+    return re.escape("".join(found))
+
+
 # JavaScript and JSON
 
 # The spaces of JavaScript outside of ASCII. They are not the ones that Python knows.
@@ -248,7 +261,7 @@ _JS_WIDE_SPACES: Final = "\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\
 _JS_SPACE: Final = rf"[ \t\r\n\v\f{_JS_WIDE_SPACES}]"
 # Everything but letters, digits and the ordinary space. Others can have a meaning in
 # a string, in a comment, in a regular expression, in HTML or in code.
-_JS_CHARS_RE: Final = re.compile(rf"[^\w \x80-\U0010ffff]|[{_JS_WIDE_SPACES}]")
+_JS_CHARS_RE: Final = re.compile(f"[{ascii_except(' ')}{_JS_WIDE_SPACES}]")
 _JS_NUMBER_RE: Final = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?")
 # The start of a tag or of an entity, which the letters of a value could complete
 _JS_TAG_RE: Final = re.compile(r"[<&][/!\w-]*\Z")
@@ -831,17 +844,18 @@ def report_js_class(classes: Mapping[Any, Any], report: Callable[[str], None]) -
 # Only these are spaces in CSS. Python has more of them, such as U+00A0, which is
 # a letter there.
 _CSS_SPACE: Final = r"[ \t\r\n\f]"
-_CSS_CHARS_RE: Final = re.compile("[^\\w\x80-\U0010ffff-]")
+_CSS_CHARS_RE: Final = re.compile(f"[{ascii_except('-')}]")
 # The start of a name, or of a comment, which can continue in the next part
 _CSS_NAME_RE: Final = re.compile(
-    rf"(?:[\w\x00\x80-\U0010ffff#@/<-]|\\(?:[0-9a-f]{{1,6}}{_CSS_SPACE}?|.?))*+\Z",
+    rf"(?:[^{ascii_except('\0#@/<-')}]|\\(?:[0-9a-f]{{1,6}}{_CSS_SPACE}?|.?))*+\Z",
     re.DOTALL | re.IGNORECASE,
 )
 # Not in the end of another name, such as "#url(". Browsers read NUL as a letter.
-_CSS_URL: Final = r"(?<![\w\x00\x80-\U0010ffff#@&-])url\("
+_CSS_URL: Final = rf"(?<![^{ascii_except('\0#@&-')}])url\("
 # They do not agree which characters outside of ASCII can be in a name, and "&" is
-# replaced by the selector of the parent.
-_CSS_UNCLEAR_URL: Final = r"(?<=[\x80-\U0010ffff&])url\("
+# replaced by the selector of the parent. "i", "k" and "s" are there because each is
+# another case of a character outside of ASCII, such as "\u212a", the sign of Kelvin.
+_CSS_UNCLEAR_URL: Final = r"(?<=[^\x00-\x7f]|[&iks])url\("
 # What has a meaning for the CSS around it. The closed ones are whole and have none.
 _CSS_PART_RE: Final = re.compile(
     rf"""
@@ -857,20 +871,21 @@ _CSS_PART_RE: Final = re.compile(
     re.VERBOSE | re.IGNORECASE,
 )
 # An escape can hide the name "url", after which the rules for quotes are different.
-_CSS_HIDDEN_NAME_RE: Final = re.compile(r"\\.[\w \t\r\n\f\x80-\U0010ffff-]*+\(")
+_CSS_HIDDEN_NAME_RE: Final = re.compile(rf"\\.[^{ascii_except(' \t\r\n\f-')}]*+\(")
 # The only place of "(" in a selector
-_CSS_PSEUDO_CLASS_RE: Final = re.compile(r":[\w\x80-\U0010ffff-]+\Z")
+_CSS_PSEUDO_CLASS_RE: Final = re.compile(rf":[^{ascii_except('-')}]+\Z")
 # The end of a name, after which a value is a part of it, as in ".user-{name}". It can
 # also be the name of the parent, as in "&-{name}".
 _CSS_AFTER_NAME_RE: Final = re.compile(
-    r"(?:[\w\x00\x80-\U0010ffff.#&]|--|[\w\x80-\U0010ffff&]-|\\[0-9a-f]{1,6} |\\.)\Z",
+    rf"(?:[^{ascii_except('\0.#&')}]|--|[^{ascii_except('&')}]-"
+    r"|\\[0-9a-f]{1,6} |\\.)\Z",
     re.IGNORECASE,
 )
-_CSS_BEFORE_NAME_RE: Final = re.compile(r"[\w\x00\x80-\U0010ffff\\&-]")
-_CSS_NAME_PART_RE: Final = re.compile(r"[\w\x80-\U0010ffff-]*|%")
+_CSS_BEFORE_NAME_RE: Final = re.compile(f"[^{ascii_except('\0\\&-')}]")
+_CSS_NAME_PART_RE: Final = re.compile(f"[^{ascii_except('-')}]*|%")
 # Before a name, it can also be a number, or the start as in "{selector}__title"
 _CSS_NAME_START_RE: Final = re.compile(
-    r"[+-]?\d+\.\d+|[+.#]?[\w\x80-\U0010ffff-]*", re.ASCII
+    rf"[+-]?\d+\.\d+|[+.#]?[^{ascii_except('-')}]*", re.ASCII
 )
 # Most values and names, for which nothing else has to be checked
 _CSS_SIMPLE_RE: Final = re.compile(r"[a-zA-Z0-9 #.,%-]*")
@@ -1056,7 +1071,7 @@ def _is_in_css_name(text: str, before: str, after: str) -> bool:
         return False
     if before.endswith("&-"):  # After the name of the parent
         return True
-    name = f"{re.split(r'[^\w\x80-\U0010ffff-]', before)[-1]}{text}"
+    name = f"{_CSS_CHARS_RE.split(before)[-1]}{text}"
     return bool(re.match(r"--|-?[^\W\d]", name))
 
 
@@ -1109,7 +1124,7 @@ def format_css(template: Template, report: Report = None, is_name: bool = False)
 
 # HTML in srcdoc
 
-_HTML_CHARS_RE: Final = re.compile("[^\\w.,\x80-\U0010ffff-]")
+_HTML_CHARS_RE: Final = re.compile(f"[{ascii_except('.,-')}]")
 
 
 def escape_html(text: str) -> str:

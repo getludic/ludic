@@ -327,7 +327,7 @@ def test_format_element() -> None:
 
 
 def test_cached_styles_are_formatted_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", {})
+    monkeypatch.setattr("ludic.styles.collect.GLOBAL_STYLES_CACHE", [])
     html = style.load(cache=True).to_html()
     monkeypatch.setattr("ludic.styles.collect.format_styles", None)
     assert style.load(cache=True).to_html() == html

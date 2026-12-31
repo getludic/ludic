@@ -1,12 +1,12 @@
-from collections.abc import ItemsView, Iterable
-from typing import Any, Literal, Never, Unpack, cast, override
+from collections.abc import ItemsView, Iterable, Mapping
+from typing import Any, Literal, Never, Unpack, override
 
 from ludic.attrs import AttrText, GlobalAttrs, _GlobalAttrs
 from ludic.components import Component
 from ludic.html import dd, dl, dt
-from ludic.types import Nested, PrimitiveChildren
+from ludic.types import AnyChildren, Nested, PrimitiveChildren
 
-from .utils import attr_to_camel
+from .utils import NodesOrData, get_heading, read_pairs
 
 
 class Key(Component[PrimitiveChildren, GlobalAttrs]):
@@ -42,8 +42,13 @@ class Value(Component[PrimitiveChildren, GlobalAttrs]):
 class _PairsAttrs[T: AttrText, N: Literal[None]](_GlobalAttrs[T, N], total=False):
     """Attributes of the component ``Pairs``."""
 
-    # The second one is the type of ``self.attrs.items()``.
-    items: Iterable[tuple[str, PrimitiveChildren]] | ItemsView[str, object] | N
+    # The last one is the type of ``self.attrs.items()``.
+    items: (
+        Mapping[str, object]
+        | Iterable[tuple[str, PrimitiveChildren]]
+        | ItemsView[str, object]
+        | N
+    )
 
 
 class PairsAttrsOf[T: AttrText](_PairsAttrs[T, Never], total=False):
@@ -54,10 +59,21 @@ class PairsAttrs(PairsAttrsOf[str], total=False):
     """Attributes of the component ``Pairs``."""
 
 
+def _create_pair(key: Any, value: Any) -> tuple[Key, Value]:
+    return Key(get_heading(key) if isinstance(key, str) else key), Value(value)
+
+
 class Pairs(Component[Key | Value, PairsAttrs]):
     """Simple component rendering as the HTML ``dl`` element.
 
     Example usage:
+
+        Pairs({"first_name": "John", "E-mail": "john@example.com"})
+
+    A key like a name in Python gets a nice text, here "First Name", and others stay
+    as they are. Pairs such as ``[("Age", 42)]`` work too, and so does ``items=``.
+
+    They can also be written one by one:
 
         Pairs(
             Key("Name"),
@@ -65,34 +81,26 @@ class Pairs(Component[Key | Value, PairsAttrs]):
             Key("Age"),
             Value(42),
         )
-
-    The components accepts the ``items`` attribute, which allow the following usage:
-
-        Pairs(
-            items=[("name", "John"), ("age", 42)],
-        )
-
-    Or alternatively:
-
-        Pairs(
-            items={"name": "John", "age": 42}.items(),
-        )
     """
 
     def __init__(
         self,
-        *children: Nested[Key | Value | None],
+        *children: NodesOrData[Key | Value, AnyChildren | None]
+        | Mapping[str, object]
+        | ItemsView[str, object],
         **attrs: Unpack[_PairsAttrs[AttrText, None]],
     ) -> None:
-        self._init_element(children, attrs)
+        # A text such as "Nothing yet" is not correct HTML, but applications have it
+        example = 'Pairs({"Name": "Ann"})'
+        nodes = read_pairs(children, _create_pair, example, takes_text=True)
+        self._init_element(nodes, attrs)
 
     @override
     def render(self) -> dl:
         from_items: list[Key | Value] = []
 
-        items = cast("Iterable[tuple[str, Any]]", self.attrs.get("items") or ())
-        for key, value in items:
-            from_items.append(Key(attr_to_camel(key)))
-            from_items.append(Value(value))
+        items: Any = self.attrs.get("items") or ()
+        for key, value in items.items() if isinstance(items, Mapping) else items:
+            from_items += _create_pair(key, value)
 
         return dl(*from_items, *self.children, **self.attrs_for(dl))

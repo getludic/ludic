@@ -2,7 +2,7 @@ from typing import Self, override
 
 from examples import Page, PersonData, init_db
 
-from ludic.attrs import Attrs, GlobalAttrs
+from ludic.attrs import Attrs
 from ludic.catalog.buttons import ButtonDanger
 from ludic.catalog.headers import H1, H2
 from ludic.catalog.quotes import Quote
@@ -64,7 +64,12 @@ class PersonRow(Endpoint[PersonAttrs]):
             self.attrs["email"],
             "Active" if self.attrs["active"] else "Inactive",
             ButtonDanger(
-                "Delete", hx_delete=self.url_for(PersonRow).path, classes=["small"]
+                "Delete",
+                hx_delete=self.url_for(PersonRow).path,
+                hx_confirm="Are you sure?",
+                hx_target="closest tr",
+                hx_swap="outerHTML swap:1s",
+                size="small",
             ),
         )
 
@@ -87,10 +92,5 @@ class PeopleTable(Endpoint[PeopleAttrs]):
         return Table(
             TableHead("Name", "Email", "Active", ""),
             *(PersonRow(**person) for person in self.attrs["people"]),
-            body_attrs=GlobalAttrs(
-                hx_confirm="Are you sure?",
-                hx_target="closest tr",
-                hx_swap="outerHTML swap:1s",
-            ),
             classes=["text-align-center"],
         )

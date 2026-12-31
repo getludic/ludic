@@ -19,8 +19,6 @@ from inspect import getfullargspec
 from types import FrameType, get_original_bases
 from typing import Any, Final, TypeVar, Unpack, get_args, get_origin, get_type_hints
 
-from typing_extensions import is_typeddict
-
 from .base import BaseElement
 from .elements import Element, ElementStrict
 from .format import _load_attrs_names, _to_attr_name
@@ -56,11 +54,17 @@ class LudicWarning(UserWarning):
 
 
 class UnknownAttributeWarning(LudicWarning):
-    """An element or a component got an attribute that it does not have."""
+    """An element got an attribute that it does not have, or an empty address.
+
+    Or a ``title`` that is only a tooltip, where a component has a heading.
+    """
 
 
 class AccessibilityWarning(LudicWarning):
-    """A page does not work for people who use a screen reader or a phone."""
+    """A page does not work for people who use a screen reader or a phone.
+
+    Or nobody can read its text, because it is nearly the same color as the background.
+    """
 
 
 class InputValueWarning(LudicWarning):
@@ -75,28 +79,43 @@ class FormEncodingWarning(LudicWarning):
     """A form sends only the name of a file, because it has no ``enctype``."""
 
 
+class FunctionResultWarning(LudicWarning):
+    """A function of a field returned another type, so the form refuses the value."""
+
+
 class ChildWarning(LudicWarning):
     """A child of an element is in the page as something else than expected."""
 
 
 class StyleWarning(LudicWarning):
-    """Styles do something else than expected, or browsers skip a part of them."""
+    """Styles do something else than expected, or nothing at all."""
+
+
+class UnlinkedStylesWarning(LudicWarning):
+    """The browser loads the styles again with every page, because none links to them.
+
+    It is also given without the other checks, in an application with ``debug``.
+    """
 
 
 class CodeWarning(LudicWarning):
     """A value in JavaScript or CSS is not used as the code that it looks like."""
 
 
+class HtmxWarning(LudicWarning):
+    """An element needs htmx, but the page does not load it or has no such ``id``."""
+
+
 class UnfilledParameterWarning(LudicWarning):
-    """A request has a query parameter that the handler does not get."""
+    """A request has a value that the handler does not get, for example in JSON."""
 
 
 class PathParameterWarning(LudicWarning):
-    """A handler declares a type, but it gets a text from the path."""
+    """Nothing gives it any more since 1.7. It is here for finished applications."""
 
 
 class PathValueWarning(LudicWarning):
-    """A parameter of a path is probably a mistake: it is ``None`` or has a query."""
+    """A parameter of a path is a mistake: ``None``, a whole object or a query."""
 
 
 class SubmittedText(str):
@@ -105,14 +124,19 @@ class SubmittedText(str):
     __slots__ = ()
 
 
+def _find_application() -> FrameType | None:
+    """Get the frame outside of Ludic that runs now."""
+    frame: FrameType | None = sys._getframe(1)
+    while frame and frame.f_globals.get("__name__", "").startswith("ludic."):
+        frame = frame.f_back
+    return frame
+
+
 def warn_caller(message: str, category: type[LudicWarning]) -> None:
     """Warn at the line outside of Ludic that runs now, if the checks are on."""
     if BaseElement._init_element is _init_element:
         return
-    frame: FrameType | None = sys._getframe(1)
-    while frame and frame.f_globals.get("__name__", "").startswith("ludic."):
-        frame = frame.f_back
-    if frame:
+    if frame := _find_application():
         warnings.warn_explicit(
             message,
             category,
@@ -158,6 +182,8 @@ def _get_own_specs(cls: type) -> Iterator[Any]:
 
 def _is_closed(spec: Any) -> bool:
     """Check if it is a ``TypedDict`` that does not take any other keys."""
+    from typing_extensions import is_typeddict  # Not needed when the checks are off
+
     extra = repr(getattr(spec, "__extra_items__", None))
     bases = get_original_bases(spec) if is_typeddict(spec) else [None]
     return extra.endswith(("None", "NoExtraItems")) and all(
@@ -168,6 +194,8 @@ def _is_closed(spec: Any) -> bool:
 @cache
 def _get_known(cls: type[BaseElement]) -> frozenset[str] | None:
     """Get the names of the attributes or None if they are not known for sure."""
+    from typing_extensions import is_typeddict
+
     if "-" in (cls.html_name or ""):
         return None  # Custom elements can have any attributes
     try:
@@ -231,14 +259,30 @@ def _get_advice(cls: type[BaseElement], key: str, known: frozenset[str]) -> str 
         return "Did you mean 'for_'?"
     if key in ("text", "children") and not cls.void_element:
         return "Children are positional arguments, not attributes."
+    if key in ("to", "href") and cls._is_component and "commandfor" in known:
+        return "Use ButtonLink."
     if key == "href" and "to" in known:
         return "Did you mean 'to'?"
+    if key == "kind" and cls.__module__.startswith("ludic.catalog."):
+        return "It has no color of its own, but for example Card and Band do."
     html_name = cls.html_name or getattr(cls, "_field_name", None)
     if key == "value" and html_name == "textarea":
         return f"Its text is a child: {cls.__name__}('text')."
     if key == "value" and html_name == "select":
         return "Use selected=True on one of its options."
     return None
+
+
+def _get_title_message(cls: type[BaseElement]) -> str | None:
+    """Get the message about a ``title`` where somebody could expect a heading."""
+    names = {"Band": "h2", "Card": "h2", "Hero": "h1", "Message": "Title"}
+    name, heading = cls.__name__, names.get(cls.__name__)
+    if heading is None or not cls.__module__.startswith("ludic.catalog."):
+        return None
+    return (
+        f"{name}(title=...) is only a tooltip. Write a heading as "
+        f"{name}({heading}('...'), ...), or attrs={{'title': ...}} for a tooltip."
+    )
 
 
 @cache
@@ -285,7 +329,12 @@ def _get_message(cls: type[BaseElement], key: str) -> str | None:
 
 
 def _get_messages(cls: type[BaseElement], keys: Iterable[str]) -> list[str]:
-    return [message for key in keys if (message := _get_message(cls, key))]
+    return [
+        message
+        for key in keys
+        if (message := _get_message(cls, key))
+        or (key == "title" and (message := _get_title_message(cls)))
+    ]
 
 
 def _warn(messages: list[str], file: str, line: int, scope: dict[str, Any]) -> None:
@@ -309,6 +358,36 @@ def check_call(
             _warn(messages, file, line, scope)
 
 
+@cache
+def _check_unused_styles(cls: type[BaseElement]) -> None:
+    """Warn about ``classes`` and ``styles`` of an element, which only components use.
+
+    A class with any function is silent, because the function can read them. So is one
+    whose styles somebody already gave to ``style.from_components``.
+    """
+    others = ("ludic", "typing", "builtins")
+    own = [x for x in cls.__mro__ if x.__module__.partition(".")[0] not in others]
+    values = [item for x in own for item in vars(x).items()]
+    if any(hasattr(x, "__get__") and "__annotate" not in name for name, x in values):
+        return
+    names = [name for name in ("classes", "styles") if own and name in vars(cls)]
+    if names and not getattr(vars(cls).get("styles"), "context", None):
+        from .page_checks import warn_at
+        from .style_checks import _get_place
+
+        parent = cls.__mro__[1]
+        element = cls if parent in _ROOTS else parent
+        message = (
+            f"{cls.__name__} is an element and not a component, so its "
+            f"{' and '.join(names)} do nothing. Write a Component whose render() "
+            f"returns {element.__name__}(...). If a class is enough, write class_= "
+            "where the element is used."
+        )
+        warn_at(_get_place(cls), message, StyleWarning)
+    elif not names and own[1:]:
+        _check_unused_styles(own[1])  # Once for the class that has them
+
+
 def _init_checked(
     self: BaseElement, children: tuple[Any, ...], attrs: Mapping[str, Any]
 ) -> None:
@@ -317,7 +396,11 @@ def _init_checked(
     from .page_checks import remember_place
 
     known = _get_known(type(self))
-    if known is not None and ("attrs" in attrs or not attrs.keys() <= known):
+    if known is not None and (
+        "attrs" in attrs
+        or not attrs.keys() <= known
+        or (attrs.get("title") is not None and _get_title_message(type(self)))
+    ):
         _check(self, attrs, sys._getframe(1))
     remember_place(self, sys._getframe(1))
     _init_element(self, children, attrs)
@@ -330,6 +413,9 @@ def _init_checked(
 
         check_style(self, sys._getframe(1))
     if not self._is_component:  # Components pass on what they get to an element
+        _check_addresses(self, attrs, sys._getframe(1))
+        if not attrs.keys() & {"class_", "classes", "class", "attrs"}:
+            _check_unused_styles(type(self))
         if isinstance(styles := attrs.get("style"), Mapping):
             from .style_checks import check_attribute
 
@@ -371,6 +457,28 @@ def _check(
         _warn(messages, code.co_filename, frame.f_lineno, frame.f_globals)
 
 
+def check_passed_on(element: BaseElement, attrs: Mapping[str, Any]) -> None:
+    """Check what a function of Ludic got from the application and gave to an element.
+
+    What the function used itself is not among the attributes of the element.
+    """
+    if BaseElement._init_element is not _init_element:
+        given = {key: attrs[key] for key in attrs if key in element.attrs}
+        _check(element, given, _find_application())
+
+
+def _check_addresses(element: Any, attrs: Any, frame: FrameType | None) -> None:
+    """Warn about an empty address, which htmx and links would read as this page."""
+    from .page_checks import _find_place, warn_at
+
+    for key in ("hx_get", "hx_post", "hx_put", "hx_patch", "hx_delete", "href"):
+        if attrs.get(key) == "" and (key != "href" or element.html_name == "a"):
+            if place := _find_place(element, _get_caller(element, frame)):
+                text = f"{place.cls.__name__} got {key}='', which is left out. Write "
+                text += "the path of the page, or None for nothing."
+                warn_at(place, text, UnknownAttributeWarning)
+
+
 def check_attributes(enabled: bool = True) -> None:
     """Warn about unknown attributes of elements and components during development.
 
@@ -379,8 +487,8 @@ def check_attributes(enabled: bool = True) -> None:
     ``"ignore::ludic.checks.ChildWarning"`` to ``filterwarnings``.
 
     Whole pages are also checked when they are rendered: an ``AccessibilityWarning``
-    reports a form field without a name for screen readers and a page without ``lang``
-    or without a ``viewport`` for phones.
+    reports a form field without a name for screen readers, a page without ``lang`` or
+    without a ``viewport`` for phones, and a theme whose text cannot be read.
     A ``ChildWarning`` reports a child that is in the page as something else than
     expected, for example a dictionary or a function that is not called. An
     ``InputValueWarning`` reports a value that browsers do not show, for example a
@@ -388,18 +496,27 @@ def check_attributes(enabled: bool = True) -> None:
     ``CodeWarning`` reports a value in JavaScript or CSS that looks like code, but is
     written as a value. A ``MissingFieldWarning`` reports that ``create_fields`` left
     out a field, and a ``FormEncodingWarning`` that a form sent only the name of a file.
-    A ``PathValueWarning`` reports ``None`` or a query in a parameter of
-    ``url_path_for``. A ``StyleWarning`` reports styles that do something else than
+    A ``FunctionResultWarning`` reports a function of a field that returned a value of
+    another type, so the form refuses it.
+    A ``PathValueWarning`` reports ``None``, a whole object or a query in a parameter
+    of ``url_path_for``. A ``StyleWarning`` reports styles that do something else than
     expected, for example ``:hover`` instead of ``&:hover`` in a nested rule, or that
-    browsers skip, for example a number without a unit.
+    browsers skip, for example a number without a unit, and ``classes`` and ``styles``
+    of an element, which only a component uses. An ``HtmxWarning`` reports an attribute
+    such as ``hx_get`` in a page that does not load htmx, and an ``id`` in
+    ``Form(refresh=...)`` that is not in the page.
 
-    About handlers, an ``UnfilledParameterWarning`` reports a query parameter that the
-    handler does not get, and a ``PathParameterWarning`` a parameter of the path that
-    is a text, although the handler declares another type.
+    An ``UnlinkedStylesWarning`` reports once that an application sends the styles with
+    every page, and names the line that changes it. Starlette and FastAPI with ``debug``
+    and Django with ``DEBUG`` give it also without the other checks.
 
-    ``LudicApp(debug=True)``, pytest and the development mode of Python (``python -X
-    dev`` or ``PYTHONDEVMODE=1``) turn it on for the whole program. Call it to do the
-    same elsewhere, for example in the settings of Django if ``DEBUG`` is on.
+    About handlers, an ``UnfilledParameterWarning`` reports a value in the query, a
+    form or JSON that the handler does not get.
+
+    ``LudicApp(debug=True)``, ``add_ludic(app)`` for ``FastAPI(debug=True)``, pytest and
+    the development mode of Python (``python -X dev`` or ``PYTHONDEVMODE=1``) turn it on
+    for the whole program. Call it to do the same elsewhere, for example in the settings
+    of Django if ``DEBUG`` is on.
     """
     method = _init_checked if enabled else _init_element
     BaseElement._init_element = method  # type: ignore[method-assign]
@@ -411,3 +528,14 @@ def check_attributes(enabled: bool = True) -> None:
         remember_html(enabled)
     while enabled and _pending:
         _warn(*_pending.pop(0))
+
+
+def check_if_debug(debug: bool) -> None:
+    """Turn the checks on for an application with ``debug``.
+
+    Applications call it when they are created, for the elements of their modules, and
+    at the start, because ``app.debug`` can be set until then. It never turns them off,
+    because something else in the program can need them.
+    """
+    if debug:
+        check_attributes()

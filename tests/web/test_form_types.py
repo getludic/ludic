@@ -11,6 +11,7 @@ from starlette.testclient import TestClient
 
 from ludic.attrs import Attrs
 from ludic.catalog.forms import FieldMeta, Form, Option, SelectField, create_fields
+from ludic.catalog.tables import ColumnMeta
 from ludic.html import input, p
 from ludic.web import LudicApp
 from ludic.web.parsers import ListParser, Parser, ValidationError
@@ -135,10 +136,11 @@ def test_form_without_enctype(type_: Any) -> None:
     for values in (["a.png"], [""], [file(), "a.png"]):
         with pytest.raises(ValidationError) as error:
             read(type_, *values)
-        assert error.value.detail == (
+        assert error.value.detail == "value: Choose a file."
+        assert error.value.__notes__ == [
             "Could not read 'value' as a file, the form sent a text. "
             'It needs enctype="multipart/form-data".'
-        )
+        ]
 
 
 def test_function_for_the_items_and_for_an_empty_text() -> None:
@@ -259,10 +261,21 @@ def test_literal() -> None:
         assert read_row(Literal[1, 2, "2", "a"], text) == value
 
 
-def test_rows_do_not_read_lists_and_files() -> None:
-    for type_, value in ((list[str], "a"), (UploadFile, file())):
-        with pytest.raises(ValidationError):
-            read_row(type_, value)
+def test_rows_do_not_read_lists() -> None:
+    with pytest.raises(ValidationError):
+        read_row(list[str], "a")
+
+
+def test_rows_read_files() -> None:
+    photo, empty = file(), UploadFile(BytesIO(), filename="")
+    for type_ in (UploadFile, FastAPIUploadFile, UploadFile | None):
+        assert read_row(type_, photo) is photo
+        assert read_row(Annotated[type_, ColumnMeta()], photo) is photo
+    assert read_row(UploadFile | None, empty) is None
+    for value in (empty, "a"):
+        with pytest.raises(ValidationError) as error:
+            read_row(UploadFile, value)
+        assert error.value.errors == {"value": "Choose a file."}
 
 
 def test_created_select_keeps_the_chosen_values() -> None:

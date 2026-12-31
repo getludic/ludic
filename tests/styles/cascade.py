@@ -5,7 +5,7 @@ it does not know raises an error instead of being skipped.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from functools import cache
 from html.parser import HTMLParser
 from typing import Any
@@ -20,9 +20,11 @@ type Part = tuple[re.Match[str], str]
 # The arguments in parentheses are added by get_parts
 COMPOUND = re.compile(
     r"(?P<tag>\*|[\w-]+)|\.(?P<cls>[\w-]+)|\[(?P<attr>[\w-]+)"
-    r"(?:(?P<operator>\*?=)(?P<value>[\w-]+|\"[^\"]*\"))?\]"
+    r"(?:(?P<operator>[*^]?=)(?P<value>[\w-]+|\"[^\"]*\"|'[^']*'))?\]"
     r"|(?P<element>::[\w-]+)|:(?P<pseudo>[\w-]+)"
 )
+VARIABLE = re.compile(r"var\(--ludic-([\w-]+)\)")
+PRIVATE = re.compile(r"var\((--_ludic-[\w-]+)\)")
 HEX = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 STATES = {"hover": {"hover"}, "focus": {"focus", "focus-visible"}}
 VOID_ELEMENTS = {"br", "hr", "img", "input", "link", "meta"}
@@ -35,6 +37,7 @@ PROPERTIES = {
     "opacity",
     "text-decoration",
     "text-decoration-thickness",
+    "--_ludic-ink",
 }
 
 
@@ -74,7 +77,8 @@ class _Parser(HTMLParser):
         if "placeholder" in node.attrs:
             Node("::placeholder", {}, node).text = node.attrs["placeholder"]
         if tag == "input":
-            node.text = node.attrs.get("value", "")
+            is_choice = node.attrs.get("type") in ("checkbox", "radio")
+            node.text = "" if is_choice else node.attrs.get("value", "")
         if tag not in VOID_ELEMENTS:
             self.node = node
 
@@ -98,14 +102,19 @@ def parse_declarations(text: str) -> dict[str, str]:
     return {key.strip(): value.strip() for key, value in pairs}
 
 
-def parse_css(css: str) -> list[Rule]:
-    """Read the output of ``format_styles``, which has one rule on every line."""
+def parse_css(css: str, has_all: bool = False) -> list[Rule]:
+    """Read the output of ``format_styles``, which has one rule on every line.
+
+    Without ``has_all``, only the rules about colors are there.
+    """
     rules = []
     for line in css.splitlines():
+        if line.startswith("@supports"):
+            line = line.partition(" { ")[2]
         selector, _, declarations = line.partition(" { ")
         rule = parse_declarations(declarations.rstrip(" }"))
-        if not selector.startswith("@") and rule.keys() & PROPERTIES:
-            rules.append((selector, rule))
+        if not selector.startswith("@") and (has_all or rule.keys() & PROPERTIES):
+            rules += [(item, rule) for item in split_list(selector)]
     return rules
 
 
@@ -166,32 +175,60 @@ def get_parts(compound: str) -> list[Part]:
     return result
 
 
+def _step(node: Node, combinator: str) -> Iterator[Node]:
+    """Get the elements that a combinator leads to."""
+    if combinator == ">":
+        yield from node.children
+    elif combinator == " ":
+        yield from (x for x in node.walk() if x is not node)
+    else:
+        following = node.next
+        while following:
+            yield following
+            following = following.next if combinator == "~" else None
+
+
 def _has(node: Node, selector: str, state: str) -> bool:
-    if selector.startswith("+ "):
-        return bool(node.next and match(node.next, selector[2:], state))
-    if selector.startswith("> "):
-        # A child, or an element in it as in ``> thead > tr``
-        is_deep = any(x in " >" for x, _ in split_selector(selector[2:])[1:])
-        items = node.walk() if is_deep else node.children
-        return any(match(x, selector[2:], state) for x in items if x is not node)
-    return any(match(x, selector, state) for x in node.walk() if x is not node)
+    items = [node]
+    for combinator, compound in split_selector(selector):
+        found = (x for item in items for x in _step(item, combinator))
+        items = [x for x in found if _match_compound(x, compound, state)]
+    return bool(items)
 
 
 def _match_pseudo(node: Node, name: str, args: str, state: str) -> bool:
     match name:
         case "not":
             return not any(match(node, item, state) for item in split_list(args))
-        case "where":
+        case "where" | "is":
             return any(match(node, item, state) for item in split_list(args))
         case "has":
             return any(_has(node, item, state) for item in split_list(args))
+        case "first-child" | "last-child" | "only-child":
+            sides = {"first-child": [node.previous], "last-child": [node.next]}
+            return not any(sides.get(name, [node.previous, node.next]))
         case "nth-child":
             parent = node.parent
             return parent is not None and parent.children.index(node) + 1 == int(args)
-        case "empty":
-            return not node.children and not node.text
-        case "checked" | "disabled":
-            return name in node.attrs
+        case "nth-last-child":
+            # Only as the last one of the elements that fit the selector
+            selector = args.removeprefix("1 of ")
+            assert selector != args
+            return match(node, selector, state) and not _has(
+                node, f"~ {selector}", state
+            )
+        case "dir" | "empty" | "root":  # All texts are from left to right
+            return {
+                "dir": args == "ltr",
+                "empty": not node.children and not node.text,
+                "root": node.parent is None,
+            }[name]
+        case "checked" | "disabled" | "enabled":  # The last one only of buttons
+            return (
+                ("disabled" not in node.attrs)
+                if name == "enabled"
+                else (name in node.attrs)
+            )
         case "hover" | "focus" | "focus-visible":
             return name in STATES.get(state, ())
     raise NotImplementedError(name)
@@ -200,12 +237,14 @@ def _match_pseudo(node: Node, name: str, args: str, state: str) -> bool:
 def _match_attribute(node: Node, part: re.Match[str]) -> bool:
     if (current := node.attrs.get(part["attr"])) is None:
         return False
-    value = (part["value"] or "").strip('"')
+    value = (part["value"] or "").strip("\"'")
     match part["operator"]:
         case "=":
             return current == value
         case "*=":
             return value in current
+        case "^=":
+            return current.startswith(value)
     return True
 
 
@@ -257,7 +296,7 @@ def get_specificity(selector: str) -> Specificity:
     a = b = c = 0
     for _, compound in split_selector(selector):
         for part, args in get_parts(compound):
-            if part["pseudo"] in ("not", "has"):
+            if part["pseudo"] in ("not", "has", "is"):
                 items = [item.lstrip(">+ ") for item in split_list(args)]
                 x, y, z = max(map(get_specificity, items))
                 a, b, c = a + x, b + y, c + z
@@ -289,6 +328,8 @@ class Page:
         self.root = root
         self.state = state
         self.used: set[str] = set()
+        self.values: Mapping[str, str] = {}
+        """The variables of the theme, if the rules have their names."""
         self.styles: dict[Node, dict[str, str]] = {}
         ordered = sorted(rules, key=lambda rule: get_specificity(rule[0]))
         for node in root.walk():
@@ -305,14 +346,22 @@ class Page:
             style.update(parse_declarations(node.attrs.get("style", "")))
 
     def _get(self, node: Node, name: str, default: str = "") -> Any:
-        return self.styles[node].get(name, default)
+        return VARIABLE.sub(
+            lambda variable: self.values[variable[1]],
+            self.styles[node].get(name, default),
+        )
 
     def color(self, node: Node) -> RGB:
-        default = "#757575" if node.tag == "::placeholder" else "inherit"
-        value = self._get(node, "color", default)
+        value = self._get(node, "color", "inherit")
         if value == "inherit":
             return self.color(node.parent) if node.parent else (0, 0, 0)
+        value = PRIVATE.sub(lambda x: self._inherit(node, x[1]), value)
         return parse_color(value)
+
+    def _inherit(self, node: Node | None, name: str) -> str:
+        while node and name not in self.styles[node]:
+            node = node.parent
+        return self._get(node, name) if node else ""
 
     def background(self, node: Node | None) -> RGB:
         """Get what is behind the text of the element."""
@@ -320,6 +369,8 @@ class Page:
             return (255, 255, 255)
         # A mix of a color with a transparent one is on the page of the same color.
         value = HEX.search(self._get(node, "background-color"))
+        if len(HEX.findall(self._get(node, "background-color"))) == 2:
+            return parse_color(self._get(node, "background-color"))
         color = Color(value[0]).rgb if value else self.background(node.parent)
         if match := re.search(
             r"rgb\(0 0 0 / (\d+)%", self._get(node, "background-image")

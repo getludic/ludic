@@ -19,8 +19,8 @@ app = LudicApp()
 
 
 @app.get("/search")
-async def search(request: Request, q: str | None = None) -> p:
-    query = urlencode({"q": q or "", "page": 2})
+async def search(request: Request, q: str = "") -> p:
+    query = urlencode({"q": q, "page": 2})
     path = f"{request.url_path_for(search)}?{query}"
     return p(a("Next", href=path), a("Share", href=f"{BASE_URL}{path}"))
 

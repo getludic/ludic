@@ -42,7 +42,7 @@ def kw_only_params(*, bar: str | None) -> div:
 
 
 @app.get("/invalid-signature")
-def invalid_signature(*, bar: str | int) -> div:
+def invalid_signature(*, bar: bytes | list[bytes]) -> div:
     return div(bar or "nothing")
 
 
@@ -92,12 +92,11 @@ def test_kw_only_params() -> None:
         assert response.content.decode("utf-8") == "<div>nothing</div>"
 
 
-def test_query_params_are_not_converted() -> None:
-    """The skill in ``skills/ludic`` documents this behavior."""
+def test_query_params_are_converted() -> None:
     with TestClient(app) as client:
         response = client.get("/query-params?page=2&tag=a&tag=b")
-        assert response.text == "<div>'2' ['a', 'b']</div>"
-        assert client.get("/query-params?page=").text == "<div>'' []</div>"
+        assert response.text == "<div>2 ['a', 'b']</div>"
+        assert client.get("/query-params?page=").text == "<div>1 []</div>"
         assert client.get("/query-params").text == "<div>1 []</div>"
 
 
