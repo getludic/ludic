@@ -5,8 +5,6 @@ name: Check the README command
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ paveldedik/readme-check ]
 
 permissions:
   contents: read
