@@ -1,0 +1,33 @@
+name: Check the README command
+
+# Runs the first command of the README as a new user would. Start it by hand:
+# gh workflow run readme.yaml
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  readme:
+    name: Run the command (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+    - uses: actions/checkout@v7
+
+    # Only for the script, uv installs another Python for the command
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.14'
+
+    - run: pip install uv
+
+    - run: python .github/check_readme.py
