@@ -55,7 +55,7 @@ def index(request: Request, hours: int = 1) -> c.HtmlPage:
     )
 ```
 
-Run it with [uv](https://docs.astral.sh/uv/), which installs the dependencies, and Python 3.14 if you do not have it. [The file](https://github.com/getludic/ludic/blob/main/examples/boats.py) has only a few lines more, for uv and to start the server:
+Run it with [uv](https://docs.astral.sh/uv/), which installs the dependencies, and Python if you do not have it. [The file](https://github.com/getludic/ludic/blob/main/examples/boats.py) has only a few lines more, for uv and to start the server:
 
 ```
 uv run https://raw.githubusercontent.com/getludic/ludic/main/examples/boats.py
