@@ -25,10 +25,10 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    # Older than what Ludic needs, so uv has to find or install Python 3.14 by itself
+    # Only for the script, uv installs another Python for the command
     - uses: actions/setup-python@v7
       with:
-        python-version: '3.13'
+        python-version: '3.14'
 
     - run: pip install uv
 

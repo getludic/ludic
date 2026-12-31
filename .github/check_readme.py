@@ -159,11 +159,13 @@ def check(readme: Path) -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         folder, output = Path(directory, "empty"), Path(directory, "output.txt")
         folder.mkdir()
-        # A new user has no environment, no settings and nothing in the cache. With an
-        # old cache, uv would not even look for newer versions of the dependencies.
+        # A new user has no environment, no settings, no Python and an empty cache. With
+        # an old one, uv would not even look for newer versions of the dependencies.
         ours = ("UV_", "PYTHON", "VIRTUAL_ENV")
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith(ours)}
         env["UV_CACHE_DIR"] = str(Path(directory, "cache"))
+        env["UV_PYTHON_INSTALL_DIR"] = str(Path(directory, "python"))
+        env["UV_PYTHON_PREFERENCE"] = "only-managed"
 
         print(f"$ {command}", flush=True)
         start = time.monotonic()
