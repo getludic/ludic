@@ -15,6 +15,10 @@ RESPONSE_MODULES: Final = frozenset(
         "flask.helpers",  # stream_with_context
         "quart.wrappers.response",
         "starlette.concurrency",  # StreamingResponse iterates there, also in FastAPI
+        # Every item is a part of one message. Uvicorn can use the last one.
+        "websockets.asyncio.connection",
+        "websockets.sync.connection",
+        "websockets.legacy.protocol",
         "werkzeug.wrappers.response",  # Also the responses of Flask
     }
 )
