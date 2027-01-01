@@ -17,7 +17,7 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from ludic.attrs import GlobalAttrs
-from ludic.base import BaseElement
+from ludic.base import RESPONSE_MODULES, BaseElement
 from ludic.components import Blank, Component
 from ludic.contrib.django import LudicResponse as DjangoLudicResponse
 from ludic.contrib.fastapi import LudicRoute
@@ -109,6 +109,27 @@ def _cast(out):
 
 def send(content):
     return b"".join(_cast(content))
+"""
+
+# It sends every item as a part of one message, so the text of a child would be HTML.
+# The original is asynchronous.
+WEBSOCKETS = """
+from collections.abc import Iterable
+
+
+def _encode(data):
+    if not isinstance(data, str):
+        raise TypeError("data must be str or bytes-like")
+    return data.encode()
+
+
+def send(message):
+    if isinstance(message, str):
+        return _encode(message)
+    if not isinstance(message, Iterable):
+        raise TypeError("data must be str, bytes-like, or iterable")
+    chunks = iter(message)
+    return b"".join([_encode(next(chunks)), *map(_encode, chunks)])
 """
 
 
@@ -205,6 +226,14 @@ def send_bottle(element: BaseElement) -> bytes:
     return send_stand_in("bottle", BOTTLE, element)
 
 
+def send_websockets(element: BaseElement) -> bytes:
+    [content] = {
+        send_stand_in(f"websockets.{name}", WEBSOCKETS, element)
+        for name in ("asyncio.connection", "sync.connection", "legacy.protocol")
+    }
+    return content
+
+
 @pytest.mark.parametrize(
     "send",
     [
@@ -221,6 +250,7 @@ def send_bottle(element: BaseElement) -> bytes:
         send_flask_stream_with_context,
         send_quart,
         send_bottle,
+        send_websockets,
     ],
 )
 @pytest.mark.parametrize(
@@ -264,6 +294,20 @@ def test_response_has_the_whole_element(
     if send is send_bottle and not element:
         expected = ""  # Bottle sends an empty page for everything that is false
     assert send(element).decode() == expected
+
+
+def test_websockets_would_send_the_children_without_the_fix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The text of a visitor would be HTML if the modules were not known."""
+    element = p("<script>alert(1)</script>")
+    escaped = b"<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>"
+    assert send_websockets(element) == escaped
+
+    modules = {name for name in RESPONSE_MODULES if not name.startswith("websockets.")}
+    monkeypatch.setattr("ludic.base.RESPONSE_MODULES", modules)
+    assert len(RESPONSE_MODULES) - len(modules) == 3
+    assert send_websockets(element) == b"<script>alert(1)</script>"
 
 
 def read_children(element: Any) -> str:
