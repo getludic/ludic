@@ -2,7 +2,7 @@
 
 If the project allows it, update Ludic. Otherwise write what works in its version. Every part below is for that version **and all older ones**, so read down to yours.
 
-**Security:** everything older than 1.6.0 and 0.5.29 has [known security bugs](https://github.com/getludic/ludic/security/advisories), so update at least to one of these two.
+**Security:** everything older than 1.6.1 and 0.5.30 has [known security bugs](https://github.com/getludic/ludic/security/advisories), so update at least to one of these two.
 
 ## 1.5
 
